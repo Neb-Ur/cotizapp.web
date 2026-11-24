@@ -1,5 +1,6 @@
 /
 /buscar
+/repuestos
 /maestros
 /ferreterias
 /contacto

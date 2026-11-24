@@ -41,7 +41,7 @@ export async function writeDocument(client:SqlClient,collection:string,id:string
   input={...input,usos:brandUses(input.usos)};
  }
  if(key==='stores'){
-  if(input.tipoNegocio!==undefined&&!['ferreteria'].includes(input.tipoNegocio))throw new Error('BUSINESS_TYPE_INVALID');
+  if(input.tipoNegocio!==undefined&&!['ferreteria','desarmaduria'].includes(input.tipoNegocio))throw new Error('BUSINESS_TYPE_INVALID');
   input={...input,tipoNegocio:input.tipoNegocio??'ferreteria'};
  }
  if(key==='masterProducts'){

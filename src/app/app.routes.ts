@@ -1,15 +1,26 @@
 import { publicQuotationGuard } from './core/guards/public-quotation.guard';
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
+import { AuthService } from './core/services/auth.service';
 import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { legalAcceptanceGuard } from './core/guards/legal-acceptance.guard';
 
+const autoCatalog = () => import('./pages/auto-catalog/auto-catalog.component').then(module => module.AutoCatalogComponent);
+
 export const routes: Routes = [
+  { path: '', pathMatch: 'full', loadComponent: autoCatalog },
+  { path: 'repuestos', loadComponent: autoCatalog },
+  {
+    path: 'dashboard/desarmaduria',
+    loadComponent: () => import('./pages/auto-catalog/auto-inventory.component').then(module => module.AutoInventoryComponent),
+    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
+    data: { role: 'ferreteria' }
+  },
   {
     path: '',
     loadComponent: () => import('./layouts/public-layout/public-layout.component').then((module) => module.PublicLayoutComponent),
     children: [
-      { path: '', loadComponent: () => import('./pages/home/home.component').then((module) => module.HomeComponent) },
       {
         path: 'buscar',
         loadComponent: () => import('./pages/catalog-search/catalog-search.component').then((module) => module.CatalogSearchComponent)
@@ -58,7 +69,11 @@ export const routes: Routes = [
     path: 'dashboard/ferreteria',
     canDeactivate: [(component: {canLeave:()=>Promise<boolean>|boolean})=>component.canLeave()],
     loadComponent: () => import('./pages/dashboard-ferreteria/dashboard-ferreteria.component').then((module) => module.DashboardFerreteriaComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
+    canActivate: [authGuard, legalAcceptanceGuard, roleGuard, () => {
+      const user = inject(AuthService).currentUser();
+      const router = inject(Router);
+      return user?.businessType === 'desarmaduria' ? router.parseUrl('/dashboard/desarmaduria') : true;
+    }],
     data: { role: 'ferreteria' }
   },
       { path: 'categorias/:slug', loadComponent: () => import('./pages/catalog-landing/catalog-landing.component').then(m=>m.CatalogLandingComponent), data: { catalogKind:'categorias' } },

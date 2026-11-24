@@ -16,12 +16,12 @@ test('the active catalog, taxonomy and stale snapshots exclude automotive record
  assert.equal(snapshot.searchRows.length,1);assert.equal(snapshot.version,'old');
  assert.deepEqual(paginateProductSearch(snapshot,{page:1,size:20,sort:'relevance'}).items.map(p=>p.productoMaestroId).sort(),['cement','drill']);
 });
-test('new local and product options expose only hardware and construction',()=>{
- assert.deepEqual(BUSINESS_TYPES,['ferreteria']);assert.deepEqual(PRODUCT_AREAS,['materiales','herramientas']);
+test('dismantlers can register while the hardware product catalog stays scoped',()=>{
+ assert.deepEqual(BUSINESS_TYPES,['ferreteria','desarmaduria']);assert.deepEqual(PRODUCT_AREAS,['materiales','herramientas']);
  assert.ok(isHardwareStore({}));assert.ok(isHardwareStore({tipoNegocio:'ferreteria'}));assert.equal(isHardwareStore({tipoNegocio:'desarmaduria'}),false);assert.equal(isHardwareProduct({categoriaId:automotive}),false);
 });
 const response=()=>({statusCode:200,headers:{},status(value){this.statusCode=value;return this;},set(k,v){this.headers[k]=v;return this;},type(){return this;},send(body){this.body=body;return this;},json(body){this.body=body;return this;}});
-test('retired APIs reject old clients and no automotive router remains registered',()=>{
+test('retired compatibility APIs reject old clients',()=>{
  const gate=mvpRouter.stack[0].handle;
  for(const path of ['/vehiculos/catalogo','/admin/vehiculos/modelos','/ferreterias/store/vehiculos-donantes','/ferreterias/store/catalogo/offer/vehiculos']){
   const res=response();gate({path,method:'GET'},res,()=>assert.fail('retired endpoint continued'));assert.equal(res.statusCode,410);
@@ -31,7 +31,7 @@ test('retired APIs reject old clients and no automotive router remains registere
 });
 test('former automotive collection URLs return 410 and noindex instead of redirecting to unrelated content',()=>{
  const retired=publicPagesRouter.stack.find(layer=>Array.isArray(layer.route?.path)&&layer.route.path.includes('/repuestos/*')).route.stack[0].handle;
- const res=response();retired({},res);assert.equal(res.statusCode,410);assert.equal(res.headers['X-Robots-Tag'],'noindex');assert.match(res.body,/materiales de construcción/);
+ const res=response();retired({},res);assert.equal(res.statusCode,410);assert.equal(res.headers['X-Robots-Tag'],'noindex');assert.match(res.body,/Buscar repuestos/);
 });
 
 
@@ -41,7 +41,7 @@ test('retired public collections render HTML while retired API endpoints keep JS
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
  const base=`http://127.0.0.1:${server.address().port}`;
- for(const path of ['/repuestos','/vehiculos/hyundai-accent','/marcas-vehiculos/hyundai']){
+ for(const path of ['/repuestos/alternador','/vehiculos/hyundai-accent','/marcas-vehiculos/hyundai']){
   const res=await fetch(base+path);assert.equal(res.status,410);assert.match(res.headers.get('content-type'),/text\/html/);assert.match(res.headers.get('x-robots-tag'),/noindex/);
  }
  const api=await fetch(base+'/api/vehiculos/catalogo');assert.equal(api.status,410);assert.match(api.headers.get('content-type'),/json/);

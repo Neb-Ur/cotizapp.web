@@ -1,0 +1,30 @@
+:host { display: block; color: #162331; background: #f6f8fb; min-height: 100vh; }
+.auto-header, .container { width: min(100% - 2rem, 74rem); margin-inline: auto; }
+.auto-header, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.auto-header { justify-content: space-between; min-height: 4rem; }
+a { color: #174d82; }
+.wordmark { font-size: 1.65rem; font-weight: 850; text-decoration: none; color: #162331; }
+.wordmark span { color: #1569af; }
+.hero { padding: clamp(2rem, 6vw, 5.5rem) 0; background: #13263c; color: #fff; }
+h1 { font-size: clamp(2.1rem, 5vw, 4rem); line-height: 1.04; margin: 0 0 1rem; max-width: 17ch; }
+.hero p { color: #d4e4f5; margin-bottom: 1.5rem; }
+.search { display: grid; grid-template-columns: minmax(12rem, 2fr) minmax(9rem, 1fr) minmax(7rem, .7fr) auto; align-items: end; gap: .85rem; }
+label { display: grid; gap: .3rem; min-width: 0; }
+input, select, button { min-height: 2.75rem; border-radius: .45rem; padding: .6rem .75rem; font: inherit; }
+input, select { width: 100%; color: #162331; background: white; border: 1px solid #9ba9b9; }
+button { border: 1px solid #12629f; background: #12629f; color: white; cursor: pointer; font-weight: 650; }
+button:disabled { opacity: .55; cursor: default; }
+.results { padding: 2rem 0; }
+.results h2 { margin: 0 0 .5rem; }
+.cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); margin-top: 1.5rem; }
+.part { border: 1px solid #d6dee8; border-radius: .65rem; overflow: hidden; background: #fff; }
+.part img { width: 100%; height: 13rem; object-fit: contain; background: #ecf1f7; }
+.part-info { padding: 1.1rem; }
+.part-info p { margin: .5rem 0; }
+.part-info h3 { margin: .5rem 0; }
+.part-info strong { font-size: 1.4rem; }
+.condition { font-size: .875rem; color: #3c5068; }
+.pager { margin-top: 1rem; }
+footer { padding: 1.5rem 0; border-top: 1px solid #d6dee8; }
+@media (max-width: 850px) { .search { grid-template-columns: 1fr 1fr; } .search-term { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .search button { grid-column: 1 / -1; } }

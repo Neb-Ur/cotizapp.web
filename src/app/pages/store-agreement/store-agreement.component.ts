@@ -72,7 +72,7 @@ export class StoreAgreementComponent implements OnInit {
   }
 
   protected goToDashboard(): void {
-    void this.router.navigateByUrl('/dashboard/ferreteria');
+    void this.router.navigateByUrl(this.auth.dashboardRouteForUser(this.auth.currentUser()));
   }
 
   protected printCopy(): void {

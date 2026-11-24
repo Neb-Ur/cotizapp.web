@@ -3,7 +3,8 @@
     "source": "functions",
     "runtime": "nodejs22",
     "predeploy": [
-      "npm --prefix functions run build"
+      "npm --prefix functions run build",
+      "node functions/scripts/migrate-auto-catalog.mjs"
     ]
   },
   "firestore": {
@@ -158,7 +159,7 @@
         }
       },
       {
-        "source": "/@(repuestos|marcas-vehiculos|vehiculos){,/**}",
+        "source": "/@(marcas-vehiculos|vehiculos){,/**}",
         "function": {
           "functionId": "api",
           "region": "southamerica-west1"
@@ -193,7 +194,7 @@
         }
       },
       {
-        "source": "/@(lista|cotizaciones|buscar|producto|maestros|ferreterias|contacto|terminos-condiciones|privacidad|propiedad-intelectual|desuscribir|reportar-precio|preguntas-frecuentes|login|registro|recuperar-clave|auth)",
+        "source": "/@(lista|cotizaciones|buscar|repuestos|producto|maestros|ferreterias|contacto|terminos-condiciones|privacidad|propiedad-intelectual|desuscribir|reportar-precio|preguntas-frecuentes|login|registro|recuperar-clave|auth)",
         "destination": "/index.html"
       },
       {

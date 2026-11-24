@@ -27,6 +27,14 @@ try {
     assert.equal(response.headers.get('cache-control'), 'no-cache', `${path}: revalidate deployment documents`);
     console.log(`PASS SSR ${path}: revalidation required`);
   }
+  for (const path of ['/', '/repuestos']) {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(30000) });
+    const html = await response.text();
+    assert.equal(response.status, 200, `${path}: HTTP status`);
+    assert.match(html, /<h1[^>]*>Encuentra repuestos de desarmadurías<\/h1>/);
+    assert.match(html, /Buscar repuestos/);
+    console.log(`PASS SSR ${path}: automotive catalog renders`);
+  }
   for (const [path, expected] of [['/ruta-qa-inexistente', 404], ['/login', 200], ['/registro', 200]]) {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(30000) });
     const html = await response.text();

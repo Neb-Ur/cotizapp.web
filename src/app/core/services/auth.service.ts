@@ -395,6 +395,7 @@ export class AuthService implements OnDestroy {
 
   dashboardRouteForUser(user: SessionUser | null): string {
     if (!user) return '/login';
+    if (user.role === 'ferreteria' && user.businessType === 'desarmaduria') return '/dashboard/desarmaduria';
     return this.dashboardRouteForRole(user.role);
   }
 

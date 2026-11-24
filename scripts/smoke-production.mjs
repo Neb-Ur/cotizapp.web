@@ -7,7 +7,7 @@ async function get(path) {
  return { status:res.status, body:await res.text(), headers:res.headers };
 }
 // Canonical pages must respond directly; following redirects hides sitemap errors.
-for (const path of ['/buscar', '/maestros', '/ferreterias', '/contacto', '/preguntas-frecuentes', '/terminos-condiciones', '/privacidad', '/propiedad-intelectual']) {
+for (const path of ['/repuestos', '/buscar', '/maestros', '/ferreterias', '/contacto', '/preguntas-frecuentes', '/terminos-condiciones', '/privacidad', '/propiedad-intelectual']) {
  const response = await get(path);
  assert.equal(response.status, 200, `${path}: canonical URL must not redirect (${response.headers.get('location') || 'no Location'})`);
  assert.ok(response.body.includes(`rel="canonical" href="${canonicalBase}${path}"`), `${path}: canonical must agree with sitemap`);
@@ -44,13 +44,17 @@ for(const kind of ['categorias','familias','marcas']) {
  const absent=await get(`/${kind}/no-existe-qa-seo`);assert.equal(absent.status,404);assert.match(absent.body,/noindex/);
 }
 assert.ok(!catalog.products.some(p=>p.categoriaId==='cat-repuestos-automotrices'));
-assert.doesNotMatch(sitemap.body,/\/(?:repuestos|vehiculos|marcas-vehiculos)(?:\/|<)/);
-for(const path of ['/repuestos','/vehiculos/hyundai-accent','/marcas-vehiculos/hyundai','/categorias/repuestos-automotrices']){
+assert.ok(sitemap.body.includes(`${canonicalBase}/repuestos</loc>`));
+assert.doesNotMatch(sitemap.body,/\/(?:vehiculos|marcas-vehiculos)(?:\/|<)/);
+for(const path of ['/vehiculos/hyundai-accent','/marcas-vehiculos/hyundai','/categorias/repuestos-automotrices']){
  const response=await get(path);assert.equal(response.status,410);assert.match(response.headers.get('x-robots-tag')||'',/noindex/);
 }
 for (const path of ['/productos/no-existe-qa-cotizapp-404','/ruta-inexistente-qa-cotizapp-404']) {
  const response = await get(path); assert.equal(response.status,404); assert.match(response.body,/noindex/);
 }
+const autoCatalog = await get('/api/repuestos/catalogo');
+assert.equal(autoCatalog.status, 200);
+assert.ok(Array.isArray(JSON.parse(autoCatalog.body).data.items));
 const privatePage = await get('/cuenta/privacidad-datos'); assert.match(privatePage.headers.get('x-robots-tag') || '', /noindex/);
 const invalidApi = await get('/api/productos/detalle?producto=no-existe-qa-cotizapp-404'); assert.equal(invalidApi.status,404);
 console.log(`Smoke production passed: ${catalog.products.length} products, ${catalog.searchRows.length} active offers; initial product HTML, canonical, JSON-LD, detail consistency, private noindex, real 404.`);

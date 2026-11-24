@@ -7,9 +7,9 @@ import { getPublicCatalogSnapshot } from '../lib/public-catalog-cache.js';
 import { readFileSync } from 'node:fs';
 import { getProductSheet } from '../lib/product-sheet-cache.js';
 export const publicPagesRouter = Router();
-publicPagesRouter.get(['/repuestos','/repuestos/*','/vehiculos/*','/marcas-vehiculos/*','/categorias/repuestos-automotrices'], (_req,res) => {
+publicPagesRouter.get(['/repuestos/*','/vehiculos/*','/marcas-vehiculos/*','/categorias/repuestos-automotrices'], (_req,res) => {
   res.set('X-Robots-Tag','noindex');
-  return res.status(410).type('html').send('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sección retirada | Trovio</title></head><body><main><h1>Esta sección ya no está disponible</h1><p>Trovio se enfoca en ferreterías, herramientas y materiales de construcción.</p><a href="/buscar">Buscar materiales y herramientas</a></main></body></html>');
+  return res.status(410).type('html').send('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sección retirada | Trovio</title></head><body><main><h1>Esta sección ya no está disponible</h1><p>Consulta las publicaciones vigentes en el catálogo de repuestos.</p><a href="/repuestos">Buscar repuestos</a></main></body></html>');
 });
 const SITE_URL = 'https://trovio.cl';
 const slug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0,120);

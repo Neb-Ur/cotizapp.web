@@ -13,7 +13,7 @@ import { COLLECTIONS } from '../lib/collections.js';
 import { nowIso, normalizeText, numberValue } from '../lib/values.js';
 import { rows, row, createRow, patchRow, deleteRowsByIds } from '../repositories/firestore.repository.js';
 import { resolveProductBrand } from '../lib/brands.js';
-import { productMatchesBusinessType, isBusinessType, normalizeBusinessType, isProductBusinessScope, normalizeProductBusinessScope } from '../domain/business-type.js';
+import { productMatchesBusinessType, isProductBusinessScope, normalizeProductBusinessScope } from '../domain/business-type.js';
 export const masterProductsRouter = Router();
 
 const validImageSources = ['external_url', 'ai_generated', 'manufacturer_authorized', 'store_authorized', 'licensed_stock', 'original', 'other'];
@@ -85,7 +85,7 @@ masterProductsRouter.get('/marcas', async (_req, res) => {
 
 masterProductsRouter.get('/productos-maestro', async (req, res) => {
   let businessType = req.query['tipoNegocio'];
-  if (businessType !== undefined && !isBusinessType(businessType)) return fail(res, 'BUSINESS_TYPE_INVALID', 'Selecciona un tipo de local válido.', 400);
+  if (businessType !== undefined && businessType !== 'ferreteria') return fail(res, 'BUSINESS_TYPE_INVALID', 'Selecciona un tipo de local válido.', 400);
   const q = normalizeText(req.query['query']).toLowerCase();
   const categoryId = normalizeText(req.query['categoriaId']);
   const subcategoryId = normalizeText(req.query['subcategoriaId']);
@@ -112,7 +112,7 @@ const listMasterPage = async (req: Request, res: Response) => {
     businessType = store.tipoNegocio ?? 'ferreteria';
     testStore = store.esPrueba === true;
   }
-  if (businessType !== undefined && !isBusinessType(businessType)) return fail(res, 'BUSINESS_TYPE_INVALID', 'Selecciona un tipo de local válido.', 400);
+  if (businessType !== undefined && businessType !== 'ferreteria') return fail(res, 'BUSINESS_TYPE_INVALID', 'Selecciona un tipo de local válido.', 400);
   const q = normalizeText(req.query['query']).toLowerCase();
   const categoryId = normalizeText(req.query['categoriaId']);
   const subcategoryId = normalizeText(req.query['subcategoriaId']);

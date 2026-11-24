@@ -348,7 +348,7 @@ test('SQL stores business classification in columns and payload without changing
  const {db,pg}=await fixture(t);await catalog(db);
  let store=(await pg.query('SELECT business_type,api_payload FROM findi.stores WHERE id=$1',['store'])).rows[0];
  assert.equal(store.business_type,'ferreteria');assert.equal(store.api_payload.tipoNegocio,'ferreteria');
- await assert.rejects(db.collection('real_ferreterias').doc('store').update({tipoNegocio:'desarmaduria'}),/BUSINESS_TYPE_INVALID/);
+ await assert.rejects(db.collection('real_ferreterias').doc('store').update({tipoNegocio:'repuestos'}),/BUSINESS_TYPE_INVALID/);
  store=(await pg.query('SELECT owner_id,business_type,api_payload FROM findi.stores WHERE id=$1',['store'])).rows[0];
  assert.equal(store.owner_id,'store-owner');assert.equal(store.business_type,'ferreteria');assert.equal(store.api_payload.tipoNegocio,'ferreteria');
  assert.equal((await db.collection('usuarios').doc('store-owner').get()).data().rol,'ferreteria');
@@ -436,7 +436,7 @@ test('SQL publishes proposed hardware tools with retry protection and rejects re
  await publishProposedProduct('store','store-owner',{name:'Taladro nuevo SQL',area:'herramientas',price:100,stock:1});
  assert.equal((await db.collection('real_productosFerreteria').doc(result.productoFerreteriaId).get()).data().precio,25000);
  await db.collection('usuarios').doc('junk-owner').set({rol:'ferreteria',nombre:'Junk',correo:'junk@example.test',estadoCuenta:'activo'});
- await assert.rejects(db.collection('real_ferreterias').doc('junk').set({usuarioDuenoId:'junk-owner',nombreComercial:'Junk',estado:'activo',tipoNegocio:'desarmaduria'}),/BUSINESS_TYPE_INVALID/);
+ await assert.rejects(db.collection('real_ferreterias').doc('junk').set({usuarioDuenoId:'junk-owner',nombreComercial:'Junk',estado:'activo',tipoNegocio:'repuestos'}),/BUSINESS_TYPE_INVALID/);
  await assert.rejects(publishProposedProduct('store','store-owner',{name:'Pieza retirada',area:'repuestos',price:20000,stock:1}),error=>error.code==='PRODUCT_AREA_INVALID');
 
 });

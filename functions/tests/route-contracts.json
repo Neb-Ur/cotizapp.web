@@ -1,5 +1,41 @@
 [
   {
+    "method": "get",
+    "path": "/repuestos/catalogo",
+    "auth": false,
+    "middlewareCount": 2
+  },
+  {
+    "method": "get",
+    "path": "/desarmadurias/:storeId/inventario",
+    "auth": true,
+    "middlewareCount": 5
+  },
+  {
+    "method": "patch",
+    "path": "/desarmadurias/:storeId/inventario/contacto",
+    "auth": true,
+    "middlewareCount": 5
+  },
+  {
+    "method": "put",
+    "path": "/desarmadurias/:storeId/inventario/vehiculos/:id",
+    "auth": true,
+    "middlewareCount": 5
+  },
+  {
+    "method": "post",
+    "path": "/desarmadurias/:storeId/inventario/piezas/:partId/foto",
+    "auth": true,
+    "middlewareCount": 6
+  },
+  {
+    "method": "delete",
+    "path": "/desarmadurias/:storeId/inventario/piezas/:partId/foto",
+    "auth": true,
+    "middlewareCount": 5
+  },
+  {
     "method": "post",
     "path": "/admin/imagenes/productos",
     "auth": true,

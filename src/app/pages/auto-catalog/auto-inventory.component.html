@@ -1,0 +1,115 @@
+<main>
+  <nav aria-label="Navegación de la desarmaduría">
+    <a routerLink="/">Trovio</a>
+    <a routerLink="/repuestos">Ver repuestos</a>
+    @if (eligible) { <a routerLink="/cuenta/contrato-ferreteria">Contrato comercial</a> }
+  </nav>
+
+  <h1>Inventario de la desarmaduría</h1>
+  @if (!eligible) {
+    <p>Para publicar repuestos, tu cuenta debe estar vinculada a una desarmaduría.</p>
+    <a routerLink="/contacto">Contactar a Trovio</a>
+  } @else {
+    <app-store-onboarding (ready)="finishOnboarding()" />
+  }
+  @if (onboardingReady) {
+    <div class="inventory-bar">
+      <p>{{ total }} de {{ limit }} repuestos del catálogo gratuito</p>
+      <button type="button" (click)="open()" [disabled]="busy() || !ready()">Agregar vehículo donante</button>
+    </div>
+
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+      @if (needsAgreement()) { <p><a routerLink="/cuenta/contrato-ferreteria">Revisar contrato comercial</a></p> }
+      @if (!ready()) { <button type="button" (click)="reload()" [disabled]="busy()">Reintentar</button> }
+    }
+    @if (notice()) { <p role="status">{{ notice() }}</p> }
+
+    <form class="contact-form" (ngSubmit)="savePhone()">
+      <label>Teléfono público de la desarmaduría
+        <input name="publicPhone" type="tel" autocomplete="tel" maxlength="30" placeholder="+56 9 1234 5678" [(ngModel)]="phone" [disabled]="busy() || !ready()">
+      </label>
+      <button type="submit" [disabled]="busy() || !ready()">Guardar teléfono</button>
+    </form>
+
+    <ul class="vehicles" aria-label="Vehículos registrados">
+      @for (vehicle of vehicles(); track vehicle.id) {
+        <li>
+          <strong>{{ vehicle.make }} {{ vehicle.model }} {{ vehicle.year }}</strong>
+          @if (vehicle.internalCode) { <span> · {{ vehicle.internalCode }}</span> }
+          <span> · {{ vehicle.parts.length }} repuestos</span>
+          <button type="button" (click)="open(vehicle)" [disabled]="busy()">Editar vehículo</button>
+        </li>
+      }
+    </ul>
+    @if (!vehicles().length && ready() && !draft) { <p>Agrega el primer vehículo para cargar sus repuestos.</p> }
+
+    @if (draft; as vehicle) {
+      <form #form="ngForm" (ngSubmit)="form.valid && save()">
+        <fieldset [disabled]="busy()">
+          <legend>Vehículo donante</legend>
+          <div class="fields">
+            <label>Marca <input name="make" maxlength="80" required [(ngModel)]="vehicle.make"></label>
+            <label>Modelo <input name="model" maxlength="80" required [(ngModel)]="vehicle.model"></label>
+            <label>Año <input name="year" type="number" min="1886" [max]="lastYear" required [(ngModel)]="vehicle.year"></label>
+            <label>Motor (opcional) <input name="engine" maxlength="80" [(ngModel)]="vehicle.engine"></label>
+            <label>Código interno (opcional) <input name="internalCode" maxlength="80" [(ngModel)]="vehicle.internalCode"></label>
+          </div>
+        </fieldset>
+
+        <fieldset [disabled]="busy()">
+          <legend>Repuestos del vehículo</legend>
+          <label class="system">Sistema
+            <select name="system" [(ngModel)]="system">
+              @for (option of systems; track option) { <option [value]="option">{{ option }}</option> }
+            </select>
+          </label>
+          <div class="suggestions">
+            @for (name of suggestions; track name) {
+              <button type="button" [disabled]="remaining <= 0 || hasPartNamed(name)" (click)="add(name)">{{ name }}</button>
+            }
+            <button type="button" [disabled]="remaining <= 0" (click)="add()">Agregar otra pieza</button>
+          </div>
+
+          @for (part of vehicle.parts; track part.id) {
+            <article class="piece">
+              <header><h3>{{ part.name || 'Nuevo repuesto' }}</h3><button type="button" (click)="remove(part)">Quitar repuesto</button></header>
+              <div class="fields">
+                <label>Nombre <input [name]="part.id + '-name'" maxlength="120" required [(ngModel)]="part.name"></label>
+                <label>Sistema
+                  <select [name]="part.id + '-system'" [(ngModel)]="part.system">
+                    @for (option of systems; track option) { <option [value]="option">{{ option }}</option> }
+                  </select>
+                </label>
+                <label>Precio (CLP) <input [name]="part.id + '-price'" type="number" min="1" max="2000000000" required [(ngModel)]="part.price"></label>
+                <label>Stock <input [name]="part.id + '-stock'" type="number" min="0" max="10000" required [(ngModel)]="part.stock"></label>
+                <label>Condición
+                  <select [name]="part.id + '-condition'" [(ngModel)]="part.condition">
+                    @for (option of conditions; track option) { <option [value]="option">{{ conditionLabel(option) }}</option> }
+                  </select>
+                </label>
+                <label>Código de pieza (opcional) <input [name]="part.id + '-code'" maxlength="80" [(ngModel)]="part.partNumber"></label>
+                <label class="description">Descripción (opcional) <textarea [name]="part.id + '-description'" maxlength="600" [(ngModel)]="part.description"></textarea></label>
+              </div>
+              <label class="check"><input type="checkbox" [name]="part.id + '-publish'" [(ngModel)]="part.published"> Mostrar en el catálogo cuando haya stock</label>
+              @if (part.imageUrl) { <img [src]="part.imageUrl" [alt]="part.name" width="112" height="80"> }
+              @if (isSaved(part)) {
+                <div class="photo">
+                  <label>{{ part.imageUrl ? 'Cambiar foto' : 'Agregar foto (opcional)' }}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" (change)="changePhoto(part, $event)">
+                  </label>
+                  @if (part.imageUrl) { <button type="button" (click)="changePhoto(part)">Quitar foto</button> }
+                </div>
+              }
+            </article>
+          }
+          <p>Guarda el vehículo para subir fotos a los repuestos nuevos.</p>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="busy() || form.invalid">Guardar vehículo y repuestos</button>
+          <button type="button" (click)="draft = null" [disabled]="busy()">Cerrar edición</button>
+        </div>
+      </form>
+    }
+  }
+</main>

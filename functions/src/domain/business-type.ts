@@ -1,8 +1,8 @@
-export const BUSINESS_TYPES = ['ferreteria'] as const;
+export const BUSINESS_TYPES = ['ferreteria', 'desarmaduria'] as const;
 export type BusinessType = typeof BUSINESS_TYPES[number];
-export const isBusinessType = (value: unknown): value is BusinessType => value === 'ferreteria';
-export const normalizeBusinessType = (_value: unknown): BusinessType => 'ferreteria';
-export const businessTypeLabel = (_value: unknown): string => 'Ferretería';
+export const isBusinessType = (value: unknown): value is BusinessType => BUSINESS_TYPES.some(type => type === value);
+export const normalizeBusinessType = (value: unknown): BusinessType => isBusinessType(value) ? value : 'ferreteria';
+export const businessTypeLabel = (value: unknown): string => value === 'desarmaduria' ? 'Desarmaduría' : 'Ferretería';
 export const PRODUCT_BUSINESS_SCOPES = ['ferreteria'] as const;
 export type ProductBusinessScope = typeof PRODUCT_BUSINESS_SCOPES[number];
 export const isProductBusinessScope = (value: unknown): value is ProductBusinessScope => value === 'ferreteria';

@@ -15,12 +15,13 @@ interface SeoPage {
 const SITE_URL = 'https://trovio.cl';
 const STRUCTURED_DATA_ID = 'cotizapp-page-structured-data';
 const DEFAULT_PAGE: SeoPage = {
-  title: 'Materiales de construcción y herramientas en Chile | Trovio',
-  description: 'Cotiza materiales de construcción y herramientas. Compara precios y disponibilidad entre ferreterías de Chile para tu obra o reparación.'
+  title: 'Repuestos de desarmadurías en Chile | Trovio',
+  description: 'Encuentra repuestos de vehículos publicados por desarmadurías. Revisa el vehículo de origen, el estado, las fotos y el precio de cada pieza.'
 };
 
 const PAGE_SEO: Record<string, SeoPage> = {
   '/': DEFAULT_PAGE,
+  '/repuestos': DEFAULT_PAGE,
   '/buscar': {
     title: 'Buscar productos y comparar precios | Trovio',
     description: 'Busca productos y compara precios y disponibilidad entre locales activos sin crear una cuenta.'
@@ -182,7 +183,7 @@ export class SeoService {
       || (path.startsWith('/ferreterias/') ? { ...PAGE_SEO['/ferreterias'], title: 'Reseñas de local | Trovio' } : undefined)
       || { ...DEFAULT_PAGE, index: false };
 
-    this.applyPage(page, path, 'website', undefined, isPrivate);
+    this.applyPage(page, path, 'website', page === DEFAULT_PAGE ? `${SITE_URL}/assets/trovio-icon-512.png` : undefined, isPrivate);
     this.removeStructuredData();
     if(path === '/') this.setStructuredData({'@context':'https://schema.org','@type':'WebSite',name:'Trovio',url:SITE_URL,description:DEFAULT_PAGE.description});
   }

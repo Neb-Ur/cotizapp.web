@@ -125,7 +125,7 @@ authRouter.patch('/auth/me', requireAuth, async (req, res) => {
   if (Object.keys(patch).length > 0) batch.update(profileRef, patch);
 
   const stores = (await rows(COLLECTIONS.stores)).filter((store) => store.usuarioDuenoId === req.authUserId);
-  if (req.body?.tipoNegocio !== undefined && (!stores[0] || !isBusinessType(req.body.tipoNegocio))) return fail(res, 'BUSINESS_TYPE_INVALID', 'Selecciona un tipo de negocio válido para el local.', 400);
+  if (req.body?.tipoNegocio !== undefined && (!stores[0] || req.body.tipoNegocio !== normalizeBusinessType(stores[0].tipoNegocio))) return fail(res, 'BUSINESS_TYPE_INVALID', 'Selecciona un tipo de negocio válido para el local.', 400);
   if (stores[0]) {
     const storePatch: Record<string, unknown> = {};
     if (req.body?.tipoNegocio !== undefined) storePatch['tipoNegocio'] = req.body.tipoNegocio;

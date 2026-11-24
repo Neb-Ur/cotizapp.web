@@ -1,0 +1,71 @@
+<header class="auto-header">
+  <a routerLink="/" class="wordmark" aria-label="Trovio, inicio">Trovio<span>.</span></a>
+  <nav aria-label="Navegación principal">
+    <a routerLink="/repuestos">Repuestos</a>
+    <a routerLink="/dashboard/desarmaduria">Mi desarmaduría</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <div class="container">
+      <h1>Encuentra repuestos de desarmadurías</h1>
+      <p>Busca por pieza, código o vehículo de origen y contacta directamente al local.</p>
+      <form class="search" (ngSubmit)="search()">
+        <label class="search-term">¿Qué repuesto buscas?
+          <input name="q" type="search" maxlength="160" placeholder="Ej. alternador Hyundai Accent" [(ngModel)]="q">
+        </label>
+        <label>Sistema
+          <select name="system" [(ngModel)]="system">
+            <option value="">Todos</option>
+            @for (system of systems; track system) { <option [value]="system">{{ system }}</option> }
+          </select>
+        </label>
+        <label>Año de origen
+          <input name="year" type="number" min="1886" [max]="lastYear" placeholder="Todos" [(ngModel)]="year">
+        </label>
+        <button type="submit">Buscar repuestos</button>
+      </form>
+    </div>
+  </section>
+  <section class="container results" aria-labelledby="results-title" [attr.aria-busy]="loading()">
+    <h2 id="results-title">Repuestos disponibles</h2>
+    <p>Confirma con la desarmaduría que la pieza sirve para tu vehículo.</p>
+    @if (loading()) { <p role="status">Cargando repuestos…</p> }
+    @else if (failed()) {
+      <p role="alert">No pudimos cargar los repuestos.</p>
+      <button type="button" (click)="load()">Reintentar</button>
+    } @else if (!items().length) {
+      <p role="status">No hay repuestos disponibles para esta búsqueda.</p>
+    } @else {
+      <div class="cards">
+        @for (part of items(); track part.id) {
+          <article class="part">
+            @if (part.imageUrl) {
+              <a [href]="part.photoUrl || part.imageUrl" target="_blank" rel="noopener" [attr.aria-label]="'Ver foto de ' + part.name">
+                <img [src]="part.imageUrl" [alt]="part.name" loading="lazy" width="480" height="320">
+              </a>
+            }
+            <div class="part-info">
+              <span class="condition">{{ conditionLabel(part.condition) }}</span>
+              <h3>{{ part.name }}</h3>
+              <p>Origen: {{ part.make }} {{ part.model }} {{ part.year }} @if (part.engine) { · Motor {{ part.engine }} }</p>
+              @if (part.partNumber) { <p>Código de pieza: {{ part.partNumber }}</p> }
+              @if (part.description) { <p>{{ part.description }}</p> }
+              <strong>{{ part.price | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>
+              <p>{{ part.stock }} {{ part.stock === 1 ? 'unidad' : 'unidades' }}</p>
+              <p>{{ part.storeName }} @if (part.commune || part.city) { · {{ part.commune || part.city }} }</p>
+              @if (phoneLink(part.phone); as phone) { <a class="contact" [href]="phone">Llamar a la desarmaduría</a> }
+            </div>
+          </article>
+        }
+      </div>
+      @if (page > 1 || hasMore()) {
+        <nav class="pager" aria-label="Páginas de repuestos">
+          <button type="button" (click)="search(page - 1)" [disabled]="page === 1">Anterior</button>
+          <span>Página {{ page }}</span>
+          <button type="button" (click)="search(page + 1)" [disabled]="!hasMore()">Siguiente</button>
+        </nav>
+      }
+    }
+  </section>
+</main>

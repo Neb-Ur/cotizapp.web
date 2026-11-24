@@ -1,3 +1,6 @@
+import { sqlPool } from '../database/pool.js';
+import { useSqlDatabase } from '../database/config.js';
+import { storeInventory } from './auto-parts.service.js';
 import {deleteOfferImageFiles} from './image-storage.service.js';
 import { randomUUID } from 'node:crypto';
 import { adminAuth, db } from '../lib/firebase.js';
@@ -10,6 +13,7 @@ interface AccountDataSnapshot {
   profile: Record<string, unknown> | null;
   stores: Record<string, unknown>[];
   storeProducts: Record<string, unknown>[];
+  donorInventories: { storeId: string; vehicles: Record<string, unknown>[] }[];
   priceHistory: Record<string, unknown>[];
   storeAgreements: Record<string, unknown>[];
   projects: Record<string, unknown>[];
@@ -53,11 +57,16 @@ async function accountRows(userId: string, email: string): Promise<AccountDataSn
   const ownedStores = stores.filter((item) => item.usuarioDuenoId === userId);
   const storeIds = new Set(ownedStores.map((item) => item.id));
 
+  const donorInventories = useSqlDatabase() && ownedStores.length ? await Promise.all(ownedStores.map(async store => ({
+    storeId: store.id, vehicles: await storeInventory(await sqlPool(), store.id)
+  }))) : [];
+
   return {
     exportedAt: new Date().toISOString(),
     emailLinkedRecordsIncluded: !!verifiedEmail,
     profile: userDoc.exists ? { id: userDoc.id, ...userDoc.data() } : null,
     stores: ownedStores,
+    donorInventories,
     storeProducts: storeProducts.filter((item) => storeIds.has(item.ferreteriaId)),
     priceHistory: priceHistory.filter((item) => item.actorId === userId || storeIds.has(item.ferreteriaId)),
     storeAgreements: storeAgreements.filter((item) => item.usuarioFirmanteId === userId || storeIds.has(item.ferreteriaId)),
@@ -126,8 +135,12 @@ export async function deleteAccountData(userId: string, email: string, deleteAut
     deleteRowsByIds(COLLECTIONS.privacyRequests, snapshot.privacyRequests.map((item) => String(item['id'])))
   ]);
 
+  const autoPhotos = snapshot.donorInventories.some(inventory => inventory.vehicles.length)
+    ? (await (await sqlPool()).query<{photo: {storagePath: string; thumbnailPath: string}}>(
+      'SELECT photo FROM findi.auto_parts WHERE store_id=ANY($1::text[]) AND photo IS NOT NULL', [[...storeIds]]
+    )).rows.map(item => item.photo) : [];
   await deleteRowsByIds(COLLECTIONS.stores,snapshot.stores.map(item=>String(item['id'])));
-  const photos=storeOffers.flatMap((offer:any)=>offer.fotosPublicacion||[]);
+  const photos = [...storeOffers.flatMap((offer:any)=>offer.fotosPublicacion||[]), ...autoPhotos];
   await Promise.allSettled(photos.map(photo=>deleteOfferImageFiles(photo)));
   await db.collection(COLLECTIONS.users).doc(userId).delete();
 

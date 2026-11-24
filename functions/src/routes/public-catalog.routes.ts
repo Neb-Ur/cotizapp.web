@@ -13,6 +13,7 @@ const SITE_URL = 'https://trovio.cl';
 const STATIC_SITEMAP_PATHS = [
   '',
   '/buscar',
+  '/repuestos',
   '/maestros',
   '/ferreterias',
   '/contacto',
