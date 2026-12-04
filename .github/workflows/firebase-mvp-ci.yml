@@ -86,7 +86,7 @@ jobs:
         shell: bash
         run: |
           {
-            echo "## CotizApp pipeline"
+            echo "## Trovio pipeline"
             if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
               echo "- Requested action: ${{ inputs.action }}"
             else
@@ -172,11 +172,11 @@ jobs:
             export PRESERVE_HOSTED_BUNDLES=true
             echo "Hosting-only push: deploying only Hosting."
           elif [[ "${{ github.event_name }}" == "push" && "${{ contains(github.event.head_commit.message, '[firestore-deploy]') }}" == "true" ]]; then
-            DEPLOY_TARGETS="functions,hosting,firestore:rules,firestore:indexes"
-            echo "Firestore-deploy push: deploying application plus Firestore rules and indexes."
+            DEPLOY_TARGETS="functions,hosting,firestore:rules"
+            echo "Firestore-deploy push: deploying application plus Firestore denial rules."
           else
             DEPLOY_TARGETS="functions,hosting"
-            echo "Standard push: deploying Functions and Hosting. Firestore rules/indexes are unchanged."
+            echo "Standard push: deploying Functions and Hosting. Firestore rules are unchanged."
           fi
 
           npm exec --yes --package=firebase-tools@15.32.1 -- firebase deploy \

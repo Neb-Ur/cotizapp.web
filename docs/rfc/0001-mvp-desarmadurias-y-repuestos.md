@@ -453,7 +453,7 @@ El commit automotriz de partida seguirá en el historial de `main`. Los cambios 
 | Autos, piezas, negocios automotrices y cotizaciones de este RFC | Proyectos de obra, presupuestos, calculadoras y herramientas profesionales |
 | Utilidades generales probadas y pertinentes | Optimizador de compras, ahorro y distancias del flujo anterior |
 
-El criterio de cierre exige retirar rutas, menús, componentes, servicios, jobs y contratos de API de ese dominio, junto con su código específico. No bastará con ocultarlos en la portada. La documentación histórica y las migraciones ya aplicadas permanecerán identificadas como históricas.
+El criterio de cierre exige retirar rutas, menús, componentes, servicios, jobs y contratos de API de ese dominio, junto con su código específico. No bastará con ocultarlos en la portada. La documentación y los artefactos históricos se conservan en la rama histórica y en los commits anteriores a la limpieza; main mantiene solo la documentación vigente y las migraciones ya aplicadas, sin modificarlas.
 
 ### Conservación de información y corte funcional
 

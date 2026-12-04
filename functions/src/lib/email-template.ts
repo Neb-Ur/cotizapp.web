@@ -10,16 +10,30 @@ export interface EmailContent {
 }
 
 function escape(value: string): string {
-  return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!));
+  return value.replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        character
+      ]!,
+  );
 }
 
 /** Table layout and inline styles; the wordmark stays readable when remote images are blocked. */
-export function renderCotizAppEmail(content: EmailContent): { html: string; text: string } {
+export function renderTrovioEmail(content: EmailContent): {
+  html: string;
+  text: string;
+} {
   const actionUrl = content.actionUrl ?? '%LINK%';
   if (actionUrl !== '%LINK%' && new URL(actionUrl).protocol !== 'https:') {
     throw new Error('Los enlaces de correo deben usar HTTPS.');
   }
-  const paragraphs = content.introduction.map(paragraph => `<p style="margin:0 0 16px;color:#36536e;font-size:16px;line-height:26px">${escape(paragraph)}</p>`).join('\n');
+  const paragraphs = content.introduction
+    .map(
+      (paragraph) =>
+        `<p style="margin:0 0 16px;color:#36536e;font-size:16px;line-height:26px">${escape(paragraph)}</p>`,
+    )
+    .join('\n');
   const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(content.subject)}</title></head>
 <body style="margin:0;padding:0;background-color:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#0f2d4a">
@@ -45,13 +59,28 @@ ${paragraphs}
 <p style="margin:0;font-size:12px;line-height:20px"><a href="${EMAIL_SITE_URL}/contacto" style="color:#36536e;text-decoration:underline">Contacto</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${EMAIL_SITE_URL}/privacidad" style="color:#36536e;text-decoration:underline">Privacidad</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${EMAIL_SITE_URL}/terminos-condiciones" style="color:#36536e;text-decoration:underline">Términos</a></p>
 </td></tr></table>
 </td></tr></table></body></html>`;
-  const text = ['Trovio · Encuentra y cotiza repuestos para tu auto.', '', content.title, '', ...content.introduction, '', `${content.actionLabel}: ${actionUrl}`, '', content.securityNote, '', 'Equipo Trovio', 'Trovio nunca te pedirá tu contraseña por correo.', `Contacto: ${EMAIL_SITE_URL}/contacto`, `Privacidad: ${EMAIL_SITE_URL}/privacidad`].join('\n');
+  const text = [
+    'Trovio · Encuentra y cotiza repuestos para tu auto.',
+    '',
+    content.title,
+    '',
+    ...content.introduction,
+    '',
+    `${content.actionLabel}: ${actionUrl}`,
+    '',
+    content.securityNote,
+    '',
+    'Equipo Trovio',
+    'Trovio nunca te pedirá tu contraseña por correo.',
+    `Contacto: ${EMAIL_SITE_URL}/contacto`,
+    `Privacidad: ${EMAIL_SITE_URL}/privacidad`,
+  ].join('\n');
   return { html, text };
 }
 
 /** Firebase's message editor takes the body fragment, retaining its own document wrapper. */
 export function renderFirebaseEmailBody(content: EmailContent): string {
-  const html = renderCotizAppEmail(content).html;
+  const html = renderTrovioEmail(content).html;
   const start = html.indexOf('>', html.indexOf('<body ')) + 1;
   const end = html.lastIndexOf('</body>');
   return `<div lang="es" style="margin:0;padding:0;background-color:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#0f2d4a">${html.slice(start, end)}</div>`;
@@ -61,29 +90,45 @@ export const AUTH_EMAIL_CONTENT: Record<string, EmailContent> = {
   resetPasswordTemplate: {
     subject: 'Trovio · Restablece tu contraseña',
     title: 'Recupera el acceso a tu cuenta',
-    introduction: ['Recibimos una solicitud para restablecer la contraseña de tu cuenta Trovio asociada a %EMAIL%.', 'Usa el siguiente botón para elegir una contraseña nueva.'],
+    introduction: [
+      'Recibimos una solicitud para restablecer la contraseña de tu cuenta Trovio asociada a %EMAIL%.',
+      'Usa el siguiente botón para elegir una contraseña nueva.',
+    ],
     actionLabel: 'Restablecer contraseña',
-    securityNote: 'Si no solicitaste este cambio, ignora este correo. Tu contraseña seguirá siendo la misma. No compartas este enlace.'
+    securityNote:
+      'Si no solicitaste este cambio, ignora este correo. Tu contraseña seguirá siendo la misma. No compartas este enlace.',
   },
   verifyEmailTemplate: {
     subject: 'Trovio · Verifica tu correo electrónico',
     title: 'Confirma tu correo electrónico',
-    introduction: ['Verifica el correo %EMAIL% para completar la seguridad de tu cuenta Trovio.', 'Confirma que esta dirección te pertenece con el siguiente botón.'],
+    introduction: [
+      'Verifica el correo %EMAIL% para completar la seguridad de tu cuenta Trovio.',
+      'Confirma que esta dirección te pertenece con el siguiente botón.',
+    ],
     actionLabel: 'Verificar correo',
-    securityNote: 'Si no creaste esta cuenta o no solicitaste la verificación, ignora este correo. No compartas este enlace.'
+    securityNote:
+      'Si no creaste esta cuenta o no solicitaste la verificación, ignora este correo. No compartas este enlace.',
   },
   changeEmailTemplate: {
     subject: 'Trovio · Tu correo de acceso cambió',
     title: 'Cambio de correo electrónico',
-    introduction: ['El correo de acceso de tu cuenta Trovio cambió a %NEW_EMAIL%.', 'Si realizaste este cambio, no necesitas hacer nada. Si no lo reconoces, usa el siguiente botón para recuperar tu dirección anterior.'],
+    introduction: [
+      'El correo de acceso de tu cuenta Trovio cambió a %NEW_EMAIL%.',
+      'Si realizaste este cambio, no necesitas hacer nada. Si no lo reconoces, usa el siguiente botón para recuperar tu dirección anterior.',
+    ],
     actionLabel: 'Revertir cambio de correo',
-    securityNote: 'Este enlace permite revertir el cambio. Úsalo únicamente si no autorizaste la actualización de tu correo y no lo compartas.'
+    securityNote:
+      'Este enlace permite revertir el cambio. Úsalo únicamente si no autorizaste la actualización de tu correo y no lo compartas.',
   },
   revertSecondFactorAdditionTemplate: {
     subject: 'Trovio · Se activó la verificación en dos pasos',
     title: 'Nueva protección para tu cuenta',
-    introduction: ['Se añadió %SECOND_FACTOR% como método de verificación en dos pasos a tu cuenta Trovio.', 'Si realizaste esta acción, no necesitas hacer nada. Si no la reconoces, usa el siguiente botón para retirar el método añadido.'],
+    introduction: [
+      'Se añadió %SECOND_FACTOR% como método de verificación en dos pasos a tu cuenta Trovio.',
+      'Si realizaste esta acción, no necesitas hacer nada. Si no la reconoces, usa el siguiente botón para retirar el método añadido.',
+    ],
     actionLabel: 'Retirar método no reconocido',
-    securityNote: 'Este botón retira el método de seguridad recién añadido. Úsalo solo si no autorizaste esta acción y revisa la contraseña de tu cuenta.'
-  }
+    securityNote:
+      'Este botón retira el método de seguridad recién añadido. Úsalo solo si no autorizaste esta acción y revisa la contraseña de tu cuenta.',
+  },
 };

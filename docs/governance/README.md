@@ -1,7 +1,11 @@
-# Referencias internas de gobierno de datos
+# Privacidad y operación del MVP
 
-El alcance operativo inicial de la marcha blanca está en [marcha-blanca-legal.md](../marcha-blanca-legal.md).
+Las condiciones y la privacidad publicadas se implementan en `src/app/automotive/info.ts` y utilizan la identidad responsable definida en `legal-identity.config.ts`. El [RFC](../rfc/0001-mvp-desarmadurias-y-repuestos.md) describe los permisos y los flujos; la [matriz de retención](retention-deletion-matrix.md) describe el comportamiento implementado.
 
-Los documentos restantes de este directorio son referencias de planificación. No se exige completar un programa de certificación, una EIPD o un modelo preventivo para esta prueba por su sola denominación. Su necesidad depende del tratamiento y normativa aplicable. No acreditan controles implementados ni sustituyen la seguridad y gestión de datos ya exigibles.
+Los datos de cotización son privados para su comprador y los negocios elegidos. Cada negocio solo accede a su entrega y a sus propias respuestas. El correo verificado procede de Firebase Auth. Los documentos y evidencias de incorporación no forman parte del catálogo público. Los accesos administrativos de soporte se registran.
 
-Se conservan los controles existentes de autenticación, propiedad de registros, confidencialidad y atención de derechos. Antes del 1 de diciembre de 2026 debe revisarse la adaptación a la Ley 21.719. Las referencias con variables o procedimientos aún no ejecutados no deben presentarse como aprobadas.
+La cuenta permite exportar información y solicitar su eliminación. La solicitud restringe el procesamiento y pausa las publicaciones; soporte revisa la identidad, los registros asociados y la información histórica antes de resolverla. No equivale a un borrado inmediato de Firebase y PostgreSQL.
+
+Los datos, acuerdos e imágenes del producto anterior permanecen archivados. La limpieza de archivos de main no los borra ni modifica sus respaldos. La documentación de aquella operación se conserva en la [rama histórica](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04/docs/governance).
+
+Los correos de cotización permanecen como TODO aprobado. Firebase Auth conserva verificación y recuperación de acceso; las solicitudes y respuestas funcionan mediante las bandejas de Trovio.

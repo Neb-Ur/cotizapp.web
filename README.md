@@ -23,7 +23,9 @@ Angular 21 sirve la interfaz mediante Firebase Hosting. Cloud Functions de segun
 - Migraciones nuevas: `027` y `028`, sin modificar las históricas.
 - Producción: [trovio.cl](https://trovio.cl).
 
-La funcionalidad de construcción se conserva en la rama [legacy/ferreterias-maestros-2026-12-04](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04), en el commit `75293d901baf693d7c2c59a9ce30c6450b8ef2f8`. Sus tablas y datos se mantienen archivados; no se convierten en repuestos. Las APIs anteriores devuelven 410.
+Operación: [PostgreSQL y Neon](docs/base-de-datos/neon.md), [fotografías en R2](docs/operacion/almacenamiento-r2.md), [Search Console](docs/operacion/search-console.md) y [privacidad y retención](docs/governance/README.md).
+
+La funcionalidad de construcción se conserva en la rama [legacy/ferreterias-maestros-2026-12-04](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04), en el commit `75293d901baf693d7c2c59a9ce30c6450b8ef2f8`. Sus tablas y datos se mantienen archivados; no se convierten en repuestos. Las APIs anteriores devuelven 410. La documentación, los diseños y las herramientas de ese producto se consultan en esa rama; main conserva únicamente las migraciones aplicadas y el material vigente. Los nombres técnicos `cotizapp-d71c8` y `findi` identifican infraestructura existente y se mantienen para conservar las conexiones.
 
 ## Desarrollo y validación
 

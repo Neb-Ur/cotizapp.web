@@ -12,7 +12,3 @@ export const LEGAL_IDENTITY = {
   privacyLastUpdated: '4 de diciembre de 2026',
   privacyPolicyVersion: 'auto-2026-12-04',
 } as const;
-
-export const STORE_ACCESS_WHATSAPP_MESSAGE =
-  'Hola, equipo Trovio. Quiero solicitar acceso para mi local y conocer los pasos para incorporarlo y publicar nuestro catálogo.';
-export const STORE_ACCESS_WHATSAPP_URL = `${LEGAL_IDENTITY.whatsappUrl}?text=${encodeURIComponent(STORE_ACCESS_WHATSAPP_MESSAGE)}`;

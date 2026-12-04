@@ -2,6 +2,8 @@
 
 Fecha: 4 de diciembre de 2026. Alcance: [RFC 0001](../rfc/0001-mvp-desarmadurias-y-repuestos.md), con la decisión explícita del propietario de dejar como TODO los correos transaccionales.
 
+Este informe registra el corte automotriz de los commits `261c206` y `1f5a528`. La limpieza posterior retira los contratos de las herramientas de transferencia SQL obsoletas junto con esas herramientas; los contratos del MVP siguen ejecutándose. El workflow indica las comprobaciones actuales.
+
 ## Resultado y cobertura
 
 Se implementaron los recorridos de comprador, negocio y administración. Las pruebas locales pasaron: 14 contratos de scripts, 7 pruebas de frontend, 41 pruebas de backend y 8 recorridos de navegador (cuatro escenarios, cada uno en escritorio y móvil). La compilación de producción y las comprobaciones SSR también pasaron. El workflow vuelve a ejecutar los contratos y la compilación antes de publicar.

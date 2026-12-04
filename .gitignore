@@ -2,6 +2,7 @@
 /dist
 /tmp
 /out-tsc
+/output
 /bazel-out
 **/dist/
 functions/lib/

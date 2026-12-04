@@ -8,20 +8,13 @@
     ]
   },
   "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
+    "rules": "firestore.rules"
   },
   "hosting": {
     "public": "dist/cotizacion-web/browser",
     "trailingSlash": false,
     "predeploy": ["node scripts/preserve-hosted-bundles.mjs"],
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**",
-      "assets/catalogo/repuestos/**",
-      "assets/home-hero-mixto-v1.webp"
-    ],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {
         "source": "**/*.@(js|css|woff2)",
@@ -450,8 +443,5 @@
       }
     ],
     "redirects": []
-  },
-  "dataconnect": {
-    "source": "dataconnect"
   }
 }

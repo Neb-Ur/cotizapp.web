@@ -9,7 +9,6 @@
   },
   "scripts": {
     "build": "node scripts/clean-build.mjs && tsc && cd .. && node functions/scripts/copy-web-template.mjs",
-    "serve": "npm run build && firebase emulators:start --only functions,firestore,auth,hosting",
     "deploy": "firebase deploy --only functions,firestore:rules",
     "test": "npm run build && node --test --test-concurrency=2 tests/*.test.mjs"
   },
