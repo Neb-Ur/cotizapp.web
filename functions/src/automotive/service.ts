@@ -4,6 +4,8 @@ import {
   TERMS_VERSION,
   SITE,
   COMMUNES,
+  MAKES,
+  CONDITIONS,
   AutoError,
   text,
   id,
@@ -145,6 +147,35 @@ export class AutoService {
       )
     ).rows;
   }
+  async vehicleOptions() {
+    return (
+      await this.pool.query(
+        'SELECT make,model FROM findi.auto_vehicle_models ORDER BY make,model',
+      )
+    ).rows;
+  }
+  async rememberVehicle(car: any, c: Connection) {
+    if (!car.make || !car.model) return car;
+    const make =
+      MAKES.find((m) => normalize(m) === normalize(car.make)) || car.make;
+    const existing = await this.one(
+      'SELECT make,model FROM findi.auto_vehicle_models WHERE make_key=findi.auto_normalize($1) ORDER BY model LIMIT 1',
+      [make],
+      c,
+    );
+    await c.query(
+      'INSERT INTO findi.auto_vehicle_models(make,model) VALUES($1,$2) ON CONFLICT DO NOTHING',
+      [existing?.make || make, car.model],
+    );
+    return {
+      ...car,
+      ...(await this.one(
+        'SELECT make,model FROM findi.auto_vehicle_models WHERE make_key=findi.auto_normalize($1) AND model_key=findi.auto_normalize($2)',
+        [make, car.model],
+        c,
+      )),
+    };
+  }
   async publicPart(p: any, c: Connection = this.pool) {
     return {
       id: p.id,
@@ -157,8 +188,16 @@ export class AutoService {
       state: p.state,
       availability: effectiveAvailability(p),
       confirmedAt: p.confirmed_at,
-      details: { ...p.details, internalCode: undefined },
-      applications: p.applications,
+      details: {
+        description: p.details.description || p.description,
+        position: p.details.position,
+        leadTime: p.details.leadTime,
+      },
+      vehicle: {
+        make: p.vehicle_make,
+        model: p.vehicle_model,
+        year: p.vehicle_year,
+      },
       donor: p.donor_id
         ? {
             id: p.donor_id,
@@ -183,19 +222,24 @@ export class AutoService {
     requireFields(Number.isInteger(page), 'Revisa la página.');
     const params: any[] = [];
     let sql =
-      this.partSelect() + " AND p.stock>0 AND p.availability<>'agotada'";
+      this.partSelect() + " AND p.stock>0 AND p.availability='disponible'";
     const add = (condition: string, val: any) => {
       params.push(val);
       sql += ' AND ' + condition.replaceAll('?', `$${params.length}`);
     };
     if (q.storeId) add('p.store_id=?', text(q.storeId, 160));
     if (q.donorId) add('p.donor_id=?::uuid', id(q.donorId));
-    if (q.system) add('p.system=?', text(q.system, 60));
-    if (q.condition) add('p.condition=?', text(q.condition, 40));
-    const normalizeSql = (v: string) =>
-      `regexp_replace(normalize(lower(${v}),NFD),U&'[\\0300-\\036F]','','g')`;
+    if (q.condition) {
+      requireFields(CONDITIONS.includes(q.condition), 'Revisa la condición.');
+      add('p.condition=?', q.condition);
+    }
+    if (q.commune) {
+      requireFields(COMMUNES.includes(q.commune), 'Revisa la comuna.');
+      add('s.commune=?', q.commune);
+    }
+    const normalizeSql = (v: string) => `findi.auto_normalize(${v})`;
     const combined = normalizeSql(
-      "concat_ws(' ',p.name,p.part_number,p.details->>'position',p.details->>'description',d.make,d.model,d.year,d.engine,p.applications::text)",
+      "concat_ws(' ',p.name,p.part_number,p.details->>'description',p.vehicle_make,p.vehicle_model,p.vehicle_year)",
     );
     const terms = normalize(q.q)
       .replace(/farol/g, 'foco')
@@ -207,15 +251,9 @@ export class AutoService {
         `(strpos(replace(${combined},'farol','foco'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=regexp_replace(?::text,'[^a-z0-9]','','g'))`,
         term,
       );
-    const origin: string[] = [],
-      fitment: string[] = [];
     for (const key of ['make', 'model'])
-      if (q[key]) {
-        params.push(normalize(q[key]));
-        const param = `$${params.length}`;
-        origin.push(`${normalizeSql(`coalesce(d.${key},'')`)}=${param}`);
-        fitment.push(`${normalizeSql(`a->>'${key}'`)}=${param}`);
-      }
+      if (q[key])
+        add(`${normalizeSql(`p.vehicle_${key}`)}=?`, normalize(q[key]));
     if (q.year) {
       const year = Number(q.year);
       requireFields(
@@ -224,19 +262,23 @@ export class AutoService {
           year <= new Date().getFullYear() + 1,
         'Revisa el año.',
       );
-      params.push(year);
-      const param = `$${params.length}`;
-      origin.push(`d.year=${param}`);
-      fitment.push(
-        `(a->>'year')::int<=${param} AND coalesce((a->>'yearTo')::int,(a->>'year')::int)>=${param}`,
-      );
+      add('p.vehicle_year=?', year);
     }
-    if (origin.length)
-      sql += ` AND ((${origin.join(' AND ')}) OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.applications) a WHERE ${fitment.join(' AND ')}))`;
-    if (q.availability === 'confirmada')
-      sql +=
-        " AND p.availability IN ('lista','desmontar') AND p.confirmed_at>now()-interval '30 days'";
-    if (q.sort === 'price') sql += ' ORDER BY p.price ASC NULLS LAST,p.id';
+    for (const key of ['minPrice', 'maxPrice'])
+      if (q[key] !== undefined && q[key] !== '') {
+        const price = Number(q[key]);
+        requireFields(
+          Number.isSafeInteger(price) && price >= 0 && price <= 2000000000,
+          'Revisa el rango de precios.',
+        );
+        add(`p.price${key === 'minPrice' ? '>=' : '<='}?`, price);
+      }
+    requireFields(
+      !q.minPrice || !q.maxPrice || Number(q.minPrice) <= Number(q.maxPrice),
+      'El precio mínimo no puede superar al máximo.',
+    );
+    if (q.sort === 'price' || q.sort === 'price_desc')
+      sql += ` ORDER BY p.price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,p.id`;
     else {
       params.push(text(q.q, 80));
       const exact = `lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=lower(regexp_replace($${params.length}::text,'[^a-zA-Z0-9]','','g'))`;
@@ -250,20 +292,7 @@ export class AutoService {
         this.publicPart({ ...p, id: p.id }, this.pool).then((x) => ({
           ...x,
           store: { ...x.store, id: p.business_id },
-          match:
-            q.year || q.make || q.model
-              ? (p.applications || []).some(
-                  (a: any) =>
-                    (!q.make || normalize(a.make) === normalize(q.make)) &&
-                    (!q.model || normalize(a.model) === normalize(q.model)) &&
-                    (!q.year ||
-                      (a.year &&
-                        Number(q.year) >= a.year &&
-                        Number(q.year) <= (a.yearTo || a.year))),
-                )
-                ? 'aplicacion'
-                : 'origen'
-              : null,
+          match: q.year || q.make || q.model ? 'referencia' : null,
         })),
       ),
     );
@@ -287,6 +316,10 @@ export class AutoService {
       .filter(
         (d) =>
           (!q.storeId || d.store_id === q.storeId) &&
+          (!q.commune || d.commune === q.commune) &&
+          (!q.make || normalize(d.make) === normalize(q.make)) &&
+          (!q.model || normalize(d.model) === normalize(q.model)) &&
+          (!q.year || d.year === Number(q.year)) &&
           terms.every((t) =>
             normalize(`${d.make} ${d.model} ${d.year} ${d.engine}`).includes(t),
           ),
@@ -410,7 +443,7 @@ export class AutoService {
     const state = ['borrador', 'publicado', 'archivado'].includes(input.state)
       ? input.state
       : 'borrador';
-    const car = vehicle(input, state === 'publicado');
+    let car = vehicle(input, state === 'publicado');
     if (state === 'publicado')
       requireFields(car.year, 'Indica el año del auto donante.');
     return this.tx(async (c) => {
@@ -438,6 +471,7 @@ export class AutoService {
         );
       if (!prior && Number(input.revision || 0) !== 0)
         problem('REVISION_CONFLICT', 'Recarga antes de guardar.', 409);
+      car = { ...car, ...(await this.rememberVehicle(car, c)) };
       const details = {
         version: car.version,
         transmission: car.transmission,
@@ -457,6 +491,10 @@ export class AutoService {
           state,
           details,
         ],
+      );
+      await c.query(
+        'UPDATE findi.auto_parts SET vehicle_make=$2,vehicle_model=$3,vehicle_year=$4,revision=revision+1 WHERE donor_id=$1',
+        [donorId, car.make, car.model, car.year],
       );
       if (state === 'archivado' && input.archiveParts === true)
         await c.query(
@@ -502,18 +540,33 @@ export class AutoService {
           );
         if (!prior && p.revision !== 0)
           problem('REVISION_CONFLICT', 'Recarga antes de guardar.', 409);
-        if (
-          p.donorId &&
-          !(await this.one(
-            'SELECT id FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
+        if (p.donorId) {
+          const donor = await this.one(
+            'SELECT make,model,year FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
             [p.donorId, s.id],
             c,
-          ))
-        )
-          problem('DONOR_FORBIDDEN', 'El auto pertenece a otro negocio.', 403);
+          );
+          if (!donor)
+            problem(
+              'DONOR_FORBIDDEN',
+              'El auto pertenece a otro negocio.',
+              403,
+            );
+          p.vehicle = vehicle(donor, false);
+        }
+        if (p.state === 'publicado')
+          requireFields(
+            p.vehicle.make && p.vehicle.model && p.vehicle.year,
+            'Indica marca, modelo y año del vehículo de referencia.',
+          );
+        p.vehicle = {
+          ...p.vehicle,
+          ...(await this.rememberVehicle(p.vehicle, c)),
+        };
+        p.details = { ...prior?.details, ...p.details };
         p.details.internalCode ||= `PZA-${p.id.slice(0, 8).toUpperCase()}`;
         await c.query(
-          `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,applications) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT(id) DO UPDATE SET donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,applications=$15,revision=findi.auto_parts.revision+1,confirmed_at=CASE WHEN $16 THEN now() ELSE findi.auto_parts.confirmed_at END,updated_at=now()`,
+          `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,vehicle_make,vehicle_model,vehicle_year) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,vehicle_make=$15,vehicle_model=$16,vehicle_year=$17,revision=findi.auto_parts.revision+1,confirmed_at=now(),updated_at=now()`,
           [
             p.id,
             s.id,
@@ -529,8 +582,9 @@ export class AutoService {
             p.state,
             p.availability,
             p.details,
-            JSON.stringify(p.applications),
-            p.confirmAvailability,
+            p.vehicle.make,
+            p.vehicle.model,
+            p.vehicle.year,
           ],
         );
       }
@@ -548,7 +602,7 @@ export class AutoService {
       const s = await this.owner(a, undefined, true, c);
       const parsed = ids.map(id);
       const result = await c.query(
-        "UPDATE findi.auto_parts SET confirmed_at=now(),availability=CASE WHEN availability='consultar' THEN 'lista' ELSE availability END,revision=revision+1 WHERE id=ANY($1::uuid[]) AND store_id=$2 AND stock>0",
+        'UPDATE findi.auto_parts SET confirmed_at=now(),revision=revision+1 WHERE id=ANY($1::uuid[]) AND store_id=$2 AND stock>0',
         [parsed, s.id],
       );
       return { confirmed: result.rowCount };

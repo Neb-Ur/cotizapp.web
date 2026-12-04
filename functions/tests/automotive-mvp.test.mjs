@@ -18,7 +18,7 @@ import {
   HISTORICAL_MIGRATIONS,
 } from "../scripts/lib/schema-migrations.mjs";
 
-async function fixture(t) {
+async function fixture(t, simple = true) {
   const db = new PGlite();
   t.after(() => db.close());
   const query = async (sql, args) => {
@@ -36,6 +36,7 @@ async function fixture(t) {
       "026-auto-parts-catalog.sql",
       "027-automotive-mvp.sql",
       "028-automotive-delivery-integrity.sql",
+      ...(simple ? ["029-simple-piece-listings.sql"] : []),
     ],
   });
   let next = Promise.resolve();
@@ -92,12 +93,11 @@ const piece = (extra = {}) => ({
   system: "Iluminación",
   stock: 1,
   price: null,
-  condition: "usado",
+  condition: "buen_estado",
   state: "publicado",
-  availability: "lista",
+  availability: "disponible",
   confirmAvailability: true,
-  unknownApplication: true,
-  applications: [],
+  vehicle: { make: "Toyota", model: "Yaris", year: 2014 },
   ...extra,
 });
 const quote = (stores = ["store", "store2"]) => ({
@@ -134,10 +134,7 @@ test("inventory, standalone parts, drafts, fitment and ownership are enforced by
   const p = piece({ donorId, price: 25000, partNumber: "ABC-123" }),
     standalone = piece({
       name: "Radiador",
-      stock: 4,
-      applications: [
-        { make: "Toyota", model: "Yaris", year: 2012, yearTo: 2016 },
-      ],
+      vehicle: { make: "toyota", model: "yáris", year: 2012 },
     });
   await service.saveParts(actors.vendor, [
     p,
@@ -148,7 +145,7 @@ test("inventory, standalone parts, drafts, fitment and ownership are enforced by
   assert.equal(found.items.length, 1);
   assert.equal(found.items[0].store.id, "store");
   assert.equal(found.items[0].donor.id, donorId);
-  assert.equal(found.items[0].match, "origen");
+  assert.equal(found.items[0].match, "referencia");
   found = await service.catalog({ q: "ABC123" });
   assert.equal(found.items.length, 1, "normalized OEM search");
   assert.equal(
@@ -157,10 +154,10 @@ test("inventory, standalone parts, drafts, fitment and ownership are enforced by
         q: "radiador",
         make: "Toyota",
         model: "Yaris",
-        year: "2015",
+        year: "2012",
       })
     ).items[0].match,
-    "aplicacion",
+    "referencia",
   );
   assert.equal(
     (await service.catalog({ sort: "price" })).items.at(-1).price,
@@ -178,17 +175,15 @@ test("inventory, standalone parts, drafts, fitment and ownership are enforced by
     code: "REVISION_CONFLICT",
   });
   await service.saveParts(actors.vendor, [
-    { ...p, revision: 1, stock: 0, availability: "agotada" },
+    { ...p, revision: 1, stock: 0, availability: "vendida" },
   ]);
   assert.equal((await service.catalog({ q: "foco" })).items.length, 0);
-  assert.equal((await service.part(p.id)).availability, "agotada");
+  assert.equal((await service.part(p.id)).availability, "vendida");
   await service.saveParts(actors.vendor, [
     piece({
       name: "Aplicaciones distintas",
-      applications: [
-        { make: "Toyota", model: "Corolla", year: 2014 },
-        { make: "Kia", model: "Yaris", year: 2014 },
-      ],
+      vehicle: { make: "Toyota", model: "Corolla", year: 2014 },
+      applications: [{ make: "Kia", model: "Yaris", year: 2014 }],
     }),
   ]);
   assert.equal(
@@ -207,14 +202,16 @@ test("inventory, standalone parts, drafts, fitment and ownership are enforced by
     "UPDATE findi.auto_parts SET confirmed_at=now()-interval '31 days' WHERE id=$1",
     [standalone.id],
   );
-  assert.equal((await service.part(standalone.id)).availability, "consultar");
   assert.equal(
-    (await service.catalog({ q: "radiador", availability: "confirmada" })).items
-      .length,
-    0,
+    (await service.part(standalone.id)).availability,
+    "disponible",
+    "availability does not invent a third condition with age",
   );
-  await service.confirmParts(actors.vendor, [standalone.id]);
-  assert.equal((await service.part(standalone.id)).availability, "lista");
+  assert.equal(
+    (await service.catalog({ q: "radiador", year: "2014" })).items.length,
+    0,
+    "a reference year never expands to a compatibility range",
+  );
   await service.saveDonor(actors.vendor, {
     id: donorId,
     revision: 1,
@@ -278,7 +275,7 @@ test("one multi-piece request supports private recipients, partial answers, immu
       state: i === 0 ? "disponible" : "no_disponible",
       price: i === 0 ? 20000 : null,
       quantity: i === 0 ? 1 : 0,
-      condition: "usado",
+      condition: "buen_estado",
       fitment: "confirmada",
       leadTime: "Hoy",
       notes: "",
@@ -598,5 +595,173 @@ test("existing automotive inventory survives reverification and invitation reiss
   assert.equal(
     (await service.stores()).some((s) => s.id === "store"),
     true,
+  );
+});
+
+test("simple listings stay independent across sellers and filters use one exact vehicle, condition, location and priced ranges", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  await query("UPDATE findi.stores SET commune='Maipú' WHERE id='store2'");
+  const good = piece({ name: "Portalón", price: 120000 });
+  const damaged = piece({
+    name: "Portalón",
+    condition: "con_detalles",
+    description: "Abolladura esquina inferior",
+    price: 80000,
+  });
+  const repair = piece({
+    name: "Portalón",
+    condition: "para_reparar",
+    description: "Reparar bisagras",
+    price: null,
+  });
+  await service.saveParts(actors.vendor, [good, repair]);
+  await service.saveParts(actors.other, [damaged]);
+  assert.equal(
+    (
+      await service.catalog({
+        q: "portalon",
+        make: "TOYOTA",
+        model: "yáris",
+        year: 2014,
+      })
+    ).items.length,
+    3,
+  );
+  assert.deepEqual(
+    (
+      await service.catalog({
+        condition: "con_detalles",
+        commune: "Maipú",
+        minPrice: "70000",
+        maxPrice: "90000",
+      })
+    ).items.map((p) => p.id),
+    [damaged.id],
+  );
+  assert.deepEqual(
+    (await service.catalog({ q: "portalon", sort: "price" })).items.map(
+      (p) => p.price,
+    ),
+    [80000, 120000, null],
+  );
+  assert.deepEqual(
+    (await service.catalog({ q: "portalon", sort: "price_desc" })).items.map(
+      (p) => p.price,
+    ),
+    [120000, 80000, null],
+  );
+  assert.equal(
+    (await service.catalog({ q: "portalon", minPrice: "0" })).items.length,
+    2,
+    "A cotizar is excluded even at zero minimum",
+  );
+  assert.equal(
+    (await service.catalog({ q: "portalon", year: "2015" })).items.length,
+    0,
+  );
+  for (const filters of [
+    { year: "abc" },
+    { condition: "usado" },
+    { minPrice: "-1" },
+    { maxPrice: "Infinity" },
+    { minPrice: "90000", maxPrice: "80000" },
+    { commune: "No existe" },
+  ])
+    await assert.rejects(service.catalog(filters), { code: "FIELDS_REQUIRED" });
+  await assert.rejects(
+    service.saveParts(actors.vendor, [piece({ condition: "con_detalles" })]),
+    { code: "FIELDS_REQUIRED" },
+  );
+  await assert.rejects(
+    service.saveParts(actors.vendor, [piece({ vehicle: {} })]),
+    { code: "FIELDS_REQUIRED" },
+  );
+  await service.saveParts(actors.other, [
+    { ...damaged, revision: 1, availability: "vendida" },
+  ]);
+  assert.equal((await service.catalog({ q: "portalon" })).items.length, 2);
+  assert.equal((await service.part(damaged.id)).availability, "vendida");
+  await service.saveParts(actors.other, [
+    { ...damaged, revision: 2, availability: "disponible" },
+  ]);
+  assert.equal((await service.catalog({ q: "portalon" })).items.length, 3);
+  const car = piece({
+    vehicle: { make: " toyota ", model: "YÁRIS", year: 2014 },
+  });
+  await service.saveParts(actors.vendor, [car]);
+  assert.deepEqual((await service.part(car.id)).vehicle, {
+    make: "Toyota",
+    model: "Yaris",
+    year: 2014,
+  });
+  await query("SET ROLE findi_backend");
+  assert.ok(
+    (await service.vehicleOptions()).some(
+      (v) => v.make === "Toyota" && v.model === "Yaris",
+    ),
+  );
+  await query("RESET ROLE");
+});
+
+test("simplification migration preserves legacy facts, photos and distinct listings without inferring compatibility or good condition", async (t) => {
+  const { query, db } = await fixture(t, false);
+  const donor = randomUUID(),
+    first = randomUUID(),
+    second = randomUUID();
+  await query(
+    "INSERT INTO findi.auto_donors(id,store_id,make,model,year) VALUES($1,'store','Toyota','Yaris',2014)",
+    [donor],
+  );
+  await query(
+    "INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,price,stock,condition,availability,applications,description) VALUES($1,'store',$2,'Portalón','Carrocería',80000,4,'usado','desmontar',$3,'Detalle original')",
+    [
+      first,
+      donor,
+      JSON.stringify([
+        { make: "Toyota", model: "Corolla", year: 2010, yearTo: 2018 },
+      ]),
+    ],
+  );
+  await query(
+    "INSERT INTO findi.auto_parts(id,store_id,name,system,price,stock,condition,availability,applications) VALUES($1,'store2','Portalón','Carrocería',40000,0,'para_reparar','agotada',$2)",
+    [
+      second,
+      JSON.stringify([
+        { make: "Toyota", model: "Yaris", year: 2012, yearTo: 2016 },
+      ]),
+    ],
+  );
+  const client = {
+    query: async (sql, args) =>
+      args ? query(sql, args) : (await db.exec(sql)).at(-1),
+  };
+  await applySchemaMigrations(client, {
+    migrations: ["029-simple-piece-listings.sql"],
+  });
+  const rows = (
+    await query("SELECT * FROM findi.auto_parts ORDER BY price DESC")
+  ).rows;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].id, first);
+  assert.equal(rows[0].vehicle_year, 2014);
+  assert.equal(rows[0].condition, "con_detalles");
+  assert.equal(rows[0].availability, "disponible");
+  assert.equal(rows[0].details.legacyStock, 4);
+  assert.equal(rows[0].details.legacyCondition, "usado");
+  assert.equal(rows[0].applications[0].yearTo, 2018);
+  assert.equal(rows[1].id, second);
+  assert.equal(rows[1].vehicle_year, 2012);
+  assert.equal(rows[1].availability, "vendida");
+  assert.ok(rows[1].details.description);
+  assert.deepEqual(
+    (
+      await applySchemaMigrations(client, {
+        migrations: ["029-simple-piece-listings.sql"],
+      })
+    ).applied,
+    [],
+  );
+  await assert.rejects(
+    query("UPDATE findi.auto_parts SET stock=2 WHERE id=$1", [first]),
   );
 });

@@ -52,13 +52,16 @@ try {
       "026-auto-parts-catalog.sql",
       "027-automotive-mvp.sql",
       "028-automotive-delivery-integrity.sql",
+      "029-simple-piece-listings.sql",
     ],
   });
   const after = await counts();
   if (JSON.stringify(before) !== JSON.stringify(after))
     throw new Error("MIGRATION_REMOVED_ROWS");
+  const outputFile =
+    process.env.AUTO_VALIDATION_ENV || "tmp/automotive/validation.env";
   await writeFile(
-    "tmp/automotive/validation.env",
+    outputFile,
     `DATABASE_URL=${JSON.stringify(connection.toString())}\nNEON_BRANCH=${targetName}\nAUTO_VALIDATION_HOST=${targetHost}\nFIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099\nTROVIO_SIGNING_KEY=local-validation-only\n`,
     { mode: 0o600 },
   );
@@ -66,7 +69,7 @@ try {
     JSON.stringify({
       applied: result.applied,
       preservedRows: after,
-      validationEnv: "tmp/automotive/validation.env",
+      validationEnv: outputFile,
     }),
   );
 } finally {

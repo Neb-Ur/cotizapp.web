@@ -19,7 +19,7 @@ export default defineConfig({
   ],
   outputDir: 'tmp/automotive/test-results',
   use: {
-    baseURL: 'http://127.0.0.1:5010',
+    baseURL: process.env['AUTO_VALIDATION_URL'] || 'http://127.0.0.1:5010',
     browserName: 'chromium',
     channel: chrome ? 'chrome' : undefined,
     headless: true,

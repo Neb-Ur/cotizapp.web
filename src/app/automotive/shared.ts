@@ -1,3 +1,4 @@
+import { conditionLabel, availabilityLabel } from './piece-fields';
 import {
   Component,
   Input,
@@ -60,24 +61,17 @@ export class PrivatePhoto implements OnChanges, OnDestroy {
       <span class="image-label">{{ condition(part.condition) }}</span></a
     >
     <div class="part-body">
-      <span class="eyebrow">{{ part.system }}</span>
       <h3>
         <a [routerLink]="['/piezas', part.id, slug(part.name)]">{{
           part.name
         }}</a>
       </h3>
-      @if (part.donor) {
-        <p class="muted">
-          Origen: {{ part.donor.make }} {{ part.donor.model }}
-          {{ part.donor.year }}
-        </p>
-      } @else if (part.applications?.[0]; as fit) {
-        <p class="muted">
-          Aplicación declarada: {{ fit.make }} {{ fit.model }}
-          {{ fit.year || 'Año por confirmar' }}
-        </p>
-      } @else {
-        <p class="muted">Aplicación por confirmar</p>
+      <p class="muted">
+        {{ part.vehicle?.make }} {{ part.vehicle?.model }}
+        {{ part.vehicle?.year }}
+      </p>
+      @if (part.details?.description) {
+        <p class="part-description">{{ part.details.description }}</p>
       }
       <div class="price">
         {{
@@ -87,8 +81,7 @@ export class PrivatePhoto implements OnChanges, OnDestroy {
         }}
       </div>
       <p class="availability">
-        {{ availability(part.availability) }} · {{ part.stock }}
-        {{ part.stock === 1 ? 'unidad' : 'unidades' }}
+        {{ availability(part.availability) }}
       </p>
       <a
         class="store-link"
@@ -96,7 +89,12 @@ export class PrivatePhoto implements OnChanges, OnDestroy {
         >{{ part.store.name }} <span>✓ Verificado</span></a
       >
       <p class="muted">{{ part.store.commune }}, Santiago</p>
-      <button class="button secondary full" type="button" (click)="add()">
+      <button
+        class="button secondary full"
+        type="button"
+        [disabled]="part.availability === 'vendida'"
+        (click)="add()"
+      >
         Agregar a mi cotización
       </button>
       @if (notice()) {
@@ -111,30 +109,8 @@ export class PartCard {
   draft = inject(QuoteDraft);
   client = inject(AutoClient);
   notice = signal('');
-  condition(v: string) {
-    return (
-      (
-        {
-          usado: 'Usado',
-          nuevo: 'Nuevo',
-          reacondicionado: 'Reacondicionado',
-          para_reparar: 'Para reparar',
-        } as any
-      )[v] || v
-    );
-  }
-  availability(v: string) {
-    return (
-      (
-        {
-          lista: 'Lista para entregar',
-          desmontar: 'Disponible para desmontar',
-          consultar: 'Consultar disponibilidad',
-          agotada: 'Agotada',
-        } as any
-      )[v] || v
-    );
-  }
+  condition = conditionLabel;
+  availability = availabilityLabel;
   add() {
     try {
       this.draft.add(this.part);

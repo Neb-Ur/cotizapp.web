@@ -1,8 +1,9 @@
+import { vehicleMakes, vehicleModels } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AutoClient, QuoteDraft, slug } from './client';
+import { AutoClient, QuoteDraft, slug, errorText } from './client';
 import { AsyncPage, PartCard } from './shared';
 
 @Component({
@@ -43,72 +44,110 @@ import { AsyncPage, PartCard } from './shared';
         ><button class="button" [disabled]="busy()">Buscar repuestos</button>
         <div class="filters">
           <label
-            >Marca del vehículo<input
+            >Marca del vehículo<select
               name="make"
               [(ngModel)]="filters.make"
-              placeholder="Ej. Toyota"
-              list="makes" /></label
-          ><label
-            >Modelo<input
-              name="model"
-              [(ngModel)]="filters.model"
-              placeholder="Ej. Yaris" /></label
-          ><label
-            >Año<input
-              name="year"
-              type="number"
-              min="1886"
-              [max]="maxYear"
-              [(ngModel)]="filters.year"
-              placeholder="Todos"
-          /></label>
-          <label
-            >Sistema<select name="system" [(ngModel)]="filters.system">
-              <option value="">Todos</option>
-              @for (system of client.config()?.systems || []; track system) {
-                <option>{{ system }}</option>
+              (ngModelChange)="filters.model = ''"
+            >
+              <option value="">Todas las marcas</option>
+              @for (make of makes(); track make) {
+                <option [value]="make">{{ make }}</option>
               }
             </select></label
-          ><label
-            >Condición<select name="condition" [(ngModel)]="filters.condition">
-              <option value="">Todas</option>
-              <option value="usado">Usado</option>
-              <option value="nuevo">Nuevo</option>
-              <option value="reacondicionado">Reacondicionado</option>
-              <option value="para_reparar">Para reparar</option>
-            </select></label
-          ><label
-            >Ordenar<select name="sort" [(ngModel)]="filters.sort">
-              <option value="">Relevancia</option>
-              <option value="price">Precio menor</option>
-            </select></label
-          ><label
-            >Disponibilidad<select
-              name="availability"
-              [(ngModel)]="filters.availability"
+          >
+          <label
+            >Modelo<select
+              name="model"
+              [(ngModel)]="filters.model"
+              [disabled]="!filters.make"
             >
-              <option value="">Todas las publicadas</option>
-              <option value="confirmada">Confirmada recientemente</option>
+              <option value="">Todos los modelos</option>
+              @for (model of models(); track model) {
+                <option [value]="model">{{ model }}</option>
+              }
             </select></label
           >
-          @if (filters.storeId) {
-            <p class="filter-chip">
-              Catálogo de un negocio
-              <button type="button" (click)="filters.storeId = ''; search(1)">
-                Quitar filtro
-              </button>
-            </p>
-          }
-          <button class="text-link" type="button" (click)="clear()">
-            Limpiar filtros
-          </button>
+          <label
+            >Ordenar<select name="sort" [(ngModel)]="filters.sort">
+              <option value="">Más recientes</option>
+              <option value="price">Precio menor</option>
+              <option value="price_desc">Precio mayor</option>
+            </select></label
+          >
         </div>
-      </form>
-      <datalist id="makes">
-        @for (make of makes; track make) {
-          <option [value]="make"></option>
+        <details [open]="advanced()">
+          <summary>Más filtros</summary>
+          <div class="filters">
+            <label
+              >Año del vehículo<input
+                name="year"
+                type="number"
+                min="1886"
+                [max]="maxYear"
+                [(ngModel)]="filters.year"
+                placeholder="Todos"
+            /></label>
+            <label
+              >Condición<select
+                name="condition"
+                [(ngModel)]="filters.condition"
+              >
+                <option value="">Todas</option>
+                <option value="buen_estado">Buen estado</option>
+                <option value="con_detalles">Con detalles</option>
+                <option value="para_reparar">Para reparar o repuestos</option>
+              </select></label
+            >
+            <label
+              >Comuna · Región Metropolitana<select
+                name="commune"
+                [(ngModel)]="filters.commune"
+              >
+                <option value="">Todas las comunas</option>
+                @for (
+                  commune of client.config()?.communes || [];
+                  track commune
+                ) {
+                  <option>{{ commune }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Precio mínimo CLP<input
+                name="minPrice"
+                type="number"
+                min="0"
+                max="2000000000"
+                [(ngModel)]="filters.minPrice"
+                placeholder="Sin mínimo"
+            /></label>
+            <label
+              >Precio máximo CLP<input
+                name="maxPrice"
+                type="number"
+                min="0"
+                max="2000000000"
+                [(ngModel)]="filters.maxPrice"
+                placeholder="Sin máximo"
+            /></label>
+          </div>
+          <p class="muted">
+            El año corresponde al vehículo informado; no garantiza
+            compatibilidad. El rango de precios excluye piezas «A cotizar».
+          </p>
+        </details>
+        @if (filters.storeId || filters.donorId) {
+          <p class="filter-chip">
+            {{
+              filters.donorId ? 'Piezas de un auto' : 'Catálogo de un negocio'
+            }}
+            <button type="button" (click)="removeScope()">Quitar filtro</button>
+          </p>
         }
-      </datalist>
+        <button class="text-link" type="button" (click)="clear()">
+          Limpiar filtros
+        </button>
+      </form>
     </section>
     <section class="container section">
       <div class="section-heading">
@@ -132,6 +171,18 @@ import { AsyncPage, PartCard } from './shared';
             Puede estar en un auto que aún no tiene todas sus piezas publicadas.
             Descríbela y consulta a los negocios.
           </p>
+          <div class="actions">
+            @if (filters.year) {
+              <button class="button secondary" (click)="relax('year')">
+                Buscar sin el año
+              </button>
+            }
+            @if (filters.commune) {
+              <button class="button secondary" (click)="relax('commune')">
+                Buscar en todas las comunas
+              </button>
+            }
+          </div>
           <a class="button" routerLink="/mi-lista" (click)="prepare()"
             >Cotizar lo que necesito</a
           >
@@ -157,7 +208,12 @@ import { AsyncPage, PartCard } from './shared';
         </nav>
       }
     </section>
-    @if (donors().length) {
+    @if (
+      donors().length &&
+      !filters.condition &&
+      !filters.minPrice &&
+      !filters.maxPrice
+    ) {
       <section class="container section">
         <div class="section-heading">
           <div>
@@ -224,69 +280,79 @@ export class CatalogPage extends AsyncPage implements OnInit {
   hasMore = signal(false);
   page = 1;
   maxYear = new Date().getFullYear() + 1;
-  filters: any = {
-    q: '',
-    make: '',
-    model: '',
-    year: '',
-    system: '',
-    condition: '',
-    sort: '',
-    availability: '',
-    storeId: '',
-  };
+  filters: any = {};
   slug = slug;
-  makes = [
-    'Toyota',
-    'Hyundai',
-    'Kia',
-    'Chevrolet',
-    'Nissan',
-    'Suzuki',
-    'Peugeot',
-    'Citroën',
-    'Renault',
-    'Volkswagen',
-    'Ford',
-    'Mazda',
-    'Honda',
-    'Mitsubishi',
-    'Subaru',
-    'Mahindra',
-  ];
+  private loadSequence = 0;
+  makes() {
+    return vehicleMakes(this.client.config());
+  }
+  models() {
+    return vehicleModels(this.client.config(), this.filters.make);
+  }
+  advanced() {
+    return ['year', 'condition', 'commune', 'minPrice', 'maxPrice'].some(
+      (key) => this.filters[key] !== '' && this.filters[key] != null,
+    );
+  }
+  relax(key: string) {
+    this.filters[key] = '';
+    this.search(1);
+  }
+  removeScope() {
+    this.filters.storeId = '';
+    this.filters.donorId = '';
+    this.search(1);
+  }
   ngOnInit() {
     this.route.queryParams.subscribe((params) => {
-      this.filters = {
-        q: '',
-        make: '',
-        model: '',
-        year: '',
-        system: '',
-        condition: '',
-        sort: '',
-        availability: '',
-        storeId: '',
-        ...params,
-      };
+      this.filters = {};
+      for (const key of [
+        'q',
+        'make',
+        'model',
+        'year',
+        'condition',
+        'commune',
+        'minPrice',
+        'maxPrice',
+        'sort',
+        'storeId',
+        'donorId',
+      ])
+        this.filters[key] = params[key] ?? '';
       this.page = Number(params['page']) || 1;
       if (typeof window !== 'undefined') void this.load();
     });
   }
   async load() {
-    await this.task(async () => {
-      await this.client.loadConfig();
+    const seq = ++this.loadSequence;
+    this.busy.set(true);
+    this.error.set('');
+    try {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries({
         ...this.filters,
         page: this.page,
       }))
-        if (value) query.set(key, String(value));
-      const result = await this.client.request('/catalog?' + query);
+        if (value !== '' && value != null) query.set(key, String(value));
+      const [, result] = await Promise.all([
+        this.client.loadConfig(true),
+        this.client.request('/catalog?' + query),
+      ]);
+      if (seq !== this.loadSequence) return;
       this.items.set(result.items);
       this.donors.set(result.donors);
       this.hasMore.set(result.hasMore);
       this.client.event('search');
-    });
+    } catch (error) {
+      if (seq === this.loadSequence) {
+        this.error.set(errorText(error));
+        this.items.set([]);
+        this.donors.set([]);
+      }
+    } finally {
+      if (seq === this.loadSequence) this.busy.set(false);
+    }
   }
   search(page: number) {
     void this.router.navigate(['/buscar'], {

@@ -10,6 +10,7 @@ import {
   AutoError,
   TERMS_VERSION,
   COMMUNES,
+  MAKES,
   SYSTEMS,
   SUGGESTIONS,
   requireFields,
@@ -177,8 +178,10 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
   router.use(limited('general', 1200));
   router.get(
     '/config',
-    run(() => ({
-      version: 'automotive-mvp-v1',
+    run(async () => ({
+      version: 'automotive-mvp-v2',
+      makes: MAKES,
+      vehicles: await service.vehicleOptions(),
       termsVersion: TERMS_VERSION,
       communes: COMMUNES,
       systems: SYSTEMS,
@@ -439,7 +442,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
       const schema = await service
         .one(
           `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_quotes' AND column_name='request_hash')
-             AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_outbox' AND column_name='first_attempt_at') AS ready`,
+             AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_parts' AND column_name='vehicle_year') AS ready`,
         )
         .catch(() => null);
       if (!schema?.ready)
@@ -450,7 +453,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
         );
       return {
         status: 'ok',
-        catalogSchema: 'automotive-mvp-v1',
+        catalogSchema: 'automotive-mvp-v2',
         version: 'rfc-0001',
         release: process.env['TROVIO_RELEASE'] || 'local',
       };
@@ -460,7 +463,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     ['/api/config', '/config'],
     run(() => ({
       dataMode: 'real',
-      catalogSchema: 'automotive-mvp-v1',
+      catalogSchema: 'automotive-mvp-v2',
       database: { provider: 'neon', schemaVariant: 'compact' },
     })),
   );

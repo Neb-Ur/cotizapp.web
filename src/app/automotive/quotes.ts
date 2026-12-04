@@ -1,3 +1,4 @@
+import { conditionLabel, availabilityLabel } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -312,18 +313,7 @@ export class QuotesPage extends AsyncPage implements OnInit {
       )[v] || v
     );
   }
-  condition(v: string) {
-    return (
-      (
-        {
-          usado: 'Usado',
-          nuevo: 'Nuevo',
-          reacondicionado: 'Reacondicionado',
-          para_reparar: 'Para reparar',
-        } as any
-      )[v] || v
-    );
-  }
+  condition = conditionLabel;
   answer(response: any, lineId: string) {
     return response.data.lines.find((l: any) => l.lineId === lineId);
   }
@@ -474,10 +464,11 @@ export class QuotesPage extends AsyncPage implements OnInit {
                       required
                       [(ngModel)]="response.lines[i].condition"
                     >
-                      <option value="usado">Usado</option>
-                      <option value="nuevo">Nuevo</option>
-                      <option value="reacondicionado">Reacondicionado</option>
-                      <option value="para_reparar">Para reparar</option>
+                      <option value="buen_estado">Buen estado</option>
+                      <option value="con_detalles">Con detalles</option>
+                      <option value="para_reparar">
+                        Para reparar o repuestos
+                      </option>
                     </select></label
                   ><label
                     >Aplicación a este auto<select
@@ -634,7 +625,7 @@ export class ReplyPage extends AsyncPage implements OnInit {
             state: 'necesito_datos',
             quantity: Math.min(1, l.data.quantity),
             price: null,
-            condition: 'usado',
+            condition: 'buen_estado',
             fitment: 'por_confirmar',
             leadTime: '',
             notes: '',

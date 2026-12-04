@@ -222,8 +222,9 @@ export class AutoClient {
       );
     return result.data;
   }
-  async loadConfig() {
-    if (!this.config()) this.config.set(await this.request('/config'));
+  async loadConfig(refresh = false) {
+    if (refresh || !this.config())
+      this.config.set(await this.request('/config'));
     return this.config();
   }
   async refreshProfile() {
@@ -463,7 +464,7 @@ export class QuoteDraft {
         photoIds: [],
       });
     if (!v.vehicle.make && part) {
-      const car = part.applications?.[0] || part.donor;
+      const car = part.vehicle || part.donor;
       if (car) v.vehicle = { ...v.vehicle, ...car };
     }
     if (

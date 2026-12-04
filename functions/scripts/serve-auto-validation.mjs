@@ -48,8 +48,10 @@ app.get("*", (_req, res) => {
       ),
     );
 });
-const server = app.listen(5010, "127.0.0.1", () =>
-  console.log("Frozen production build at http://127.0.0.1:5010"),
+const server = app.listen(
+  Number(process.env.AUTO_VALIDATION_PORT || 5010),
+  "127.0.0.1",
+  () => console.log("Frozen production build on local validation port"),
 );
 for (const signal of ["SIGTERM", "SIGINT"])
   process.on(signal, () => server.close(() => process.exit(0)));

@@ -159,12 +159,45 @@ export const slug = (v: string) =>
   normalize(v)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-export const effectiveAvailability = (p: any, now = Date.now()) =>
-  p.stock <= 0 || p.availability === 'agotada'
-    ? 'agotada'
-    : now - new Date(p.confirmed_at).getTime() > 30 * 86400000
-      ? 'consultar'
-      : p.availability;
+export const CONDITIONS = ['buen_estado', 'con_detalles', 'para_reparar'];
+export const MAKES = [
+  'Toyota',
+  'Hyundai',
+  'Kia',
+  'Chevrolet',
+  'Nissan',
+  'Suzuki',
+  'Peugeot',
+  'Citroën',
+  'Renault',
+  'Volkswagen',
+  'Ford',
+  'Mazda',
+  'Honda',
+  'Mitsubishi',
+  'Subaru',
+  'Mahindra',
+  'BMW',
+  'Mercedes-Benz',
+  'Audi',
+  'Fiat',
+  'Chery',
+  'JAC',
+  'MG',
+  'Great Wall',
+  'Haval',
+  'Changan',
+  'Geely',
+  'BYD',
+  'Volvo',
+  'Opel',
+  'SsangYong',
+  'RAM',
+  'Dodge',
+  'Jeep',
+];
+export const effectiveAvailability = (p: any) =>
+  p.stock <= 0 || p.availability === 'vendida' ? 'vendida' : 'disponible';
 export function vehicle(input: any, required = true) {
   const v = {
     make: text(input?.make, 80),
@@ -184,19 +217,6 @@ export function vehicle(input: any, required = true) {
   );
   return v;
 }
-export function application(input: any) {
-  const v = vehicle(input);
-  const yearTo =
-    input?.yearTo == null || input.yearTo === ''
-      ? v.year
-      : Number(input.yearTo);
-  requireFields(
-    yearTo === null ||
-      integer(yearTo, v.year || 1886, new Date().getFullYear() + 1),
-    'Revisa el rango de años.',
-  );
-  return { ...v, yearTo, notes: text(input?.notes, 400) };
-}
 export function partInput(input: any) {
   requireFields(input && typeof input === 'object');
   const state = ['borrador', 'publicado', 'pausado', 'archivado'].includes(
@@ -204,67 +224,52 @@ export function partInput(input: any) {
   )
     ? input.state
     : 'borrador';
-  const name = text(input.name, 120),
-    condition = ['usado', 'nuevo', 'reacondicionado', 'para_reparar'].includes(
-      input.condition,
-    )
-      ? input.condition
-      : 'usado';
-  const stock = Number(input.stock ?? 1),
-    price =
-      input.price == null || input.price === '' ? null : Number(input.price);
+  const name = text(input.name, 120);
   requireFields(
-    integer(stock, 0, 10000),
-    'La cantidad debe ser un entero entre 0 y 10000.',
+    CONDITIONS.includes(input.condition),
+    'Selecciona la condición de esta pieza.',
   );
+  const condition = input.condition as string;
+  const price =
+    input.price == null || input.price === '' ? null : Number(input.price);
   requireFields(
     price === null || integer(price, 1, 2000000000),
-    'Indica un precio positivo o selecciona A cotizar.',
+    'Indica un precio positivo o deja A cotizar.',
   );
-  const availability = ['lista', 'desmontar', 'consultar', 'agotada'].includes(
-    input.availability,
-  )
-    ? input.availability
-    : 'consultar';
+  requireFields(
+    ['disponible', 'vendida'].includes(input.availability),
+    'Selecciona Disponible o Vendida.',
+  );
+  const availability = input.availability as string;
   const details = {
     position: text(input.position, 80),
     description: text(input.description, 1200),
     internalCode: text(input.internalCode, 80),
     brand: text(input.brand, 80),
     leadTime: text(input.leadTime, 120),
-    unknownApplication: input.unknownApplication === true,
   };
   if (state === 'publicado') {
     requireFields(name, 'Escribe el nombre de la pieza.');
     requireFields(
-      condition !== 'para_reparar' || details.description,
-      'Describe el defecto conocido de la pieza para reparar.',
+      condition === 'buen_estado' || details.description,
+      'Describe los detalles o daños conocidos de esta pieza.',
     );
   }
-  const apps = Array.isArray(input.applications)
-    ? input.applications.slice(0, 20).map(application)
-    : [];
-  const donorId = input.donorId ? id(input.donorId) : null;
-  if (state === 'publicado' && !donorId)
-    requireFields(
-      apps.length || details.unknownApplication,
-      'Declara la aplicación o selecciona Aplicación por confirmar.',
-    );
   return {
     id: id(input.id),
     revision: Number(input.revision || 0),
-    donorId,
+    donorId: input.donorId ? id(input.donorId) : null,
     name,
     system: SYSTEMS.includes(input.system) ? input.system : 'Otros',
     partNumber: text(input.partNumber, 80),
-    stock: availability === 'agotada' ? 0 : stock,
+    stock: availability === 'vendida' ? 0 : 1,
     price,
     condition,
     state,
-    availability: stock === 0 ? 'agotada' : availability,
+    availability,
     details,
-    applications: apps,
-    confirmAvailability: input.confirmAvailability === true,
+    vehicle: vehicle(input.vehicle, false),
+    confirmAvailability: true,
   };
 }
 export function quoteInput(input: any) {
@@ -360,11 +365,14 @@ export function responseInput(input: any, lines: any[], draft = false) {
       requireFields(
         integer(p.quantity, 1, original.data.quantity) &&
           integer(p.price, 1, 2000000000) &&
-          ['usado', 'nuevo', 'reacondicionado', 'para_reparar'].includes(
-            p.condition,
-          ) &&
+          CONDITIONS.includes(p.condition) &&
           p.leadTime,
         'Completa cantidad, precio, condición y plazo de cada pieza disponible.',
+      );
+    if (!draft && state === 'disponible' && p.condition !== 'buen_estado')
+      requireFields(
+        p.notes,
+        'Describe los detalles o daños de la pieza ofrecida.',
       );
     if (!draft && state === 'necesito_datos')
       requireFields(p.notes, 'Indica qué información falta.');

@@ -1,3 +1,9 @@
+import {
+  conditionLabel,
+  availabilityLabel,
+  vehicleMakes,
+  vehicleModels,
+} from './piece-fields';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -107,32 +113,20 @@ import { AsyncPage } from './shared';
         </div>
         <div class="section-heading space-top">
           <h2>Piezas de mi negocio</h2>
-          <button
-            class="text-link"
-            [disabled]="busy()"
-            (click)="confirmSelected()"
-          >
-            Confirmar disponibilidad seleccionada
-          </button>
         </div>
         <div class="inventory-list">
           @for (p of filteredParts(); track p.id) {
             <article class="inventory-row">
-              <label class="check"
-                ><input
-                  type="checkbox"
-                  [checked]="selected.has(p.id)"
-                  (change)="toggle(p.id)"
-                  [attr.aria-label]="'Seleccionar ' + p.name"
-              /></label>
               <div>
                 <h3>{{ p.name || 'Borrador sin nombre' }}</h3>
                 <p>
                   {{ p.details.internalCode }} · {{ p.part_number }} ·
-                  {{ donorName(p.donor_id) }}
+                  {{ p.vehicle_make }} {{ p.vehicle_model }}
+                  {{ p.vehicle_year }}
                 </p>
                 <span class="pill muted"
-                  >{{ p.state }} · {{ p.effectiveAvailability }}</span
+                  >{{ condition(p.condition) }} ·
+                  {{ availability(p.availability) }}</span
                 >
                 <p>
                   {{
@@ -140,7 +134,6 @@ import { AsyncPage } from './shared';
                       ? (p.price | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
                       : 'A cotizar'
                   }}
-                  · {{ p.stock }} unidades
                 </p>
               </div>
               <div class="actions">
@@ -160,10 +153,10 @@ import { AsyncPage } from './shared';
                   {{ p.state === 'publicado' ? 'Pausar' : 'Publicar' }}</button
                 ><button
                   class="text-link"
-                  [disabled]="busy()"
+                  [disabled]="busy() || p.availability === 'vendida'"
                   (click)="sold(p)"
                 >
-                  Vendida / agotada</button
+                  Marcar vendida</button
                 ><button
                   class="text-link"
                   [disabled]="busy()"
@@ -283,11 +276,14 @@ import { AsyncPage } from './shared';
                 <label
                   >Marca<input
                     name="make"
+                    list="inventory-makes"
+                    (ngModelChange)="auto.model = ''"
                     maxlength="80"
                     [(ngModel)]="auto.make" /></label
                 ><label
                   >Modelo<input
                     name="model"
+                    list="donor-models"
                     maxlength="80"
                     [(ngModel)]="auto.model" /></label
                 ><label
@@ -419,17 +415,16 @@ import { AsyncPage } from './shared';
                 <label class="span-2"
                   >Nombre de la pieza<input
                     name="partName"
+                    list="piece-suggestions"
                     maxlength="120"
                     [(ngModel)]="p.name" /></label
                 ><label
-                  >Sistema<select name="partSystem" [(ngModel)]="p.system">
-                    @for (s of client.config()?.systems || []; track s) {
-                      <option>{{ s }}</option>
-                    }
-                  </select></label
-                ><label
                   >Auto de origen <small>Opcional</small
-                  ><select name="donorId" [(ngModel)]="p.donorId">
+                  ><select
+                    name="donorId"
+                    [(ngModel)]="p.donorId"
+                    (ngModelChange)="changeDonor()"
+                  >
                     <option [ngValue]="null">
                       Pieza suelta, sin auto donante
                     </option>
@@ -440,20 +435,45 @@ import { AsyncPage } from './shared';
                       </option>
                     }
                   </select></label
-                ><label
+                >
+                @if (!p.donorId) {
+                  <label
+                    >Marca del vehículo<input
+                      name="vehicleMake"
+                      list="inventory-makes"
+                      maxlength="80"
+                      [(ngModel)]="p.vehicle.make"
+                      (ngModelChange)="p.vehicle.model = ''"
+                  /></label>
+                  <label
+                    >Modelo del vehículo<input
+                      name="vehicleModel"
+                      list="piece-models"
+                      maxlength="80"
+                      [(ngModel)]="p.vehicle.model"
+                  /></label>
+                  <label
+                    >Año del vehículo<input
+                      name="vehicleYear"
+                      type="number"
+                      min="1886"
+                      [max]="maxYear"
+                      [(ngModel)]="p.vehicle.year"
+                  /></label>
+                } @else {
+                  <p>
+                    Vehículo: {{ donorName(p.donorId) }}. Se completa desde el
+                    auto donante.
+                  </p>
+                }
+                <label
                   >Condición<select name="condition" [(ngModel)]="p.condition">
-                    <option value="usado">Usado</option>
-                    <option value="nuevo">Nuevo</option>
-                    <option value="reacondicionado">Reacondicionado</option>
-                    <option value="para_reparar">Para reparar</option>
+                    <option value="buen_estado">Buen estado</option>
+                    <option value="con_detalles">Con detalles</option>
+                    <option value="para_reparar">
+                      Para reparar o repuestos
+                    </option>
                   </select></label
-                ><label
-                  >Cantidad<input
-                    name="stock"
-                    type="number"
-                    min="0"
-                    max="10000"
-                    [(ngModel)]="p.stock" /></label
                 ><label
                   >Precio final por unidad en CLP<input
                     name="price"
@@ -467,10 +487,8 @@ import { AsyncPage } from './shared';
                     name="availability"
                     [(ngModel)]="p.availability"
                   >
-                    <option value="consultar">Consultar disponibilidad</option>
-                    <option value="lista">Lista para entregar</option>
-                    <option value="desmontar">Disponible para desmontar</option>
-                    <option value="agotada">Agotada</option>
+                    <option value="disponible">Disponible</option>
+                    <option value="vendida">Vendida</option>
                   </select></label
                 ><label
                   >Plazo de desmontaje o entrega<input
@@ -478,27 +496,10 @@ import { AsyncPage } from './shared';
                     maxlength="120"
                     [(ngModel)]="p.leadTime" /></label
                 ><label
-                  >Lado o posición<input
-                    name="position"
-                    maxlength="80"
-                    [(ngModel)]="p.position"
-                    placeholder="Desde la posición del conductor" /></label
-                ><label
                   >Referencia OEM o código<input
                     name="partNumber"
                     maxlength="80"
                     [(ngModel)]="p.partNumber" /></label
-                ><label
-                  >Código interno<input
-                    name="code"
-                    maxlength="80"
-                    [(ngModel)]="p.internalCode"
-                    placeholder="Se genera automáticamente" /></label
-                ><label
-                  >Fabricante del repuesto<input
-                    name="brand"
-                    maxlength="80"
-                    [(ngModel)]="p.brand" /></label
                 ><label
                   >Estado de publicación<select
                     name="partState"
@@ -517,94 +518,16 @@ import { AsyncPage } from './shared';
                   ></textarea>
                 </label>
               </div>
-              <label class="check"
-                ><input
-                  name="confirmAvailability"
-                  type="checkbox"
-                  [(ngModel)]="p.confirmAvailability"
-                />Confirmé ahora la cantidad y disponibilidad informadas</label
-              >
-              <div class="info-block">
-                <h3>Aplicación declarada</h3>
-                <p>
-                  El auto de origen no confirma la compatibilidad con otras
-                  versiones.
-                </p>
-                <label class="check"
-                  ><input
-                    name="unknownApplication"
-                    type="checkbox"
-                    [(ngModel)]="p.unknownApplication"
-                  />Aplicación por confirmar</label
-                >
-                @for (fit of p.applications; track $index; let i = $index) {
-                  <div class="form-grid">
-                    <label
-                      >Marca<input
-                        [name]="'fitMake' + i"
-                        [(ngModel)]="fit.make" /></label
-                    ><label
-                      >Modelo<input
-                        [name]="'fitModel' + i"
-                        [(ngModel)]="fit.model" /></label
-                    ><label
-                      >Año desde<input
-                        [name]="'fitFrom' + i"
-                        type="number"
-                        min="1886"
-                        [max]="maxYear"
-                        [(ngModel)]="fit.year" /></label
-                    ><label
-                      >Año hasta<input
-                        [name]="'fitTo' + i"
-                        type="number"
-                        min="1886"
-                        [max]="maxYear"
-                        [(ngModel)]="fit.yearTo" /></label
-                    ><label
-                      >Motor<input
-                        [name]="'fitEngine' + i"
-                        [(ngModel)]="fit.engine" /></label
-                    ><label
-                      >Versión<input
-                        [name]="'fitVersion' + i"
-                        [(ngModel)]="fit.version" /></label
-                    ><label
-                      >Transmisión<input
-                        [name]="'fitTransmission' + i"
-                        [(ngModel)]="fit.transmission" /></label
-                    ><label
-                      >Observaciones<input
-                        [name]="'fitNotes' + i"
-                        [(ngModel)]="fit.notes" /></label
-                    ><button
-                      class="text-link danger"
-                      type="button"
-                      (click)="p.applications.splice(i, 1)"
-                    >
-                      Quitar aplicación
-                    </button>
-                  </div>
-                }
-                <button
-                  type="button"
-                  class="button secondary"
-                  (click)="
-                    p.applications.push({
-                      make: '',
-                      model: '',
-                      year: null,
-                      yearTo: null,
-                      engine: '',
-                      version: '',
-                      transmission: '',
-                      notes: '',
-                    })
-                  "
-                >
-                  Agregar vehículo de aplicación
-                </button>
-              </div>
+              <p class="muted">
+                Una publicación corresponde a una pieza física. Si tienes otra
+                con distinto estado, publícala por separado. Marca y modelo
+                tienen sugerencias; puedes escribir uno que falte.
+              </p>
+              <p class="muted">
+                Buen estado: sin daños conocidos que afecten su uso. Con
+                detalles: describe el desgaste o daño. Para reparar o repuestos:
+                explica qué necesita reparación.
+              </p>
               <div class="photos">
                 @for (image of p.media || []; track image.id) {
                   <div>
@@ -657,18 +580,8 @@ import { AsyncPage } from './shared';
             Selecciona solo las piezas que tienes. Marca, modelo y año ya se
             conservan como origen.
           </p>
-          <label
-            >Sistema<select [(ngModel)]="system">
-              @for (s of client.config()?.systems || []; track s) {
-                <option>{{ s }}</option>
-              }
-            </select></label
-          >
           <div class="suggestion-buttons">
-            @for (
-              name of client.config()?.suggestions?.[system] || [];
-              track name
-            ) {
+            @for (name of suggestions(); track name) {
               <button class="button secondary" (click)="addBatch(name)">
                 + {{ name }}
               </button>
@@ -699,13 +612,6 @@ import { AsyncPage } from './shared';
                         maxlength="120"
                         [(ngModel)]="p.name" /></label
                     ><label
-                      >Cantidad<input
-                        [name]="p.id + 'stock'"
-                        type="number"
-                        min="0"
-                        max="10000"
-                        [(ngModel)]="p.stock" /></label
-                    ><label
                       >Precio final CLP<input
                         [name]="p.id + 'price'"
                         type="number"
@@ -717,19 +623,19 @@ import { AsyncPage } from './shared';
                         [name]="p.id + 'availability'"
                         [(ngModel)]="p.availability"
                       >
-                        <option value="consultar">Por confirmar</option>
-                        <option value="lista">Lista para entregar</option>
-                        <option value="desmontar">Para desmontar</option>
+                        <option value="disponible">Disponible</option>
+                        <option value="vendida">Vendida</option>
                       </select></label
                     ><label
                       >Condición<select
                         [name]="p.id + 'condition'"
                         [(ngModel)]="p.condition"
                       >
-                        <option value="usado">Usado</option>
-                        <option value="nuevo">Nuevo</option>
-                        <option value="reacondicionado">Reacondicionado</option>
-                        <option value="para_reparar">Para reparar</option>
+                        <option value="buen_estado">Buen estado</option>
+                        <option value="con_detalles">Con detalles</option>
+                        <option value="para_reparar">
+                          Para reparar o repuestos
+                        </option>
                       </select></label
                     ><label
                       >Lado o posición<input
@@ -759,6 +665,26 @@ import { AsyncPage } from './shared';
         </section>
       </div>
     }
+    <datalist id="inventory-makes">
+      @for (make of makes(); track make) {
+        <option [value]="make"></option>
+      }
+    </datalist>
+    <datalist id="donor-models">
+      @for (model of models(donorDraft?.make); track model) {
+        <option [value]="model"></option>
+      }
+    </datalist>
+    <datalist id="piece-models">
+      @for (model of models(partDraft?.vehicle?.make); track model) {
+        <option [value]="model"></option>
+      }
+    </datalist>
+    <datalist id="piece-suggestions">
+      @for (name of suggestions(); track name) {
+        <option [value]="name"></option>
+      }
+    </datalist>
   </section>`,
 })
 export class InventoryPage extends AsyncPage implements OnInit {
@@ -768,12 +694,35 @@ export class InventoryPage extends AsyncPage implements OnInit {
   inbox = signal<any[]>([]);
   tab = 'inventory';
   query = '';
-  selected = new Set<string>();
   donorDraft: any = null;
   partDraft: any = null;
   batchAuto: any = null;
   batch: any[] = [];
-  system = 'Motor';
+  condition = conditionLabel;
+  availability = availabilityLabel;
+  makes() {
+    return vehicleMakes(this.client.config());
+  }
+  models(make: string) {
+    return vehicleModels(this.client.config(), make);
+  }
+  suggestions() {
+    return [
+      'Portalón',
+      ...new Set<string>(
+        Object.values(
+          this.client.config()?.suggestions || {},
+        ).flat() as string[],
+      ),
+    ];
+  }
+  changeDonor() {
+    const d = this.data()?.donors.find(
+      (d: any) => d.id === this.partDraft.donorId,
+    );
+    if (d)
+      this.partDraft.vehicle = { make: d.make, model: d.model, year: d.year };
+  }
   profile: any = {};
   brands = '';
   maxYear = new Date().getFullYear() + 1;
@@ -785,7 +734,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     void this.load();
   }
   async refresh() {
-    await this.client.loadConfig();
+    await this.client.loadConfig(true);
     const result = await this.client.request(
       '/inventory',
       'GET',
@@ -816,7 +765,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   filteredParts() {
     const query = this.query.toLowerCase();
     return (this.data()?.parts || []).filter((p: any) =>
-      `${p.name} ${p.part_number} ${p.details.internalCode} ${this.donorName(p.donor_id)}`
+      `${p.name} ${p.part_number} ${p.details.internalCode} ${p.vehicle_make} ${p.vehicle_model} ${p.vehicle_year}`
         .toLowerCase()
         .includes(query),
     );
@@ -827,10 +776,6 @@ export class InventoryPage extends AsyncPage implements OnInit {
   donorName(id: string) {
     const d = this.data()?.donors.find((d: any) => d.id === id);
     return d ? `${d.make} ${d.model} ${d.year}` : 'Pieza suelta';
-  }
-  toggle(id: string) {
-    if (this.selected.has(id)) this.selected.delete(id);
-    else this.selected.add(id);
   }
   openDonor(d?: any) {
     this.closeEditor(false);
@@ -864,7 +809,11 @@ export class InventoryPage extends AsyncPage implements OnInit {
       partNumber: p.part_number,
       donorId: p.donor_id,
       description: p.details.description || p.description,
-      applications: structuredClone(p.applications),
+      vehicle: {
+        make: p.vehicle_make,
+        model: p.vehicle_model,
+        year: p.vehicle_year,
+      },
       confirmAvailability: false,
     };
   }
@@ -878,16 +827,15 @@ export class InventoryPage extends AsyncPage implements OnInit {
       partNumber: '',
       stock: 1,
       price: null,
-      condition: 'usado',
+      condition: 'buen_estado',
       state: 'borrador',
-      availability: 'consultar',
+      availability: 'disponible',
       position: '',
       description: '',
       internalCode: '',
       leadTime: '',
       brand: '',
-      unknownApplication: true,
-      applications: [],
+      vehicle: { make: '', model: '', year: null },
       media: [],
       confirmAvailability: false,
     };
@@ -968,9 +916,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       );
       await this.refresh();
       const saved = this.data().parts.find((p: any) => p.id === draft.id);
-      draft.revision = saved.revision;
-      draft.media = saved.media;
-      draft.confirmAvailability = false;
+      Object.assign(draft, this.inputPart(saved));
       this.notice.set('Pieza guardada.');
     });
   }
@@ -996,7 +942,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
             {
               ...this.inputPart(p),
               stock: 0,
-              availability: 'agotada',
+              availability: 'vendida',
               confirmAvailability: true,
             },
           ],
@@ -1005,33 +951,13 @@ export class InventoryPage extends AsyncPage implements OnInit {
       );
       await this.refresh();
       this.notice.set(
-        'Pieza marcada como agotada y retirada de resultados disponibles.',
-      );
-    });
-  }
-  async confirmSelected() {
-    if (!this.selected.size) {
-      this.error.set('Selecciona las piezas cuya disponibilidad revisaste.');
-      return;
-    }
-    await this.task(async () => {
-      const result = await this.client.request(
-        '/inventory/confirm',
-        'POST',
-        { ids: [...this.selected] },
-        true,
-      );
-      this.selected.clear();
-      await this.refresh();
-      this.notice.set(
-        `${result.confirmed} piezas con disponibilidad confirmada.`,
+        'Pieza marcada como vendida y retirada de los resultados.',
       );
     });
   }
   openBatch(auto: any) {
     this.closeEditor(false);
     this.batchAuto = structuredClone(auto);
-    this.system = 'Motor';
   }
   batchFromDraft() {
     const auto = this.data().donors.find(
@@ -1047,7 +973,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     const p = this.newPart();
     Object.assign(p, {
       name,
-      system: this.system,
+
       donorId: this.batchAuto.id,
       confirmAvailability: true,
     });
@@ -1059,7 +985,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
         ...p,
         state:
           p.name.trim() &&
-          (p.condition !== 'para_reparar' || p.description.trim())
+          (p.condition === 'buen_estado' || p.description.trim()) &&
+          this.batchAuto.make &&
+          this.batchAuto.model &&
+          this.batchAuto.year
             ? 'publicado'
             : 'borrador',
       }));

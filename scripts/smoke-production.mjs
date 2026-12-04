@@ -31,7 +31,27 @@ for (const path of [
 }
 const health = await get("/api/health");
 assert.equal(health.status, 200);
-assert.equal(JSON.parse(health.body).data.catalogSchema, "automotive-mvp-v1");
+assert.equal(JSON.parse(health.body).data.catalogSchema, "automotive-mvp-v2");
+const config = await get("/api/auto/config");
+assert.equal(config.status, 200);
+const options = JSON.parse(config.body).data;
+assert.equal(options.version, "automotive-mvp-v2");
+assert.ok(options.makes.includes("Toyota"));
+assert.ok(
+  options.vehicles.some((v) => v.make === "Toyota" && v.model === "Yaris"),
+);
+for (const query of [
+  "condition=con_detalles&make=Toyota&model=Yaris&year=2014",
+  "minPrice=0&maxPrice=100000&commune=Maip%C3%BA&sort=price_desc",
+]) {
+  const filtered = await get("/api/auto/catalog?" + query);
+  assert.equal(filtered.status, 200);
+  assert.ok(Array.isArray(JSON.parse(filtered.body).data.items));
+}
+const invalidRange = await get(
+  "/api/auto/catalog?minPrice=90000&maxPrice=80000",
+);
+assert.equal(invalidRange.status, 400);
 const catalog = await get("/api/auto/catalog");
 assert.equal(catalog.status, 200);
 const items = JSON.parse(catalog.body).data.items;

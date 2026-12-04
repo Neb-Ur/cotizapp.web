@@ -1,3 +1,4 @@
+import { conditionLabel, availabilityLabel } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
@@ -36,9 +37,7 @@ import { AsyncPage, PartCard } from './shared';
             }
           </div>
           <article>
-            <span class="eyebrow"
-              >{{ value.system }} · {{ condition(value.condition) }}</span
-            >
+            <span class="eyebrow">{{ condition(value.condition) }}</span>
             <h1>{{ value.name }}</h1>
             <p class="detail-price">
               {{
@@ -47,12 +46,9 @@ import { AsyncPage, PartCard } from './shared';
                   : 'A cotizar'
               }}
             </p>
-            <p>
-              {{ availability(value.availability) }} ·
-              {{ value.stock }} unidades
-            </p>
+            <p>{{ availability(value.availability) }} · Una pieza física</p>
             <p class="muted">
-              Disponibilidad confirmada:
+              Publicación actualizada:
               {{ value.confirmedAt | date: 'dd/MM/yyyy' }}
             </p>
             @if (value.partNumber) {
@@ -85,23 +81,21 @@ import { AsyncPage, PartCard } from './shared';
               </div>
             }
             <div class="info-block">
-              <strong>Aplicación declarada por el negocio</strong>
-              @for (fit of value.applications; track $index) {
-                <p>
-                  {{ fit.make }} {{ fit.model }} ·
-                  {{ fit.year || 'Año por confirmar' }}
-                  @if (fit.yearTo && fit.yearTo !== fit.year) {
-                    a {{ fit.yearTo }}
-                  }
-                  · {{ fit.engine || 'Motor no informado' }}
-                  {{ fit.transmission }} {{ fit.notes }}
-                </p>
-              } @empty {
-                <p>Aplicación por confirmar con el negocio.</p>
-              }
+              <strong>Vehículo de referencia</strong>
+              <p>
+                {{ value.vehicle?.make }} {{ value.vehicle?.model }}
+                {{ value.vehicle?.year }}
+              </p>
+              <p class="muted">
+                Confirma con el negocio que esta pieza sirve para tu vehículo.
+              </p>
             </div>
             <div class="actions">
-              <button class="button" (click)="add()">
+              <button
+                class="button"
+                [disabled]="value.availability === 'vendida'"
+                (click)="add()"
+              >
                 Agregar a mi cotización</button
               ><a class="button secondary" routerLink="/mi-lista"
                 >Ver mi lista</a
@@ -273,30 +267,8 @@ export class DetailPage extends AsyncPage implements OnInit {
       this.client.event('view', value.id);
     });
   }
-  condition(v: string) {
-    return (
-      (
-        {
-          usado: 'Usado',
-          nuevo: 'Nuevo',
-          reacondicionado: 'Reacondicionado',
-          para_reparar: 'Para reparar',
-        } as any
-      )[v] || v
-    );
-  }
-  availability(v: string) {
-    return (
-      (
-        {
-          lista: 'Lista para entregar',
-          desmontar: 'Disponible para desmontar',
-          consultar: 'Consultar disponibilidad',
-          agotada: 'Agotada',
-        } as any
-      )[v] || v
-    );
-  }
+  condition = conditionLabel;
+  availability = availabilityLabel;
   add() {
     void this.task(async () => {
       this.draft.add(this.item());

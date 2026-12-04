@@ -130,18 +130,18 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
   await part.getByLabel('Nombre de la pieza', { exact: true }).fill(name);
   await part
     .getByRole('combobox', { name: 'Condición', exact: true })
-    .selectOption('nuevo');
-  await part.getByLabel('Cantidad', { exact: true }).fill('3');
+    .selectOption('buen_estado');
+  await part.getByLabel('Marca del vehículo', { exact: true }).fill('Toyota');
+  await part.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
+  await part.getByLabel('Año del vehículo', { exact: true }).fill('2014');
   await part.getByLabel('Precio final por unidad en CLP').fill('45000');
   await part
     .getByRole('combobox', { name: 'Disponibilidad', exact: true })
-    .selectOption('lista');
+    .selectOption('disponible');
   await part
     .getByRole('combobox', { name: 'Estado de publicación', exact: true })
     .selectOption('publicado');
-  await part
-    .getByText('Confirmé ahora la cantidad y disponibilidad informadas')
-    .click();
+
   await part
     .getByRole('button', { name: 'Guardar pieza', exact: true })
     .click();
@@ -163,11 +163,9 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
   await page.getByLabel('Buscar en mi inventario').fill(name);
   const row = page.locator('.inventory-row').filter({ hasText: name });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: 'Vendida / agotada' }).click();
+  await row.getByRole('button', { name: 'Marcar vendida' }).click();
   await expect(
-    page.getByText(
-      'Pieza marcada como agotada y retirada de resultados disponibles.',
-    ),
+    page.getByText('Pieza marcada como vendida y retirada de los resultados.'),
   ).toBeVisible();
   await page.reload();
   await expect(
@@ -419,6 +417,107 @@ test('business application, admin review, buyer registration, verification and o
   expect(JSON.stringify(publicStore)).not.toContain('Dirección ficticia');
   await page.screenshot({
     path: `tmp/automotive/screenshots/${info.project.name}-onboarded.png`,
+    fullPage: true,
+  });
+});
+
+test('independent portalones filter by exact vehicle, condition and price, with explicit broader search', async ({
+  page,
+}, info) => {
+  const suffix = `${info.project.name} ${Date.now()}`;
+  const name = `Portalón filtros ${suffix}`;
+  const ids: string[] = [];
+  for (const [who, condition, price, description] of [
+    ['mvp-vendor', 'buen_estado', 120000, 'Incluye vidrio'],
+    ['mvp-other', 'con_detalles', 80000, 'Abolladura pequeña en esquina'],
+  ] as const) {
+    const auth = await page.request.post(
+      'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local-validation-key',
+      {
+        data: {
+          email: who + '@example.test',
+          password,
+          returnSecureToken: true,
+        },
+      },
+    );
+    expect(auth.ok()).toBe(true);
+    const token = (await auth.json()).idToken;
+    const id = crypto.randomUUID();
+    ids.push(id);
+    const response = await page.request.put('/api/auto/inventory/parts', {
+      headers: { Authorization: 'Bearer ' + token },
+      data: {
+        parts: [
+          {
+            id,
+            revision: 0,
+            name,
+            condition,
+            price,
+            description,
+            availability: 'disponible',
+            state: 'publicado',
+            vehicle: { make: 'Toyota', model: 'Yaris', year: 2014 },
+          },
+        ],
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+  await open(page, '/buscar?q=' + encodeURIComponent(name));
+  await expect(page.locator('auto-part-card')).toHaveCount(2);
+  await page
+    .getByRole('combobox', { name: 'Marca del vehículo', exact: true })
+    .selectOption('Toyota');
+  await page
+    .getByRole('combobox', { name: 'Modelo', exact: true })
+    .selectOption('Yaris');
+  await page.getByText('Más filtros', { exact: true }).click();
+  await page.getByLabel('Año del vehículo', { exact: true }).fill('2014');
+  await page
+    .getByRole('combobox', { name: 'Condición', exact: true })
+    .selectOption('con_detalles');
+  await page.getByLabel('Precio máximo CLP', { exact: true }).fill('90000');
+  await page
+    .getByRole('button', { name: 'Buscar repuestos', exact: true })
+    .click();
+  await expect(page.locator('auto-part-card')).toHaveCount(1);
+  await expect(page.locator('auto-part-card')).toContainText(
+    'Abolladura pequeña',
+  );
+  await expect(page.locator('auto-part-card')).toContainText('Con detalles');
+  await page.reload();
+  await expect(
+    page.getByRole('combobox', { name: 'Condición', exact: true }),
+  ).toHaveValue('con_detalles');
+  await expect(page.locator('auto-part-card')).toHaveCount(1);
+  await page.getByLabel('Año del vehículo', { exact: true }).fill('2015');
+  await page
+    .getByRole('button', { name: 'Buscar repuestos', exact: true })
+    .click();
+  await expect(
+    page.getByText('Todavía no encontramos esa pieza'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Buscar sin el año' }).click();
+  await expect(page.locator('auto-part-card')).toHaveCount(1);
+  await page
+    .getByRole('combobox', { name: 'Marca del vehículo', exact: true })
+    .selectOption('Kia');
+  await expect(
+    page.getByRole('combobox', { name: 'Modelo', exact: true }),
+  ).toHaveValue('');
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+  await expect(
+    page.getByRole('combobox', { name: 'Marca del vehículo', exact: true }),
+  ).toHaveValue('');
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-simple-search.png`,
     fullPage: true,
   });
 });

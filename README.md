@@ -6,7 +6,7 @@ El [RFC 0001](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) define los flujos 
 
 ## Flujos implementados
 
-- Comprador: búsqueda por texto, referencia, vehículo y aplicación; lista local durante siete días; solicitudes de hasta diez piezas a cinco negocios; respuestas privadas, comparación de cobertura, contacto y cierre.
+- Comprador: búsqueda por texto y referencia; filtros por marca, modelo, año exacto, condición, comuna y precio; lista local durante siete días; solicitudes de hasta diez piezas a cinco negocios; respuestas privadas, comparación de cobertura, contacto y cierre.
 - Negocio: solicitud pública, revisión de administración, invitación de un uso y activación con correo verificado. Inventario de autos donantes, piezas sueltas y carga de varias piezas, fotos, borradores, precio o «A cotizar», disponibilidad y respuestas por línea con versiones.
 - Administración: incorporación y reverificación, suspensión, invitaciones, reportes, soporte y consultas sin responder. Los permisos se comprueban en el servidor por propietario.
 
@@ -14,13 +14,15 @@ No se calculan distancias ni se solicita ubicación. El MVP no procesa pagos, pe
 
 **TODO aprobado por el propietario:** conectar el envío de correos transaccionales de incorporación y cotizaciones. La bandeja funciona y la cola conserva los eventos; no se muestra un correo como enviado si no se envió. Administración comparte manualmente las invitaciones. Firebase Auth sigue enviando verificación y recuperación de contraseña.
 
+Una publicación representa una pieza física con su vehículo de referencia, condición (Buen estado / Con detalles / Para reparar o repuestos) y disponibilidad (Disponible / Vendida). No se requiere catálogo maestro ni matrices de compatibilidad. El precio puede quedar A cotizar; las fotos son reales de la pieza.
+
 ## Arquitectura
 
 Angular 21 sirve la interfaz mediante Firebase Hosting. Cloud Functions de segunda generación expone la API y el mantenimiento programado. Firebase Authentication conserva las identidades existentes. PostgreSQL en Neon guarda el negocio; R2 contiene las fotos públicas y los adjuntos privados se entregan desde la API con comprobación de permisos. El navegador no tiene acceso directo a la base de datos ni a Firestore.
 
 - Frontend: `src/app/automotive/`.
 - API y dominio: `functions/src/automotive/`.
-- Migraciones nuevas: `027` y `028`, sin modificar las históricas.
+- Migraciones nuevas: `027`, `028` y `029`, sin modificar las históricas.
 - Producción: [trovio.cl](https://trovio.cl).
 
 Operación: [PostgreSQL y Neon](docs/base-de-datos/neon.md), [fotografías en R2](docs/operacion/almacenamiento-r2.md), [Search Console](docs/operacion/search-console.md) y [privacidad y retención](docs/governance/README.md).
@@ -70,7 +72,7 @@ Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, 
 
 Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara los secretos de migración e invitaciones y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
 
-El mantenimiento vence solicitudes y ofertas, marca disponibilidad antigua para consulta, limpia adjuntos temporales y aplica la retención de noventa días tras cerrar una solicitud. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos también se solicitan por soporte.
+El mantenimiento vence solicitudes y ofertas, limpia adjuntos temporales y aplica la retención de noventa días tras cerrar una solicitud. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos también se solicitan por soporte.
 
 Para verificar producción sin crear datos:
 

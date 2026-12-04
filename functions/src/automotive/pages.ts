@@ -108,16 +108,13 @@ export function publicPages(service: AutoService) {
             name: p.name,
             description,
             sku: p.partNumber || p.id,
-            ...(p.price && p.availability !== 'agotada'
+            ...(p.price && p.availability !== 'vendida'
               ? {
                   offers: {
                     '@type': 'Offer',
                     priceCurrency: 'CLP',
                     price: p.price,
-                    availability:
-                      p.availability === 'consultar'
-                        ? 'https://schema.org/LimitedAvailability'
-                        : 'https://schema.org/InStock',
+                    availability: 'https://schema.org/InStock',
                     url: SITE + canonicalPath,
                     seller: { '@type': 'Organization', name: p.store.name },
                   },

@@ -238,9 +238,23 @@ import { AsyncPage } from './shared';
         <h2>¿Cómo cargo un auto rápido?</h2>
         <p>
           Ingresa marca, modelo y año. Guarda y selecciona las piezas reales
-          desde las sugerencias por sistema. También puedes publicar el auto con
-          piezas por consultar y completar después. Para una pieza suelta, usa
-          Agregar pieza sin crear un auto.
+          desde las sugerencias o escribiendo su nombre. También puedes publicar
+          el auto con piezas por consultar y completar después. Para una pieza
+          suelta, usa Agregar pieza sin crear un auto.
+        </p>
+        <h2>¿Cómo indico la condición de una pieza?</h2>
+        <p>
+          Usa Buen estado, Con detalles o Para reparar o repuestos. Describe los
+          daños conocidos y agrega fotos reales. Cada pieza física tiene su
+          propia publicación. Al venderla, márcala Vendida para retirarla de la
+          búsqueda.
+        </p>
+        <h2>¿Cómo filtro por mi auto?</h2>
+        <p>
+          Selecciona marca y modelo. En Más filtros puedes indicar año,
+          condición, comuna y precio. El año es el del vehículo de referencia;
+          confirma compatibilidad con el negocio. Las piezas A cotizar se
+          excluyen al usar un rango de precios.
         </p>
         <h2>¿Qué significa izquierda y derecha?</h2>
         <p>

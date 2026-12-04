@@ -1,6 +1,6 @@
 # RFC 0001 Trovio para desarmadurías y repuestos
 
-Estado: implementado con el ajuste de alcance aprobado abajo. Fecha: 4 de diciembre de 2026.
+Estado: implementado con el ajuste de alcance y la simplificación de inventario aprobados abajo. Fecha: 4 de diciembre de 2026.
 
 Ajuste aprobado por el propietario durante la implementación: dejar como **TODO** el envío de correos transaccionales. Las solicitudes y respuestas se consultan en las bandejas de Trovio; administración comparte las invitaciones manualmente. Verificación y recuperación siguen funcionando con Firebase Auth. El resto de los flujos del MVP se implementa y verifica en esta entrega. Véase el [informe de validación](../qa/automotive-mvp-2026-12-04.md).
 
@@ -34,7 +34,7 @@ Los límites de diez líneas y cinco destinatarios son valores iniciales de oper
 
 Como desarmaduría, quiero registrar un auto una vez y marcar las piezas que realmente tengo, sin repetir marca, modelo y año en cada formulario. Quiero poder publicarlo antes de completar todas sus piezas, recibir una consulta útil y retirar rápidamente lo que ya vendí por otro canal.
 
-Como tienda de repuestos, quiero publicar una pieza sin inventar un auto donante, indicar si es nueva, usada o reacondicionada y responder consultas con mi precio y disponibilidad actual.
+Como tienda de repuestos, quiero publicar una pieza sin inventar un auto donante, describir su condición y responder consultas con mi precio y disponibilidad actual.
 
 Como comprador, quiero encontrar una pieza por su nombre, referencia o vehículo; distinguir una coincidencia de origen de una compatibilidad declarada; y consultar varias piezas sin repetir mi mensaje en cinco formularios. Quiero saber qué cubre cada negocio y contactar al que me sirve.
 
@@ -141,91 +141,43 @@ La insignia dirá «Negocio verificado por Trovio» y explicará que se revisaro
 
 ## 6 Organización de autos y piezas
 
-Un **auto donante** es un vehículo físico de un negocio del que pueden salir repuestos. Una **pieza** es una publicación concreta con condición, cantidad y disponibilidad propias. El auto donante no será el catálogo universal de modelos ni un anuncio de venta del auto completo.
+Simplificación aprobada por el propietario el 4 de diciembre de 2026: **una publicación por pieza física**, independiente de las publicaciones de otros negocios. El nombre es texto libre con sugerencias; no requiere una pieza maestra ni homologación de catálogo.
 
-Un tipo de pieza como «Alternador» servirá de sugerencia para acelerar y ordenar la carga. No reunirá automáticamente dos repuestos como si fueran intercambiables. Se distinguirán la marca del vehículo, la marca fabricante del repuesto y el código OEM o referencia.
+Un auto donante permite cargar marca, modelo y año una sola vez y heredarlos al agregar piezas. Una pieza suelta pide esos tres datos directamente. Cada publicación tiene un solo vehículo de referencia; no hay matrices de aplicaciones, generaciones ni rangos de años. El sistema no promete compatibilidad automática. Al responder una cotización, el negocio puede confirmar la aplicación al auto concreto del comprador.
 
-| Datos | Necesarios | Opcionales o completables después |
-| --- | --- | --- |
-| Auto donante | Marca, modelo y año; código interno generado; estado de publicación | Motor, versión, transmisión, combustible, fotos y observaciones |
-| Pieza desde un auto | Nombre o tipo, condición, disponibilidad, cantidad y precio o «A cotizar» | Código OEM, descripción, fotos, marca del repuesto y notas de aplicación |
-| Pieza suelta | Los mismos datos de una pieza y su aplicación declarada o la opción «Aplicación por confirmar» | Uno o varios vehículos de aplicación y referencia OEM |
-| Solicitud de cotización | Marca y modelo del auto, año o «No lo sé», una o más líneas y destinatarios | Motor, versión, transmisión, referencias, observaciones y fotos |
+Marca y modelo usan sugerencias compartidas: se normalizan espacios, mayúsculas y acentos para reutilizar los nombres conocidos. Un modelo o marca ausente puede escribirse y queda disponible como sugerencia sin revisión de un catálogo de piezas.
 
-Estos mínimos se aplican al publicar o enviar. Los borradores podrán estar incompletos y señalarán qué falta. Una solicitud admitirá hasta tres fotografías en total, asociadas a sus líneas; una respuesta admitirá hasta tres fotos reales por línea ofrecida.
+| Dato de pieza | Regla |
+| --- | --- |
+| Nombre | Texto libre obligatorio al publicar; sugerencias opcionales |
+| Vehículo | Marca, modelo y año exacto; heredados del donante o ingresados para pieza suelta |
+| Condición | Buen estado / Con detalles / Para reparar o repuestos |
+| Descripción | Obligatoria para Con detalles y Para reparar o repuestos |
+| Precio | CLP positivo o «A cotizar» |
+| Disponibilidad | Disponible / Vendida, separada de condición y de publicación |
+| Fotos | Reales de esa pieza, hasta tres; si faltan se informa claramente |
+| Referencia y plazo de entrega | Opcionales, sin homologación OEM |
+| Publicación | Borrador / Publicada / Pausada / Archivada |
 
-El código interno se genera sin intervención del vendedor y puede reemplazarse por su propio código. Patente y VIN no forman parte de los formularios del MVP.
+«De desarme» es procedencia, no condición. Buen estado significa sin daños conocidos que afecten su uso; Con detalles exige describir el desgaste o daño; Para reparar o repuestos exige explicar qué necesita reparación. Distinta condición, precio o unidad física implica otra publicación. No hay cantidades editables por publicación: Disponible corresponde a una pieza y Vendida a cero.
 
-### Reglas de compatibilidad
-
-El origen y la aplicación se guardarán por separado. Una pieza extraída de un auto 2015 puede corresponder a otras versiones, pero esa relación debe declararla el vendedor. El sistema no ampliará automáticamente un año a una generación ni deducirá aplicación solo por el nombre o un código parecido.
-
-Una aplicación declarada podrá incluir marca, modelo, año exacto o rango, motor, transmisión y observaciones. «No informado» no equivale a «Todas las versiones». Las referencias técnicas de eBay también distinguen año, marca, modelo y, cuando corresponde, motor y versión; se toma esa separación como referencia del diseño de datos, sin integrar su catálogo ni su API. [Compatibilidad de piezas en eBay](https://developer.ebay.com/api-docs/user-guides/static/trading-user-guide/manually-specify-compatibility.html).
-
-La interfaz usará «Vehículo de origen», «Aplicación declarada por el negocio» o «Aplicación por confirmar». No mostrará una garantía automática de compatibilidad. Al cotizar, el negocio confirmará o dejará pendiente la aplicación para el auto concreto de la solicitud.
+Los datos históricos de aplicaciones y cantidades se conservan para trazabilidad, pero no participan en filtros ni se editan como matrices. No se convierte una pieza usada antigua en Buen estado por inferencia. Las respuestas históricas de cotizaciones conservan sus versiones originales.
 
 ## 7 Flujos del vendedor
 
-El panel tendrá cuatro entradas: «Inventario», «Cotizaciones recibidas», «Mi negocio» y «Ayuda». En inventario estarán siempre visibles «Agregar auto» y «Agregar pieza».
+El panel conserva Inventario, Cotizaciones recibidas, Mi negocio y Ayuda. Se puede agregar un auto y luego sus piezas, o agregar una pieza suelta.
 
-### Agregar un auto donante
+1. Registrar marca, modelo y año del donante; los demás detalles y fotos del auto son opcionales. Puede quedar como borrador o publicarse con piezas por consultar.
+2. Agregar solo las piezas físicas existentes mediante sugerencias o nombre libre. Cada fila tiene condición, descripción, precio o A cotizar y disponibilidad.
+3. Guardar el lote: filas completas publicadas e incompletas como borradores; se informa el resultado. Las fotos se agregan desde la edición de cada pieza.
+4. Para una pieza suelta se ingresan marca, modelo y año sin crear un donante ficticio.
+5. Editar una pieza, marcar Vendida, volver a Disponible, pausar o archivar. Vendida sale inmediatamente de los resultados públicos disponibles y la ficha informa su estado.
 
-1. El responsable elige «Agregar auto» desde el teléfono.
-2. Selecciona o escribe marca y modelo con sugerencias; ingresa año. Motor, transmisión y versión se muestran como datos opcionales.
-3. Puede tomar una foto real, agregar observaciones y corregir el código interno generado.
-4. Guarda como borrador o publica el auto con «Piezas por consultar».
-5. Continúa a «Agregar piezas a este auto», donde ya están cargados sus datos de origen.
+Duplicar crea otro borrador con identificador nuevo y sin copiar las fotos como evidencia de la nueva unidad. Archivar el auto permite conservar las piezas ya extraídas o retirar también sus publicaciones. No se publica inventario ficticio desde una plantilla.
 
-La publicación de un auto sin piezas es útil: muestra que ese vehículo está en el negocio y permite preguntar por partes específicas. No crea stock de todas las piezas de una plantilla. Su ficha indicará cuántas piezas están publicadas y que las demás deben consultarse.
+La disponibilidad no cambia automáticamente a una tercera categoría por antigüedad. El vendedor es responsable de mantenerla actualizada. La fecha mostrada es la última actualización de la publicación. Condición, disponibilidad y visibilidad son conceptos separados.
 
-Si una marca o modelo no está en las sugerencias, se permite ingreso manual con normalización de espacios y mayúsculas, sin bloquear la carga por aprobación administrativa. El panel puede advertir sobre un posible duplicado del mismo auto dentro del negocio, pero dos autos de igual modelo y año podrán existir con códigos distintos.
-
-### Cargar varias piezas desde un auto
-
-1. Se muestran grupos simples: motor, transmisión, carrocería, iluminación, suspensión, frenos, interior, electrónica y otros.
-2. El vendedor selecciona únicamente las piezas disponibles; puede escribir otra. Las opciones de lado y posición se piden cuando aplican. Izquierda y derecha se explican desde la posición del conductor.
-3. Cada fila empieza con cantidad uno y condición «Usada», ambas editables y visibles. El vendedor confirma disponibilidad y elige precio o «A cotizar».
-4. Puede añadir fotos y observaciones por fila. Los datos del auto se muestran como origen, sin presentarlos como compatibilidad confirmada.
-5. Guarda el lote; las filas completas se publican y las incompletas quedan como borradores con el campo pendiente señalado. El resultado informa ambas cantidades.
-6. Vuelve al listado y puede cambiar precio, cantidad o estado sin volver a abrir todo el auto.
-
-La selección desde una plantilla no publicará por sí sola. Cada fila debe tener los mínimos confirmados. Se permitirá publicar varias unidades del mismo tipo si representan piezas físicas distintas, con código propio, sin fusionarlas por nombre.
-
-La foto de una pieza es recomendable y se puede tomar durante la carga. Si falta, se mostrará «Sin foto de esta pieza». Una foto del auto se rotulará como tal; no se presentará como evidencia de la condición de la pieza. No se generarán fotos con IA para representar piezas usadas reales.
-
-### Agregar una pieza suelta
-
-1. Se elige «Agregar pieza», sin necesidad de crear un auto.
-2. Se ingresa nombre o tipo, lado cuando corresponda, condición y cantidad.
-3. Se indica precio o «A cotizar», disponibilidad y foto si se tiene.
-4. Se declara aplicación mediante marca, modelo y año o rango; se pueden agregar otras aplicaciones conocidas. Si se desconoce, se marca «Aplicación por confirmar» y puede registrarse la referencia de la pieza.
-5. Se publica o guarda como borrador. El negocio aparece como vendedor de esa pieza, sin un auto donante ficticio.
-
-Esto cubre repuestos nuevos, usados, reacondicionados y para reparar. «Para reparar» debe mostrarse de manera visible; su descripción debe indicar el defecto conocido. Piezas con distinto estado o distinta procedencia se mantienen en publicaciones separadas.
-
-### Mantener el inventario
-
-| Acción | Comportamiento esperado |
-| --- | --- |
-| Buscar inventario | Por código interno, referencia, pieza, marca, modelo o auto |
-| Cambiar precio o cantidad | Guardado rápido con confirmación y actualización pública |
-| Marcar agotada o vendida | Cantidad cero y retiro inmediato de resultados disponibles |
-| Pausar pieza | Ocultar sin perder sus datos ni las solicitudes anteriores |
-| Republicar pieza | Confirmar cantidad y disponibilidad nuevamente |
-| Archivar auto | Ocultar el auto; elegir explícitamente si se retiran también sus piezas |
-| Retirar auto del patio | Mantener las piezas ya extraídas que sigan físicamente disponibles |
-| Duplicar pieza | Copiar descripción y aplicación a un borrador nuevo; sin copiar foto ni cantidad como evidencia de otra unidad |
-| Quitar publicación | Archivar; conservar las referencias necesarias para cotizaciones anteriores |
-
-Una pieza usada será por defecto una unidad. Una referencia nueva con unidades equivalentes podrá tener stock mayor. «Disponible para desmontar» se diferenciará de «Lista para entregar» y requerirá un plazo declarado cuando se responda una cotización.
-
-La fecha «Disponibilidad confirmada» cambiará cuando el responsable la confirme; editar una descripción no la renovará. Tras treinta días sin confirmación, una publicación disponible pasará a «Consultar disponibilidad» y dejará de contarse como stock confirmado. El panel permitirá confirmar varias piezas seleccionadas, sin publicar inventario no revisado.
-
-### Guardado fotos y fallos
-
-El editor conservará un borrador durante la operación y advertirá al salir con cambios pendientes. El guardado del auto no se bloqueará por una foto opcional fallida: se indicará qué imagen requiere reintento. Se permitirán hasta tres fotos por auto y por pieza, con miniaturas y compresión; se validarán formato, tamaño y contenido en servidor. Un formato de teléfono no admitido deberá producir una instrucción clara para convertir o elegir otra foto.
-
-Un reintento no debe duplicar autos, piezas ni fotos. Dos sesiones que editen la misma publicación recibirán un conflicto de versión con opción de recargar; no se sobrescribirá silenciosamente la actualización anterior. Los borrados de imágenes serán posteriores al guardado de sus nuevas referencias y admitirán reintentos de limpieza.
+El editor advierte al salir con cambios pendientes. Las fotografías se procesan y validan en servidor. Reintentos y ediciones concurrentes conservan identificadores y control de revisión; un conflicto no sobrescribe cambios de otra sesión.
 
 ## 8 Descubrimiento búsqueda y contacto
 
@@ -233,25 +185,25 @@ Un reintento no debe duplicar autos, piezas ni fotos. Dos sesiones que editen la
 
 La portada ofrecerá «Buscar repuesto» y «Cotizar varias piezas», con la indicación «Negocios de Santiago». «Publicar mi negocio» será una entrada secundaria. No se solicitará ubicación ni cuenta para empezar.
 
-La búsqueda aceptará nombre de pieza, sinónimos iniciales como «foco/farol», marca, modelo, año y código OEM o referencia. Tendrá filtros por vehículo, sistema o tipo de pieza, condición, disponibilidad y negocio. La marca y el modelo se podrán ingresar con sugerencias; quitar un filtro será siempre visible.
+La búsqueda acepta texto libre y referencia. Marca y modelo se muestran como listas; modelo depende de marca y se limpia al cambiarla. Más filtros contiene año exacto del vehículo, condición, comuna de operación dentro del piloto de Santiago y precio mínimo/máximo. No hay filtros por sistema, motor, versión, generación ni compatibilidad. Las fichas de auto o negocio pueden abrir una búsqueda acotada a su inventario, con opción de quitar ese filtro.
 
 Se normalizarán acentos, espacios y formato de códigos. Las referencias OEM con coincidencia exacta tendrán mayor relevancia que coincidencias de texto. No se prometerá reconocer automáticamente cualquier error ortográfico o interpretar fotos.
 
 | Resultado | Información visible |
 | --- | --- |
-| Pieza publicada | Nombre, foto o ausencia de foto, condición, origen o aplicación declarada, precio o «A cotizar», disponibilidad, negocio y comuna |
+| Pieza publicada | Nombre, foto o ausencia de foto, condición, vehículo de referencia, precio o «A cotizar», disponibilidad, negocio y comuna |
 | Auto donante | Marca, modelo, año, foto si existe, negocio, piezas publicadas y «Consultar otras piezas» |
 | Negocio | Nombre, tipo, verificación, comuna, marcas atendidas y contacto comercial |
 
 La vista principal mostrará piezas. Los autos de origen coincidente tendrán una sección separada para consultar piezas aún no publicadas. No se mezclarán autos con precios de piezas en una misma comparación.
 
-Si se aplica un año, las coincidencias de aplicación declarada y las de auto de origen se identificarán por separado. Un año desconocido no se tratará como una coincidencia exacta. Se podrá ampliar la búsqueda de forma explícita para ver piezas cuya aplicación requiere confirmación.
+El año filtra exactamente el vehículo de referencia; no se amplía a otros años. Sin resultados se ofrece quitar el año o ampliar la comuna mediante una acción explícita, conservando los otros filtros.
 
-El orden por defecto será relevancia, con un desempate estable por confirmación de disponibilidad e identificador. La ordenación por precio solo aplicará a importes numéricos dentro de los resultados pertinentes; «A cotizar» irá después y nunca se considerará cero. Habrá paginación y se conservarán filtros al regresar desde una ficha.
+El orden por defecto será relevancia, con un desempate estable por confirmación de disponibilidad e identificador. La ordenación por precio ascendente o descendente coloca «A cotizar» al final. Un rango mínimo/máximo excluye publicaciones sin precio; nunca se considera cero. Habrá paginación y se conservarán filtros al regresar desde una ficha.
 
 ### Ficha de una pieza
 
-Tendrá URL propia compartible, fotos, nombre, referencia, condición, defectos informados, disponibilidad y fecha de confirmación, precio si existe, datos de origen y aplicación, y perfil del negocio. Sus acciones serán «Consultar por WhatsApp», «Llamar» y «Agregar a mi cotización».
+Tendrá URL propia compartible, fotos, nombre, referencia, condición, defectos informados, disponibilidad y fecha de actualización, precio si existe, vehículo de referencia y origen si existe, y perfil del negocio. Sus acciones serán «Consultar por WhatsApp», «Llamar» y «Agregar a mi cotización».
 
 Si la pieza ya se agotó, la ficha informará su estado y ofrecerá buscar alternativas o describirla en una solicitud. No seguirá ofreciendo su precio como una disponibilidad vigente. Una publicación retirada por moderación no mostrará sus datos de contacto.
 
@@ -508,10 +460,10 @@ Estas entregas ordenan la implementación. El lanzamiento del MVP requiere compl
 | Responsable ya comprador | Conserva su identidad y sus solicitudes; accede además a su negocio |
 | Alta de auto sin inventario completo | Publica el auto con piezas por consultar sin generar existencias ficticias |
 | Lote con cinco piezas completas y una incompleta | Publica cinco, conserva la otra como borrador y comunica el resultado |
-| Repuestera publica una pieza nueva | Puede hacerlo sin auto donante y con varias unidades equivalentes |
+| Repuestera publica una pieza nueva | Puede hacerlo sin auto donante y como una publicación por unidad |
 | Precio pendiente | «A cotizar» es visible; no aparece como cero ni entra en un total |
-| Año coincide solo con el donante | El resultado muestra origen coincidente; no afirma compatibilidad confirmada |
-| Pieza agotada o confirmación antigua | No figura como stock confirmado; la ficha conserva un estado claro |
+| Año coincide con el vehículo de referencia | El resultado muestra referencia coincidente; no afirma compatibilidad confirmada |
+| Pieza vendida | No aparece entre disponibles; la ficha conserva el estado Vendida |
 | Una solicitud para tres negocios | Existe una sola necesidad con tres destinatarios; cada negocio solo ve su entrega y respuesta |
 | Respuestas parciales | La comparación muestra faltantes y no presenta el subtotal como cobertura completa |
 | Oferta condicionada o vencida | Se distingue de una respuesta vigente y no cuenta en un total confirmado |
