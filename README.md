@@ -39,6 +39,14 @@ npm run preflight:production
 
 El preflight comprueba scripts, unidad de frontend, compilación, SSR y contratos de backend con PostgreSQL aislado en PGlite. No usa credenciales de producción ni crea fixtures allí.
 
+Para iniciar solo el frontend local con los servicios reales:
+
+```bash
+npm start
+```
+
+Abrir `http://localhost:5010`. El proxy dirige `/api/**` y la configuración pública de Firebase a `https://trovio.cl`; la API desplegada utiliza el Neon y R2 existentes. Firebase Auth también es real. No se ejecutan backend, base de datos ni emuladores locales, y no se envían credenciales SQL al navegador.
+
 Los recorridos de navegador necesitan una rama Neon exclusiva de QA y el emulador de Firebase Auth. `functions/scripts/validate-auto-migration.mjs` recibe el nombre de una rama `rfc-auto-validation-*` y su hostname; rechaza el endpoint de producción, aplica las migraciones y escribe `tmp/automotive/validation.env`, ignorado por Git. No imprimir ni versionar ese archivo.
 
 ```bash
@@ -54,7 +62,7 @@ node functions/scripts/serve-auto-validation.mjs
 npm run test:e2e
 ```
 
-La API local utiliza únicamente esa rama y Auth en `127.0.0.1:9099`. El almacenamiento S3 se simula en memoria; el procesamiento de imágenes y las comprobaciones de acceso son reales. Los recorridos prueban el bundle de producción estable, sin recargas del servidor de desarrollo. `npm start` también usa la API local en el puerto 5011.
+La API de QA utiliza únicamente esa rama y Auth en `127.0.0.1:9099`. El almacenamiento S3 se simula en memoria; el procesamiento de imágenes y las comprobaciones de acceso son reales. Los recorridos prueban el bundle de producción estable, sin recargas del servidor de desarrollo. El servidor de validación habilita Auth Emulator explícitamente para sus páginas; `npm start` mantiene los servicios reales.
 
 ## Publicación y operación
 

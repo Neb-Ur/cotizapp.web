@@ -1,5 +1,6 @@
 import express from "express";
 import http from "node:http";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const app = express();
 app.get("/__/firebase/init.json", (_req, res) =>
@@ -24,21 +25,29 @@ app.use("/api", (req, res) => {
     },
   );
   upstream.on("error", () =>
-    res
-      .status(502)
-      .json({
-        ok: false,
-        error: {
-          code: "VALIDATION_API_UNAVAILABLE",
-          message: "Inicia la API local de validación.",
-        },
-      }),
+    res.status(502).json({
+      ok: false,
+      error: {
+        code: "VALIDATION_API_UNAVAILABLE",
+        message: "Inicia la API local de validación.",
+      },
+    }),
   );
   req.pipe(upstream);
 });
 const directory = resolve("dist/cotizacion-web/browser");
 app.use(express.static(directory, { index: false }));
-app.get("*", (_req, res) => res.sendFile(resolve(directory, "index.csr.html")));
+app.get("*", (_req, res) => {
+  const html = readFileSync(resolve(directory, "index.csr.html"), "utf8");
+  res
+    .type("html")
+    .send(
+      html.replace(
+        "</head>",
+        '<script>window.__FIREBASE_AUTH_EMULATOR_URL__="http://127.0.0.1:9099";</script></head>',
+      ),
+    );
+});
 const server = app.listen(5010, "127.0.0.1", () =>
   console.log("Frozen production build at http://127.0.0.1:5010"),
 );

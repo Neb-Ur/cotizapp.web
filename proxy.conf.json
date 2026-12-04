@@ -1,1 +1,14 @@
-{"/api/**":{"target":"http://127.0.0.1:5011","secure":false,"changeOrigin":true,"logLevel":"warn"}}
+{
+  "/api/**": {
+    "target": "https://trovio.cl",
+    "secure": true,
+    "changeOrigin": true,
+    "logLevel": "warn"
+  },
+  "/__/firebase/init.json": {
+    "target": "https://trovio.cl",
+    "secure": true,
+    "changeOrigin": true,
+    "logLevel": "warn"
+  }
+}
