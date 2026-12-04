@@ -52,7 +52,7 @@ export const api = onRequest(
 );
 export const automotiveMaintenance = onSchedule(
   {
-    region: 'southamerica-west1',
+    region: 'southamerica-east1',
     schedule: 'every 15 minutes',
     timeZone: 'America/Santiago',
     memory: '512MiB',

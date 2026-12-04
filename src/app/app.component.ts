@@ -1,4 +1,6 @@
 import { Component, inject, signal, effect } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ROUTE_TITLES, setPageMeta } from './automotive/seo';
 import {
   Router,
   RouterLink,
@@ -142,6 +144,7 @@ export class AppComponent {
   draft = inject(QuoteDraft);
   router = inject(Router);
   meta = inject(Meta);
+  document = inject(DOCUMENT);
   title = inject(Title);
   menu = signal(false);
   consent = signal(false);
@@ -161,6 +164,7 @@ export class AppComponent {
             event.urlAfterRedirects,
           ),
         );
+        const path = event.urlAfterRedirects.split(/[?#]/)[0];
         const privatePage =
           /^\/(mi-lista|mis-solicitudes|mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)/.test(
             event.urlAfterRedirects,
@@ -174,12 +178,20 @@ export class AppComponent {
           name: 'robots',
           content:
             privatePage ||
+            ['/buscar', '/repuestos'].includes(path) ||
             this.router.routerState.snapshot.root.firstChild?.routeConfig
               ?.path === '**'
               ? 'noindex,nofollow'
               : 'index,follow',
         });
-        this.title.setTitle('Trovio · Repuestos y desarmadurías en Santiago');
+        setPageMeta(
+          this.document,
+          this.meta,
+          this.title,
+          path,
+          ROUTE_TITLES[path] || 'Trovio, repuestos para tu auto',
+          'Encuentra piezas y autos donantes. Cotiza repuestos con negocios verificados de Santiago.',
+        );
       }
     });
     effect(() => {

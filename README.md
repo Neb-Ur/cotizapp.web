@@ -56,7 +56,7 @@ La API local utiliza únicamente esa rama y Auth en `127.0.0.1:9099`. El almacen
 
 ## Publicación y operación
 
-Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue y smoke de producción. Las funciones activas del producto son `api` y `automotiveMaintenance` en `southamerica-west1`. La rama histórica no se publica automáticamente.
+Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue y smoke de producción. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
 
 Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara los secretos de migración e invitaciones y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
 

@@ -1,5 +1,7 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DOCUMENT } from '@angular/common';
+import { Meta, Title } from '@angular/platform-browser';
+import { setPageMeta } from './seo';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AutoClient, QuoteDraft, slug } from './client';
 import { AsyncPage, PartCard } from './shared';
@@ -228,6 +230,9 @@ import { AsyncPage, PartCard } from './shared';
 })
 export class DetailPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
+  document = inject(DOCUMENT);
+  meta = inject(Meta);
+  title = inject(Title);
   draft = inject(QuoteDraft);
   route = inject(ActivatedRoute);
   router = inject(Router);
@@ -250,6 +255,20 @@ export class DetailPage extends AsyncPage implements OnInit {
         `/${endpoint}/${this.route.snapshot.paramMap.get('id')}`,
       );
       this.item.set(value);
+      const label =
+        this.kind === 'autos'
+          ? [value.make, value.model, value.year].join(' ')
+          : value.name;
+      setPageMeta(
+        this.document,
+        this.meta,
+        this.title,
+        `/${this.kind}/${value.id}/${slug(label)}`,
+        label,
+        this.kind === 'negocios'
+          ? `Negocio verificado en ${value.commune}, Santiago.`
+          : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
+      );
       this.store.set(this.kind === 'negocios' ? value : value.store);
       this.client.event('view', value.id);
     });
