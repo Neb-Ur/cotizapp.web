@@ -1,4 +1,14 @@
-# CotizApp
+# Trovio
+
+## Cambio de enfoque automotriz
+
+El [RFC 0001 para desarmadurías y repuestos](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) propone el nuevo MVP: inventario de autos y piezas, búsqueda pública y solicitudes de cotización a negocios verificados de Santiago. Incluye los flujos de compradores, vendedores y administración y la transición desde ferreterías y maestros.
+
+La implementación actual ya tiene un catálogo automotriz básico. El RFC describe el alcance objetivo; las cotizaciones entre compradores y negocios y la retirada completa del dominio anterior todavía forman parte de la implementación pendiente.
+
+El resto de este README describe el MVP anterior de construcción y se conserva como referencia histórica durante la transición. Su código se preserva en la rama `legacy/ferreterias-maestros-2026-12-04`.
+
+## Documentación del MVP anterior
 
 CotizApp es un comparador y optimizador de compras de materiales para construcción. El MVP permite a maestros y contratistas buscar productos, comparar precios entre ferreterías, armar una cotización y calcular cuánto pueden ahorrar comprando cada material en la alternativa más conveniente.
 
