@@ -1,4 +1,4 @@
-name: CotizApp CI/CD
+name: Trovio CI/CD
 
 on:
   pull_request:
@@ -26,8 +26,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: '22'
-  FUNCTIONS_NODE_VERSION: '22'
+  PRESERVE_HOSTED_BUNDLES: "false"
+  NODE_VERSION: "22"
+  FUNCTIONS_NODE_VERSION: "22"
   FIREBASE_PROJECT_ID: cotizapp-d71c8
   PRODUCTION_URL: https://cotizapp-d71c8.web.app
 
@@ -181,7 +182,7 @@ jobs:
           npm exec --yes --package=firebase-tools@15.32.1 -- firebase deploy \
             --only "$DEPLOY_TARGETS" \
             --project "$FIREBASE_PROJECT_ID" \
-            --non-interactive
+            --non-interactive --force
 
       - name: Smoke test production
         run: node scripts/smoke-production.mjs

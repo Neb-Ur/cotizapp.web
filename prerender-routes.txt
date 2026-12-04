@@ -1,10 +1,13 @@
 /
 /buscar
 /repuestos
-/maestros
-/ferreterias
+/publicar-mi-negocio
 /contacto
-/preguntas-frecuentes
+/ayuda
 /terminos-condiciones
 /privacidad
+/preguntas-frecuentes
 /propiedad-intelectual
+/login
+/registro
+/recuperar-clave

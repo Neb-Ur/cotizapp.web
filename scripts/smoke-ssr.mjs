@@ -31,7 +31,7 @@ try {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(30000) });
     const html = await response.text();
     assert.equal(response.status, 200, `${path}: HTTP status`);
-    assert.match(html, /<h1[^>]*>Encuentra repuestos de desarmadurías<\/h1>/);
+    assert.match(html, /La pieza que buscas/);
     assert.match(html, /Buscar repuestos/);
     console.log(`PASS SSR ${path}: automotive catalog renders`);
   }

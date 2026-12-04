@@ -1,12 +1,14 @@
 # RFC 0001 Trovio para desarmadurías y repuestos
 
-Estado: propuesta para implementación. Fecha: 4 de diciembre de 2026.
+Estado: implementado con el ajuste de alcance aprobado abajo. Fecha: 4 de diciembre de 2026.
+
+Ajuste aprobado por el propietario durante la implementación: dejar como **TODO** el envío de correos transaccionales. Las solicitudes y respuestas se consultan en las bandejas de Trovio; administración comparte las invitaciones manualmente. Verificación y recuperación siguen funcionando con Firebase Auth. El resto de los flujos del MVP se implementa y verifica en esta entrega. Véase el [informe de validación](../qa/automotive-mvp-2026-12-04.md).
 
 Trovio permitirá encontrar repuestos y solicitar precios a desarmadurías y tiendas de repuestos verificadas con operación en Santiago. El comprador podrá buscar, contactar y preparar una lista sin cuenta. Para enviar esa lista a varios negocios y recibir respuestas ordenadas necesitará una cuenta con correo verificado. El negocio podrá publicar un auto donante, cargar sus piezas rápidamente o agregar repuestos sueltos.
 
 El valor inicial consiste en describir una necesidad una vez, consultar varios negocios y distinguir quién tiene cada pieza, cuánto cuesta y qué falta confirmar. El MVP incluye el recorrido completo de solicitud y respuesta. La compraventa se coordina directamente con el negocio; pagos, reservas, transporte y cercanía quedan fuera.
 
-La funcionalidad de ferreterías y maestros se conservará en una rama histórica. El objetivo de `main` será exclusivamente el producto automotriz. Este RFC define ese resultado y su transición; su incorporación al repositorio no constituye la implementación del cambio funcional.
+La funcionalidad de ferreterías y maestros se conservará en una rama histórica. El objetivo de `main` será exclusivamente el producto automotriz. Este RFC define el resultado implementado y su transición; las comprobaciones técnicas se documentan por separado del piloto con negocios reales.
 
 ## 1 Decisiones de producto
 
@@ -50,7 +52,7 @@ Como operador de Trovio, quiero incorporar negocios reales, comprobar su contact
 6. Mantención de precio, disponibilidad, fotografías y publicación desde el teléfono.
 7. Envío de una solicitud a varios negocios y bandeja para responder por pieza.
 8. Comparación de respuestas, contacto directo, cierre y cancelación de solicitudes.
-9. Avisos transaccionales por correo, estados de entrega y reintentos.
+9. Bandejas privadas y registro persistente de avisos. **TODO aprobado:** conectar el envío transaccional de correo; no bloquea esta entrega.
 10. Administración de incorporaciones, suspensiones, reportes y solicitudes pendientes.
 
 ### Funcionalidad posterior al MVP
@@ -298,7 +300,7 @@ No habrá un muro público de solicitudes ni envíos masivos a todos los vendedo
 3. La pantalla informa que los negocios elegidos recibirán el nombre y correo verificado; el WhatsApp solo se compartirá si lo agrega y autoriza compartirlo para esa solicitud. No se publicarán estos datos.
 4. El servidor valida cuenta, correo, límites, datos de las líneas y estado actual de cada destinatario. Si un negocio dejó de estar activo, se pide corregir la selección antes de enviar.
 5. Una transacción crea una solicitud y sus entregas por negocio; cada reintento con la misma clave devuelve el mismo resultado.
-6. Se muestra el código de referencia y «Solicitud registrada para N negocios». La bandeja es la fuente de verdad; el estado del correo se informa por separado.
+6. Se muestra el código de referencia y «Solicitud registrada para N negocios». La bandeja es la fuente de verdad; el envío por correo permanece como TODO y no se presenta como entregado.
 
 El valor inicial será un máximo de cinco solicitudes nuevas por cuenta en veinticuatro horas, ajustable para el piloto. Habrá controles adicionales por origen para el formulario público de negocios y los archivos adjuntos. Un límite superado conservará el borrador e indicará cuándo se puede reintentar.
 
@@ -306,7 +308,7 @@ El envío no reserva stock ni congela el precio publicado. No se debitarán unid
 
 ### Responder desde el negocio
 
-El vendedor recibe un aviso por correo y encuentra la solicitud en «Cotizaciones recibidas». Ve el vehículo, todas las líneas, las fotografías y los datos que el comprador aceptó compartir. No ve los otros destinatarios ni las respuestas de la competencia.
+El vendedor encuentra la solicitud en «Cotizaciones recibidas». El aviso por correo queda como TODO aprobado. Ve el vehículo, todas las líneas, las fotografías y los datos que el comprador aceptó compartir. No ve los otros destinatarios ni las respuestas de la competencia.
 
 Para cada línea podrá indicar:
 
@@ -324,7 +326,7 @@ La respuesta incluirá observaciones, modalidad de retiro, plazo y condiciones c
 
 La aclaración se coordinará por el contacto compartido o el contacto público del negocio. El MVP no tendrá conversación interna de ida y vuelta. Si cambian sustancialmente el auto o las piezas, el comprador podrá duplicar y corregir la solicitud; la anterior se conserva y puede cancelarla explícitamente.
 
-Antes de enviar, el vendedor verá un resumen. Puede guardar un borrador privado y enviar una respuesta completa o parcial. Cada negocio tendrá una respuesta vigente por solicitud y un historial de revisiones. Una revisión avisará al comprador y conservará la versión anterior.
+Antes de enviar, el vendedor verá un resumen. Puede guardar un borrador privado y enviar una respuesta completa o parcial. Cada negocio tendrá una respuesta vigente por solicitud y un historial de revisiones. Una revisión aparecerá en la bandeja del comprador y conservará la versión anterior; el aviso por correo queda como TODO.
 
 ### Comparar las respuestas
 
@@ -372,11 +374,11 @@ En móvil se priorizará una columna, captura directa de fotos, campos numérico
 
 Administración atenderá nuevas incorporaciones y consultas de soporte. Al iniciar el piloto acordará con cada negocio que revise su bandeja diariamente y mantenga actualizado el inventario. La pantalla administrativa destacará solicitudes abiertas sin ninguna respuesta transcurridas veinticuatro horas.
 
-Los correos necesarios serán invitación y resultado de incorporación, nueva solicitud para un negocio, nueva respuesta para el comprador y suspensión que afecte una consulta abierta. Se enviará como máximo un recordatorio por solicitud pendiente a las veinticuatro horas. No habrá campañas ni avisos comerciales en estos flujos.
+**TODO aprobado: envío transaccional de correos.** Se conserva una cola persistente con eventos, deduplicación y estados de entrega; el mantenimiento no intenta enviar sin un transporte configurado. Administración muestra esta limitación y permite copiar invitaciones de un uso. No se promete un aviso por correo al registrar o responder una solicitud: comprador y negocio revisan sus bandejas.
 
-Los correos llevarán un resumen y un enlace que requiera sesión para ver datos privados. No contendrán la lista completa, fotos privadas ni contactos del comprador. Las funciones de verificación y recuperación seguirán usando Firebase Auth.
+Firebase Auth mantiene los mensajes de verificación y recuperación. Este canal no envía cotizaciones ni invitaciones de negocio. No se incorpora Resend ni SMTP en esta entrega.
 
-Los avisos de negocio necesitarán un proveedor de correo transaccional configurado durante la implementación; las plantillas de Firebase Auth actuales no constituyen ese canal. Se usará una tabla de salida persistente y un trabajo de reintentos sobre la infraestructura existente. Fallar al enviar un correo no revierte una solicitud ya registrada, y un reintento no creará otra solicitud ni avisos duplicados.
+Al retomar el TODO se conectará un transporte transaccional para invitación y resultado de incorporación, nueva solicitud, respuesta o revisión y suspensión que afecte consultas abiertas, con un máximo de un recordatorio por solicitud pendiente a las veinticuatro horas. Los mensajes contendrán un resumen y un enlace protegido, sin fotos privadas ni contactos del comprador. Los reintentos no duplicarán solicitudes ni avisos; fallar al enviar nunca revertirá una operación registrada. El contrato del transporte y los reintentos se verifican con un transporte de prueba, sin afirmar entrega real.
 
 Si un negocio indica que su cotización o contacto es incorrecto, podrá corregir su respuesta con una revisión. Un comprador podrá reportar una publicación o negocio desde la ficha; el reporte llegará a administración. No se construirán un sistema de reseñas ni un arbitraje de compraventa para este MVP.
 
@@ -399,11 +401,11 @@ La base revisada es `fc967c1481ee7214c55c6f13dff2bf684219bd57`. Ese commit vuelv
 | Cotizaciones antiguas de materiales y motor de ahorro | Implementar solicitudes y respuestas automotrices con semántica propia |
 | Firebase Auth, API en Functions, PostgreSQL en Neon e imágenes en R2 | Reutilizar estos servicios, sin cambiar de plataforma para el MVP |
 
-Referencias del repositorio: [modelo automotriz](../../functions/src/domain/auto-parts.ts), [rutas automotrices](../../functions/src/routes/auto-parts.routes.ts), [servicio de inventario](../../functions/src/services/auto-parts.service.ts), [migración 026](../../sql/findi/026-auto-parts-catalog.sql), [rutas del frontend](../../src/app/app.routes.ts) y [base PostgreSQL en Neon](../base-de-datos/neon.md).
+La tabla anterior describe exclusivamente el punto de partida. Referencias de la implementación: [dominio](../../functions/src/automotive/domain.ts), [API](../../functions/src/automotive/http.ts), [servicios](../../functions/src/automotive/service.ts), [migración 027](../../sql/findi/027-automotive-mvp.sql), [migración 028](../../sql/findi/028-automotive-delivery-integrity.sql), [rutas del frontend](../../src/app/app.routes.ts) y [base PostgreSQL en Neon](../base-de-datos/neon.md).
 
 ### Modelo mínimo de datos
 
-Se mantendrán la identidad existente, `users` y los negocios en `stores`, con migraciones adicionales para sus permisos y estados. No se creará una segunda plataforma de autenticación. Los nombres siguientes describen las entidades propuestas; sus tablas definitivas deberán respetar el esquema y el registro de migraciones actuales.
+Se mantendrán la identidad existente, `users` y los negocios en `stores`, con migraciones adicionales para sus permisos y estados. No se creará una segunda plataforma de autenticación. Los nombres siguientes describen las entidades propuestas; sus tablas definitivas respetan el esquema y el registro de migraciones actuales mediante las migraciones 027 y 028.
 
 | Entidad | Contenido y relaciones principales |
 | --- | --- |
@@ -491,7 +493,7 @@ La reversión usará un respaldo y una versión compatibles, con conciliación d
 | 3 Cotizaciones completas | Borrador local, destinatarios, envío, respuestas parciales, comparación, avisos y cierre |
 | 4 Corte de dominio y piloto | `main` sin funcionalidad de construcción, datos anteriores archivados, rutas y cachés actualizados, flujos verificados y piloto operativo |
 
-Estas entregas ordenan la implementación. El lanzamiento del MVP requiere completarlas; publicar únicamente el catálogo de la entrega 2 no cubre el alcance de este RFC. El proveedor de correo transaccional, los primeros negocios y sus comunas se configuran para el piloto sin ampliar el alcance a nuevas plataformas o búsqueda geográfica.
+Estas entregas ordenan la implementación. El lanzamiento del MVP requiere completarlas; publicar únicamente el catálogo de la entrega 2 no cubre el alcance de este RFC. El proveedor de correo transaccional queda como TODO aprobado. La incorporación de los primeros negocios reales se realiza con el flujo administrativo del piloto, sin datos de demostración ni búsqueda geográfica.
 
 ## 15 Criterios de aceptación
 
@@ -515,7 +517,7 @@ Estas entregas ordenan la implementación. El lanzamiento del MVP requiere compl
 | Oferta condicionada o vencida | Se distingue de una respuesta vigente y no cuenta en un total confirmado |
 | Envío o guardado repetido por fallo de red | No duplica solicitudes, destinatarios, autos o piezas |
 | Dos sesiones editan el mismo inventario | Se detecta conflicto de versión y no se pierden cambios silenciosamente |
-| Correo transaccional falla | La bandeja mantiene la solicitud y el aviso reintenta sin duplicar operaciones |
+| Correo transaccional — TODO aprobado | La bandeja mantiene la solicitud; la cola conserva el aviso sin marcarlo enviado. El contrato de reintentos se prueba con transporte simulado, pendiente de integración real |
 | Cuenta intenta leer o editar otro recurso | La API rechaza acceso a inventario, solicitudes, respuestas, contactos y adjuntos ajenos |
 | Negocio suspendido | Desaparece del catálogo y de destinatarios; sus respuestas se retiran sin afectar las de otros negocios |
 | Solicitud cerrada o cancelada | No admite nuevas respuestas y detiene recordatorios |

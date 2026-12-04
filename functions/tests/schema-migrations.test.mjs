@@ -14,9 +14,11 @@ async function fixture(t) {
 
 test('generic runner replays unchanged historical migrations and skips matching hashes', async t => {
   const { pg, client } = await fixture(t);
-  const bootstrap = await readFile(new URL('../scripts/bootstrap-sql.mjs', import.meta.url), 'utf8');
-  const originalList = bootstrap.match(/const migrations=(\[[^;]+\]);/)[1].replaceAll("'", '"');
-  assert.deepEqual(HISTORICAL_MIGRATIONS, JSON.parse(originalList));
+  const immutable=JSON.parse(await readFile(new URL('../../sql/findi/historical-sha256.json',import.meta.url),'utf8'));
+  for(const name of HISTORICAL_MIGRATIONS) {
+    const source=await readFile(new URL('../../sql/findi/'+name,import.meta.url),'utf8');
+    assert.equal(createHash('sha256').update(source).digest('hex'),immutable[name],name);
+  }
   assert.equal(HISTORICAL_MIGRATIONS.includes('004-validation.sql'), false);
   const first = await applySchemaMigrations(client);
   assert.deepEqual(first.applied, HISTORICAL_MIGRATIONS);

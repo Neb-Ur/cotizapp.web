@@ -1,0 +1,217 @@
+import { readFileSync } from 'node:fs';
+import { Router } from 'express';
+import { AutoService } from './service.js';
+import { SITE, slug } from './domain.js';
+const escape = (v: unknown) =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ]!,
+  );
+function shell(
+  title: string,
+  description: string,
+  path: string,
+  body: string,
+  noindex = false,
+  schema?: any,
+) {
+  let html: string;
+  try {
+    html = readFileSync(
+      new URL('../../assets/index.html', import.meta.url),
+      'utf8',
+    );
+  } catch {
+    html =
+      '<!doctype html><html lang="es"><head><title>Trovio</title></head><body><app-root></app-root></body></html>';
+  }
+  html = html
+    .replace(/<title>.*?<\/title>/s, `<title>${escape(title)} | Trovio</title>`)
+    .replace(/<meta\s+name="description"[^>]*>/g, '')
+    .replace(/<link\s+rel="canonical"[^>]*>/g, '')
+    .replace(/<meta\s+property="og:[^"]*"[^>]*>/g, '')
+    .replace(
+      /<script[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g,
+      '',
+    );
+  const head = `<meta name="description" content="${escape(description)}"><link rel="canonical" href="${SITE}${escape(path)}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${SITE}${escape(path)}">${noindex ? '<meta name="robots" content="noindex,follow">' : ''}${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>` : ''}`;
+  return html
+    .replace('</head>', head + '</head>')
+    .replace(
+      /<app-root[^>]*>[\s\S]*?<\/app-root>/,
+      `<app-root><main class="seo-content">${body}</main></app-root>`,
+    );
+}
+export function publicPages(service: AutoService) {
+  const router = Router();
+  router.get('/sitemap.xml', async (_req, res) => {
+    try {
+      const stores = await service.stores();
+      const parts = (
+        await service.pool.query(
+          `SELECT p.id,p.name FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE ${service.eligible()} AND p.state='publicado' AND p.stock>0`,
+        )
+      ).rows;
+      const donors = (
+        await service.pool.query(
+          `SELECT d.id,d.make,d.model,d.year FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE ${service.eligible()} AND d.state='publicado'`,
+        )
+      ).rows;
+      const urls = [
+        '/',
+        '/negocios',
+        '/publicar-mi-negocio',
+        ...stores.map((s) => `/negocios/${s.id}/${slug(s.name)}`),
+        ...parts.map((p) => `/piezas/${p.id}/${slug(p.name)}`),
+        ...donors.map(
+          (d) => `/autos/${d.id}/${slug(`${d.make} ${d.model} ${d.year}`)}`,
+        ),
+      ];
+      res
+        .type('application/xml')
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((p) => `<url><loc>${SITE}${escape(p)}</loc></url>`).join('')}</urlset>`,
+        );
+    } catch {
+      res.status(503).send('Sitemap temporalmente no disponible');
+    }
+  });
+  router.get('*', async (req, res) => {
+    if (req.path.startsWith('/api/') || req.accepts('html') !== 'html')
+      return res.status(404).end();
+    let title = 'Repuestos y desarmadurías en Santiago',
+      description =
+        'Encuentra piezas y autos donantes. Cotiza repuestos con negocios verificados de Santiago.',
+      body =
+        '<h1>Repuestos para tu auto en Santiago</h1><p>Busca una pieza o cotiza varias con negocios verificados.</p><a href="/buscar">Buscar repuestos</a> <a href="/mi-lista">Cotizar varias piezas</a>',
+      noindex = false,
+      status = 200,
+      schema: any;
+    let canonicalPath = req.path;
+    try {
+      const match = req.path.match(
+        /^\/(piezas|autos|negocios)\/([^/]+)(?:\/[^/]+)?\/?$/,
+      );
+      if (match) {
+        if (match[1] === 'piezas') {
+          const p = await service.part(match[2]);
+          title = p.name;
+          canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
+          description = `${p.name}. ${p.condition}. ${p.store.name}, ${p.store.commune}. Confirma la aplicación con el negocio.`;
+          body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'A cotizar'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
+          schema = {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name: p.name,
+            description,
+            sku: p.partNumber || p.id,
+            ...(p.price && p.availability !== 'agotada'
+              ? {
+                  offers: {
+                    '@type': 'Offer',
+                    priceCurrency: 'CLP',
+                    price: p.price,
+                    availability:
+                      p.availability === 'consultar'
+                        ? 'https://schema.org/LimitedAvailability'
+                        : 'https://schema.org/InStock',
+                    url: SITE + canonicalPath,
+                    seller: { '@type': 'Organization', name: p.store.name },
+                  },
+                }
+              : {}),
+          };
+        }
+        if (match[1] === 'autos') {
+          const d = await service.donor(match[2]);
+          title = `${d.make} ${d.model} ${d.year} para repuestos`;
+          canonicalPath = `/autos/${d.id}/${slug(`${d.make} ${d.model} ${d.year}`)}`;
+          description = `Auto donante en ${d.store.name}. Consulta piezas publicadas y otras piezas por cotizar.`;
+          body = `<h1>${escape(title)}</h1><p>${escape(description)}</p><ul>${d.parts.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
+        }
+        if (match[1] === 'negocios') {
+          const s = await service.store(match[2]);
+          title = s.name;
+          canonicalPath = `/negocios/${s.id}/${slug(s.name)}`;
+          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} verificada en ${s.commune}, Santiago.`;
+          body = `<h1>${escape(s.name)}</h1><p>${escape(description)}</p><p>${escape(s.profile.pickup)}</p><ul>${s.inventory.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
+        }
+      } else if (['/', '/buscar', '/repuestos'].includes(req.path)) {
+        if (req.path !== '/') noindex = true;
+        const catalog = await service.catalog({});
+        body += `<ul>${catalog.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul>`;
+      } else if (req.path === '/negocios') {
+        const stores = await service.stores();
+        title = 'Negocios de repuestos verificados en Santiago';
+        body = `<h1>${title}</h1><ul>${stores.map((s) => `<li><a href="/negocios/${s.id}/${slug(s.name)}">${escape(s.name)}</a> — ${escape(s.commune)}</li>`).join('')}</ul>`;
+      } else if (
+        [
+          '/publicar-mi-negocio',
+          '/contacto',
+          '/ayuda',
+          '/terminos-condiciones',
+          '/privacidad',
+          '/preguntas-frecuentes',
+          '/propiedad-intelectual',
+        ].includes(req.path)
+      ) {
+        title =
+          (
+            {
+              '/publicar-mi-negocio':
+                'Publica tu desarmaduría o tienda de repuestos',
+              '/contacto': 'Contacta a Trovio',
+              '/ayuda': 'Ayuda de Trovio',
+              '/terminos-condiciones': 'Términos de Trovio',
+              '/privacidad': 'Privacidad en Trovio',
+            } as any
+          )[req.path] || 'Ayuda y condiciones de Trovio';
+        body = `<h1>${escape(title)}</h1><p>${escape(description)}</p>`;
+      } else if (
+        /^\/(mi-lista|mis-solicitudes|mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)(\/|$)/.test(
+          req.path,
+        )
+      ) {
+        noindex = true;
+        body =
+          '<h1>Tu cuenta en Trovio</h1><p>Ingresa para consultar tus datos privados.</p>';
+      } else {
+        status =
+          /^\/(maestros|ferreterias|dashboard\/maestro|dashboard\/ferreteria|productos|categorias|familias|marcas|cotizaciones)(\/|$)/.test(
+            req.path,
+          )
+            ? 410
+            : 404;
+        noindex = true;
+        title =
+          status === 410
+            ? 'La sección anterior fue retirada'
+            : 'Página no encontrada';
+        body = `<h1>${title}</h1><p>Trovio ahora conecta compradores con desarmadurías y tiendas de repuestos.</p><a href="/">Buscar repuestos</a><a href="/contacto">Solicitar acceso a información histórica</a>`;
+      }
+    } catch (e: any) {
+      status = [400, 404].includes(e?.status) ? 404 : 503;
+      noindex = true;
+      title =
+        status === 404
+          ? 'Publicación no disponible'
+          : 'Estamos preparando el catálogo';
+      body = `<h1>${title}</h1><p>Vuelve a intentar o busca otra pieza.</p><a href="/buscar">Buscar repuestos</a>`;
+    }
+    if (noindex) res.set('X-Robots-Tag', 'noindex,follow');
+    res.set(
+      'Cache-Control',
+      noindex
+        ? 'private, no-store'
+        : 'public, max-age=0, s-maxage=30, must-revalidate',
+    );
+    res
+      .status(status)
+      .type('html')
+      .send(shell(title, description, canonicalPath, body, noindex, schema));
+  });
+  return router;
+}

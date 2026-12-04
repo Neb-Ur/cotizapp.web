@@ -35,8 +35,8 @@ async function main() {
       if (env.SQL_SCHEMA_VARIANT === 'compact') baseline.push('025-compact-schema.sql');
       const applied = await client.query('SELECT version FROM public.findi_schema_migrations WHERE version=ANY($1::text[])', [baseline]);
       if (applied.rowCount !== baseline.length) throw new Error('AUTO_CATALOG_BASELINE_INCOMPLETE');
-      const result = await applySchemaMigrations(client, { migrations: [...baseline, '026-auto-parts-catalog.sql'] });
-      console.log(result.applied.length ? 'Migration 026 applied.' : 'Migration 026 verified.');
+      const result = await applySchemaMigrations(client, { migrations: [...baseline, '026-auto-parts-catalog.sql', '027-automotive-mvp.sql', '028-automotive-delivery-integrity.sql'] });
+      console.log(result.applied.length ? 'Automotive MVP migrations applied.' : 'Automotive MVP migrations verified.');
     } finally { client.release(); }
   } finally { await close(); }
 }

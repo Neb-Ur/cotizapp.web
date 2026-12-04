@@ -37,7 +37,7 @@ const stable = value => Array.isArray(value) ? value.map(stable) : value && type
 export const hashDtoDocuments = documents => digest(JSON.stringify(documents.map(stable).sort((a, b) => String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0)));
 
 export async function expectedDtoHashes(snapshot) {
-  const mappings = JSON.parse(await readFile(new URL('../../src/database/source-mapping.json', import.meta.url), 'utf8'));
+  const mappings = JSON.parse(await readFile(new URL('./source-mapping.json', import.meta.url), 'utf8'));
   const result = {};
   for (const [key, mapping] of Object.entries(mappings)) {
     if (key === 'projectOwnerLocks') continue;

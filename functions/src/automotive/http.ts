@@ -1,0 +1,514 @@
+import express, {
+  type Request,
+  type Response,
+  type NextFunction,
+} from 'express';
+import cors from 'cors';
+import { AutoService, type Actor } from './service.js';
+import { AutoMedia } from './media.js';
+import {
+  AutoError,
+  TERMS_VERSION,
+  COMMUNES,
+  SYSTEMS,
+  SUGGESTIONS,
+  requireFields,
+  problem,
+  text,
+} from './domain.js';
+import { maintenance, mailStatus } from './outbox.js';
+import {
+  IMAGE_CONTENT_TYPES,
+  MAX_IMAGE_BYTES,
+  ImageStorageError,
+} from '../services/image-storage.service.js';
+
+export type TokenVerifier = (token: string) => Promise<{
+  uid: string;
+  email?: string;
+  email_verified?: boolean;
+  firebase?: { sign_in_second_factor?: string };
+}>;
+export function createAutoApp(service: AutoService, verify: TokenVerifier) {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use(
+    cors({
+      origin(origin, cb) {
+        cb(
+          null,
+          !origin ||
+            [
+              'https://trovio.cl',
+              'https://www.trovio.cl',
+              'https://cotizapp-d71c8.web.app',
+              'https://cotizapp-d71c8.firebaseapp.com',
+              'http://localhost:5010',
+              'http://127.0.0.1:5010',
+            ].includes(origin),
+        );
+      },
+      allowedHeaders: ['Authorization', 'Content-Type'],
+      methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    }),
+  );
+  app.use(express.json({ limit: '256kb' }));
+  app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+  const router = express.Router();
+  const media = new AutoMedia(service);
+  const counters = new Map<string, { count: number; until: number }>();
+  const limited =
+    (scope: string, max = 120) =>
+    (req: Request, res: Response, next: NextFunction) => {
+      const key = scope + ':' + req.ip;
+      const now = Date.now();
+      let entry = counters.get(key);
+      if (!entry || entry.until < now) {
+        entry = { count: 0, until: now + 3600000 };
+        counters.set(key, entry);
+      }
+      if (++entry.count > max) {
+        res.set('Retry-After', String(Math.ceil((entry.until - now) / 1000)));
+        return res.status(429).json({
+          ok: false,
+          error: {
+            code: 'RATE_LIMIT',
+            message: 'Espera antes de volver a intentar. Conserva tus cambios.',
+          },
+        });
+      }
+      if (counters.size > 10000)
+        for (const [k, v] of counters) if (v.until < now) counters.delete(k);
+      next();
+    };
+  const actor = (res: Response) => res.locals['actor'] as Actor;
+  const auth =
+    (terms = true, privacy = false) =>
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const authorization = req.get('Authorization') || '';
+        if (!/^Bearer \S+$/.test(authorization))
+          problem('AUTH_REQUIRED', 'Inicia sesión para continuar.', 401);
+        const decoded = await verify(authorization.slice(7)).catch(() =>
+          problem('AUTH_INVALID', 'Tu sesión venció. Vuelve a ingresar.', 401),
+        );
+        if (!decoded?.email)
+          problem('AUTH_EMAIL', 'La cuenta necesita un correo.', 403);
+        const profile = await service.one(
+          'SELECT * FROM findi.users WHERE id=$1',
+          [decoded.uid],
+        );
+        if (
+          profile &&
+          !privacy &&
+          (profile.account_status !== 'activo' || profile.processing_blocked)
+        )
+          problem(
+            'ACCOUNT_BLOCKED',
+            'Tu cuenta está restringida. Puedes consultar privacidad y soporte.',
+            423,
+          );
+        if (
+          profile &&
+          decoded.email_verified &&
+          profile.email !== decoded.email
+        ) {
+          await service.pool.query(
+            'UPDATE findi.users SET email=$2,updated_at=now() WHERE id=$1',
+            [decoded.uid, decoded.email],
+          );
+        }
+        const a: Actor = {
+          uid: decoded.uid,
+          email: decoded.email!,
+          verified: decoded.email_verified === true,
+          admin: profile?.role === 'admin',
+          profile,
+          secondFactor: decoded.firebase?.sign_in_second_factor,
+        };
+        res.locals['actor'] = a;
+        res.set('Cache-Control', 'private, no-store');
+        if (terms && profile?.auto_terms_version !== TERMS_VERSION)
+          problem(
+            'TERMS_REQUIRED',
+            'Acepta las condiciones del nuevo Trovio para continuar.',
+            428,
+          );
+        next();
+      } catch (e) {
+        next(e);
+      }
+    };
+  const admin = (req: Request, res: Response, next: NextFunction) => {
+    const a = actor(res);
+    if (!a.admin)
+      return next(
+        new AutoError(
+          'ADMIN_REQUIRED',
+          'Acceso administrativo requerido.',
+          403,
+        ),
+      );
+    if (process.env['REQUIRE_ADMIN_MFA'] === 'true' && !a.secondFactor)
+      return next(
+        new AutoError(
+          'MFA_REQUIRED',
+          'Usa tu segundo factor para entrar a administración.',
+          403,
+        ),
+      );
+    next();
+  };
+  const run =
+    (fn: (req: Request, res: Response) => Promise<any> | any) =>
+    (req: Request, res: Response, next: NextFunction) => {
+      Promise.resolve()
+        .then(() => fn(req, res))
+        .then((data) => {
+          if (!res.headersSent) res.json({ ok: true, data });
+        })
+        .catch(next);
+    };
+  router.use(limited('general', 1200));
+  router.get(
+    '/config',
+    run(() => ({
+      version: 'automotive-mvp-v1',
+      termsVersion: TERMS_VERSION,
+      communes: COMMUNES,
+      systems: SYSTEMS,
+      suggestions: SUGGESTIONS,
+      limits: { lines: 10, recipients: 5, photos: 3 },
+      mail: mailStatus(),
+    })),
+  );
+  router.get(
+    '/catalog',
+    run((req) => service.catalog(req.query)),
+  );
+  router.get(
+    '/parts/:id',
+    run((req) => service.part(req.params['id'])),
+  );
+  router.get(
+    '/donors/:id',
+    run((req) => service.donor(req.params['id'])),
+  );
+  router.get(
+    '/stores',
+    run((req) => service.stores(req.query)),
+  );
+  router.get(
+    '/stores/:id',
+    run((req) => service.store(req.params['id'])),
+  );
+  router.post(
+    '/applications',
+    limited('applications', 8),
+    run((req) => service.apply(req.body)),
+  );
+  router.post(
+    '/support',
+    limited('support', 8),
+    run((req) => service.support(req.body)),
+  );
+  router.get(
+    '/invitation',
+    limited('invitation', 60),
+    run((req) => service.invitationInfo(text(req.query['token'], 300))),
+  );
+  router.get(
+    '/account',
+    auth(false, true),
+    run((_req, res) => service.account(actor(res))),
+  );
+  router.post(
+    '/account/register',
+    auth(false),
+    run((req, res) => service.register(actor(res), req.body)),
+  );
+  router.get(
+    '/account/export',
+    auth(false, true),
+    limited('export', 12),
+    run((_req, res) => service.export(actor(res))),
+  );
+  router.post(
+    '/account/delete',
+    auth(false, true),
+    run((req, res) => {
+      requireFields(
+        req.body.confirm === true,
+        'Confirma la solicitud de eliminación.',
+      );
+      return service.deletion(actor(res));
+    }),
+  );
+  router.post(
+    '/invitation/accept',
+    auth(),
+    run((req, res) => service.acceptInvitation(actor(res), req.body)),
+  );
+  router.get(
+    '/inventory',
+    auth(),
+    run((_req, res) => service.inventory(actor(res))),
+  );
+  router.put(
+    '/inventory/donors/:id',
+    auth(),
+    run((req, res) =>
+      service.saveDonor(actor(res), { ...req.body, id: req.params['id'] }),
+    ),
+  );
+  router.put(
+    '/inventory/parts',
+    auth(),
+    run((req, res) => service.saveParts(actor(res), req.body.parts)),
+  );
+  router.post(
+    '/inventory/confirm',
+    auth(),
+    run((req, res) => service.confirmParts(actor(res), req.body.ids)),
+  );
+  router.put(
+    '/inventory/profile',
+    auth(),
+    run((req, res) => service.saveProfile(actor(res), req.body)),
+  );
+  router.get(
+    '/quotes',
+    auth(),
+    run((_req, res) => service.listQuotes(actor(res))),
+  );
+  router.post(
+    '/quotes',
+    auth(),
+    run((req, res) => service.sendQuote(actor(res), req.body)),
+  );
+  router.get(
+    '/quotes/:id',
+    auth(),
+    run((req, res) => service.quote(actor(res), req.params['id'])),
+  );
+  router.patch(
+    '/quotes/:id',
+    auth(),
+    run((req, res) =>
+      service.closeQuote(actor(res), req.params['id'], req.body),
+    ),
+  );
+  router.get(
+    '/inbox',
+    auth(),
+    run((_req, res) => service.inbox(actor(res))),
+  );
+  router.get(
+    '/inbox/:id',
+    auth(),
+    run((req, res) => service.received(actor(res), req.params['id'])),
+  );
+  router.post(
+    '/inbox/:id/response',
+    auth(),
+    run((req, res) =>
+      service.respond(
+        actor(res),
+        req.params['id'],
+        req.body,
+        req.body.draft === true,
+      ),
+    ),
+  );
+  router.put(
+    '/media/:type/:target/:id',
+    auth(),
+    express.raw({ type: IMAGE_CONTENT_TYPES, limit: MAX_IMAGE_BYTES }),
+    run((req, res) =>
+      media.upload(
+        actor(res),
+        req.params['type'],
+        req.params['target'],
+        req.params['id'],
+        req.body,
+        (req.get('Content-Type') || '').split(';')[0],
+      ),
+    ),
+  );
+  router.get(
+    '/media/:id',
+    auth(),
+    run(async (req, res) => {
+      const image = await media.privateImage(actor(res), req.params['id']);
+      res.type('image/webp').send(image);
+    }),
+  );
+  router.delete(
+    '/media/:id',
+    auth(),
+    run((req, res) => media.remove(actor(res), req.params['id'])),
+  );
+  router.post(
+    '/reports',
+    auth(),
+    limited('reports', 20),
+    run((req, res) => service.report(actor(res), req.body)),
+  );
+  router.post(
+    '/admin/stores/:id/verification',
+    auth(),
+    admin,
+    run((req, res) => service.prepareExisting(actor(res), req.params['id'])),
+  );
+  router.get(
+    '/admin',
+    auth(),
+    admin,
+    run((_req, res) => service.adminOverview(actor(res))),
+  );
+  router.put(
+    '/admin/applications/:id',
+    auth(),
+    admin,
+    run((req, res) => service.review(actor(res), req.params['id'], req.body)),
+  );
+  router.put(
+    '/admin/stores/:id',
+    auth(),
+    admin,
+    run((req, res) =>
+      service.adminStore(actor(res), req.params['id'], req.body),
+    ),
+  );
+  router.get(
+    '/admin/quotes/:id',
+    auth(),
+    admin,
+    run(async (req, res) => {
+      await service.audit(actor(res), 'support_quote', req.params['id']);
+      return service.quote(actor(res), req.params['id'], true);
+    }),
+  );
+  router.patch(
+    '/admin/reports/:id',
+    auth(),
+    admin,
+    run(async (req, res) => {
+      await service.pool.query(
+        "UPDATE findi.auto_reports SET state='resuelto' WHERE id=$1",
+        [req.params['id']],
+      );
+      await service.audit(actor(res), 'resolve_report', req.params['id']);
+      return { saved: true };
+    }),
+  );
+  router.post(
+    '/admin/outbox/retry',
+    auth(),
+    admin,
+    run(async (_req, res) => {
+      await service.audit(actor(res), 'retry_notices', 'outbox');
+      await service.pool.query(
+        "UPDATE findi.auto_outbox SET state='pendiente',attempts=0,available_at=now() WHERE state='fallido'",
+      );
+      return maintenance(service);
+    }),
+  );
+  router.post(
+    '/events',
+    limited('events', 300),
+    run(async (req) => {
+      requireFields(
+        ['search', 'view', 'list_started', 'contact'].includes(req.body.name),
+      );
+      await service.pool.query(
+        'INSERT INTO findi.auto_events(name,resource) VALUES($1,$2)',
+        [req.body.name, text(req.body.resource, 160) || null],
+      );
+      return { recorded: true };
+    }),
+  );
+  app.get(
+    ['/api/health', '/health'],
+    run(async () => {
+      const schema = await service
+        .one(
+          `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_quotes' AND column_name='request_hash')
+             AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_outbox' AND column_name='first_attempt_at') AS ready`,
+        )
+        .catch(() => null);
+      if (!schema?.ready)
+        problem(
+          'SERVICE_NOT_READY',
+          'El servicio está preparando su base de datos.',
+          503,
+        );
+      return {
+        status: 'ok',
+        catalogSchema: 'automotive-mvp-v1',
+        version: 'rfc-0001',
+        release: process.env['TROVIO_RELEASE'] || 'local',
+      };
+    }),
+  );
+  app.get(
+    ['/api/config', '/config'],
+    run(() => ({
+      dataMode: 'real',
+      catalogSchema: 'automotive-mvp-v1',
+      database: { provider: 'neon', schemaVariant: 'compact' },
+    })),
+  );
+  app.use('/api/auto', router);
+  app.use('/auto', router);
+  app.use('/api', (_req, res) =>
+    res.status(410).json({
+      ok: false,
+      error: {
+        code: 'DOMAIN_RETIRED',
+        message:
+          'El servicio anterior fue retirado. Usa el catálogo de repuestos de Trovio.',
+      },
+    }),
+  );
+  app.use((error: any, _req: Request, res: Response, _next: NextFunction) => {
+    if (error?.code === '23505')
+      error = new AutoError(
+        'DATA_CONFLICT',
+        'Estos datos ya están registrados. Revisa la operación antes de reintentar.',
+        409,
+      );
+    const known =
+      error instanceof AutoError || error instanceof ImageStorageError;
+    const status = known
+      ? error.status
+      : error.type === 'entity.too.large'
+        ? 413
+        : error instanceof SyntaxError
+          ? 400
+          : 500;
+    if (status === 500)
+      console.error('AUTO_REQUEST_FAILED', error.code || error.name || 'ERROR');
+    res.status(status).json({
+      ok: false,
+      error: {
+        code: known
+          ? error.code
+          : status === 413
+            ? 'PAYLOAD_TOO_LARGE'
+            : 'REQUEST_FAILED',
+        message: known
+          ? error.message
+          : status === 500
+            ? 'No fue posible completar la operación. Conserva tus cambios e intenta nuevamente.'
+            : 'Revisa el tamaño y formato de la solicitud.',
+      },
+    });
+  });
+  return app;
+}

@@ -1,0 +1,602 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+import { AutoService } from "../lib/automotive/service.js";
+import { createAutoApp } from "../lib/automotive/http.js";
+import {
+  TERMS_VERSION,
+  partInput,
+  quoteInput,
+  responseInput,
+  summarize,
+} from "../lib/automotive/domain.js";
+import { dispatchOutbox, maintenance } from "../lib/automotive/outbox.js";
+import { AutoMedia } from "../lib/automotive/media.js";
+import {
+  applySchemaMigrations,
+  HISTORICAL_MIGRATIONS,
+} from "../scripts/lib/schema-migrations.mjs";
+
+async function fixture(t) {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const query = async (sql, args) => {
+    const result = await db.query(sql, args);
+    return { ...result, rowCount: result.affectedRows ?? result.rows.length };
+  };
+  const migrationClient = {
+    query: async (sql, args) =>
+      args ? query(sql, args) : (await db.exec(sql)).at(-1),
+  };
+  await applySchemaMigrations(migrationClient, {
+    migrations: [
+      ...HISTORICAL_MIGRATIONS,
+      "025-compact-schema.sql",
+      "026-auto-parts-catalog.sql",
+      "027-automotive-mvp.sql",
+      "028-automotive-delivery-integrity.sql",
+    ],
+  });
+  let next = Promise.resolve();
+  const pool = {
+    query,
+    connect: async () => {
+      const previous = next;
+      let unlock;
+      next = new Promise((r) => (unlock = r));
+      await previous;
+      return { query, release: unlock };
+    },
+  };
+  const service = new AutoService(pool);
+  const actors = {};
+  for (const [uid, role] of [
+    ["buyer", "comprador"],
+    ["vendor", "comprador"],
+    ["other", "comprador"],
+    ["admin", "admin"],
+  ]) {
+    await query(
+      "INSERT INTO findi.users(id,role,name,email,auto_terms_version,auto_terms_at) VALUES($1,$2,$1,$3,$4,now())",
+      [uid, role, `${uid}@example.test`, TERMS_VERSION],
+    );
+    actors[uid] = {
+      uid,
+      email: `${uid}@example.test`,
+      verified: true,
+      admin: role === "admin",
+      profile: { auto_terms_version: TERMS_VERSION },
+    };
+  }
+  for (const [sid, owner] of [
+    ["store", "vendor"],
+    ["store2", "other"],
+  ])
+    await query(
+      "INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,public_phone,auto_status,auto_verified_at,auto_agreement_version,auto_profile) VALUES($1,$2,$1,'desarmaduria','Santiago','56912345678','activo',now(),$3,$4)",
+      [
+        sid,
+        owner,
+        TERMS_VERSION,
+        { pickup: "Retiro coordinado", whatsapp: true },
+      ],
+    );
+  return { db, query, pool, service, actors };
+}
+const piece = (extra = {}) => ({
+  id: randomUUID(),
+  revision: 0,
+  donorId: null,
+  name: "Foco izquierdo",
+  system: "Iluminación",
+  stock: 1,
+  price: null,
+  condition: "usado",
+  state: "publicado",
+  availability: "lista",
+  confirmAvailability: true,
+  unknownApplication: true,
+  applications: [],
+  ...extra,
+});
+const quote = (stores = ["store", "store2"]) => ({
+  id: randomUUID(),
+  vehicle: { make: "Toyota", model: "Yaris", year: 2014 },
+  contact: { name: "Comprador", phone: "56999999999", sharePhone: false },
+  lines: [
+    { id: randomUUID(), name: "Foco izquierdo", quantity: 1, photoIds: [] },
+    { id: randomUUID(), name: "Radiador", quantity: 2, photoIds: [] },
+  ],
+  storeIds: stores,
+});
+
+test("inventory, standalone parts, drafts, fitment and ownership are enforced by SQL-backed services", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const donorId = randomUUID();
+  await service.saveDonor(actors.vendor, {
+    id: donorId,
+    revision: 0,
+    make: "Toyota",
+    model: "Yaris",
+    year: 2014,
+    state: "publicado",
+  });
+  assert.equal((await service.donors())[0].internal_code, undefined);
+  await service.saveDonor(actors.vendor, {
+    id: randomUUID(),
+    revision: 0,
+    make: "",
+    model: "",
+    year: null,
+    state: "borrador",
+  });
+  const p = piece({ donorId, price: 25000, partNumber: "ABC-123" }),
+    standalone = piece({
+      name: "Radiador",
+      stock: 4,
+      applications: [
+        { make: "Toyota", model: "Yaris", year: 2012, yearTo: 2016 },
+      ],
+    });
+  await service.saveParts(actors.vendor, [
+    p,
+    standalone,
+    piece({ name: "", state: "borrador" }),
+  ]);
+  let found = await service.catalog({ q: "foco toyota", year: "2014" });
+  assert.equal(found.items.length, 1);
+  assert.equal(found.items[0].store.id, "store");
+  assert.equal(found.items[0].donor.id, donorId);
+  assert.equal(found.items[0].match, "origen");
+  found = await service.catalog({ q: "ABC123" });
+  assert.equal(found.items.length, 1, "normalized OEM search");
+  assert.equal(
+    (
+      await service.catalog({
+        q: "radiador",
+        make: "Toyota",
+        model: "Yaris",
+        year: "2015",
+      })
+    ).items[0].match,
+    "aplicacion",
+  );
+  assert.equal(
+    (await service.catalog({ sort: "price" })).items.at(-1).price,
+    null,
+    "A cotizar is never zero",
+  );
+  await assert.rejects(
+    service.saveParts(actors.other, [{ ...p, revision: 1 }]),
+    { code: "REVISION_CONFLICT" },
+  );
+  await assert.rejects(service.saveParts(actors.other, [piece({ donorId })]), {
+    code: "DONOR_FORBIDDEN",
+  });
+  await assert.rejects(service.saveParts(actors.vendor, [p]), {
+    code: "REVISION_CONFLICT",
+  });
+  await service.saveParts(actors.vendor, [
+    { ...p, revision: 1, stock: 0, availability: "agotada" },
+  ]);
+  assert.equal((await service.catalog({ q: "foco" })).items.length, 0);
+  assert.equal((await service.part(p.id)).availability, "agotada");
+  await service.saveParts(actors.vendor, [
+    piece({
+      name: "Aplicaciones distintas",
+      applications: [
+        { make: "Toyota", model: "Corolla", year: 2014 },
+        { make: "Kia", model: "Yaris", year: 2014 },
+      ],
+    }),
+  ]);
+  assert.equal(
+    (
+      await service.catalog({
+        q: "Aplicaciones distintas",
+        make: "Toyota",
+        model: "Yaris",
+        year: "2014",
+      })
+    ).items.length,
+    0,
+    "fitment properties belong to one vehicle",
+  );
+  await query(
+    "UPDATE findi.auto_parts SET confirmed_at=now()-interval '31 days' WHERE id=$1",
+    [standalone.id],
+  );
+  assert.equal((await service.part(standalone.id)).availability, "consultar");
+  assert.equal(
+    (await service.catalog({ q: "radiador", availability: "confirmada" })).items
+      .length,
+    0,
+  );
+  await service.confirmParts(actors.vendor, [standalone.id]);
+  assert.equal((await service.part(standalone.id)).availability, "lista");
+  await service.saveDonor(actors.vendor, {
+    id: donorId,
+    revision: 1,
+    make: "Toyota",
+    model: "Yaris",
+    year: 2014,
+    state: "archivado",
+    archiveParts: false,
+  });
+  assert.equal(
+    (await service.part(p.id)).donor.id,
+    donorId,
+    "extracted pieces survive archiving the donor",
+  );
+});
+
+test("one multi-piece request supports private recipients, partial answers, immutable versions, close and idempotency", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const q = quote();
+  await assert.rejects(
+    service.sendQuote({ ...actors.buyer, verified: false }, q),
+    { code: "EMAIL_UNVERIFIED" },
+  );
+  const sent = await service.sendQuote(actors.buyer, q);
+  assert.equal(sent.recipients, 2);
+  assert.equal((await service.sendQuote(actors.buyer, q)).repeated, true);
+  await assert.rejects(
+    service.sendQuote(actors.buyer, {
+      ...q,
+      vehicle: { ...q.vehicle, model: "Corolla" },
+    }),
+    { code: "QUOTE_ALREADY_SENT" },
+  );
+  assert.equal((await query("SELECT * FROM findi.auto_quotes")).rows.length, 1);
+  assert.equal(
+    (await query("SELECT * FROM findi.auto_recipients")).rows.length,
+    2,
+  );
+  assert.equal((await query("SELECT * FROM findi.auto_outbox")).rows.length, 2);
+  const received = (await service.inbox(actors.vendor))[0];
+  const detail = await service.received(actors.vendor, received.id);
+  assert.equal(
+    detail.contact.phone,
+    "",
+    "unshared phone never reaches a seller",
+  );
+  assert.equal("recipients" in detail, false);
+  await assert.rejects(service.quote(actors.other, q.id), {
+    code: "QUOTE_NOT_FOUND",
+  });
+  await assert.rejects(service.received(actors.other, received.id), {
+    code: "STORE_FORBIDDEN",
+  });
+  const response = {
+    revision: 0,
+    validHours: 48,
+    notes: "Retiro",
+    pickup: "Local",
+    lines: q.lines.map((l, i) => ({
+      lineId: l.id,
+      state: i === 0 ? "disponible" : "no_disponible",
+      price: i === 0 ? 20000 : null,
+      quantity: i === 0 ? 1 : 0,
+      condition: "usado",
+      fitment: "confirmada",
+      leadTime: "Hoy",
+      notes: "",
+      photoIds: [],
+    })),
+  };
+  await service.respond(actors.vendor, received.id, response, true);
+  assert.equal(
+    (await service.quote(actors.buyer, q.id)).recipients[0].current,
+    null,
+    "draft is seller-private",
+  );
+  await service.respond(actors.vendor, received.id, response);
+  let result = await service.quote(actors.buyer, q.id);
+  let answer = result.recipients.find((r) => r.store_id === "store").current;
+  assert.equal(answer.summary.complete, false);
+  assert.equal(answer.summary.covered, 1);
+  assert.equal(answer.summary.total, 20000);
+  await assert.rejects(service.respond(actors.vendor, received.id, response), {
+    code: "REVISION_CONFLICT",
+  });
+  const full = {
+    ...response,
+    revision: 1,
+    lines: response.lines.map((l, i) => ({
+      ...l,
+      state: "disponible",
+      quantity: q.lines[i].quantity,
+      price: 20000,
+      fitment: i === 0 ? "confirmada" : "por_confirmar",
+    })),
+  };
+  await service.respond(actors.vendor, received.id, full);
+  result = await service.quote(actors.buyer, q.id);
+  const recipient = result.recipients.find((r) => r.store_id === "store");
+  assert.equal(recipient.history.length, 2);
+  assert.equal(recipient.history[1].data.lines[1].state, "no_disponible");
+  assert.equal(
+    recipient.current.summary.complete,
+    false,
+    "unconfirmed fitment is not full coverage",
+  );
+  await query(
+    "UPDATE findi.auto_responses SET expires_at=now()-interval '1 minute' WHERE id=$1",
+    [recipient.current.id],
+  );
+  assert.equal(
+    (await service.quote(actors.buyer, q.id)).recipients.find(
+      (r) => r.store_id === "store",
+    ).current.summary.valid,
+    false,
+  );
+  await service.closeQuote(actors.buyer, q.id, { state: "cerrada" });
+  await assert.rejects(
+    service.respond(actors.vendor, received.id, { ...full, revision: 2 }),
+    { code: "QUOTE_CLOSED" },
+  );
+});
+
+test("manual verification and one-use invitation activate the approved email without elevating buyers", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  process.env.TROVIO_SIGNING_KEY =
+    "test-only-signing-key-not-a-production-secret";
+  const applicationId = randomUUID();
+  await service.apply({
+    id: applicationId,
+    name: "Repuestos QA",
+    type: "repuestera",
+    commune: "Santiago",
+    contactName: "Contacto",
+    email: "buyer@example.test",
+    phone: "56912345678",
+  });
+  await assert.rejects(
+    service.review(actors.admin, applicationId, { state: "aprobada" }),
+    { code: "FIELDS_REQUIRED" },
+  );
+  await service.review(actors.admin, applicationId, {
+    state: "aprobada",
+    taxId: "TEST-123",
+    evidence: "Fixture local verificado",
+  });
+  const invitation = (await query("SELECT * FROM findi.auto_invitations"))
+    .rows[0];
+  const token = service.inviteToken(invitation);
+  assert.equal(invitation.token_hash.includes(token), false);
+  assert.equal((await service.invitationInfo(token)).business, "Repuestos QA");
+  await assert.rejects(
+    service.acceptInvitation(actors.other, {
+      token,
+      agreed: true,
+      authority: true,
+      address: "Dirección de fixture",
+      phone: "56912345678",
+    }),
+    { code: "INVITATION_EMAIL" },
+  );
+  const accepted = await service.acceptInvitation(actors.buyer, {
+    token,
+    agreed: true,
+    authority: true,
+    address: "Dirección de fixture",
+    phone: "56912345678",
+    whatsapp: true,
+  });
+  assert.ok(accepted.storeId);
+  assert.equal((await service.account(actors.buyer)).admin, false);
+  assert.equal(
+    (await service.stores()).some((s) => s.id === accepted.storeId),
+    true,
+  );
+  await assert.rejects(
+    service.acceptInvitation(actors.buyer, {
+      token,
+      agreed: true,
+      authority: true,
+      address: "Dirección",
+      phone: "56912345678",
+    }),
+    { code: "INVITATION_INVALID" },
+  );
+  await service.adminStore(actors.admin, accepted.storeId, {
+    state: "suspendido",
+    reason: "Prueba aislada",
+  });
+  assert.equal(
+    (await service.stores()).some((s) => s.id === accepted.storeId),
+    false,
+  );
+});
+
+test("private attachment authorization and retryable mail keep the request independent of delivery", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const q = quote(["store"]);
+  const photoId = randomUUID();
+  await query(
+    "INSERT INTO findi.auto_media(id,owner_id,target_type,target_id,private,content) VALUES($1,'buyer','solicitud',$2,true,$3)",
+    [photoId, q.id, Buffer.from("private-fixture")],
+  );
+  q.lines[0].photoIds = [photoId];
+  await service.sendQuote(actors.buyer, q);
+  const media = new AutoMedia(service);
+  assert.equal(
+    (await media.privateImage(actors.vendor, photoId)).toString(),
+    "private-fixture",
+  );
+  await assert.rejects(media.privateImage(actors.other, photoId), {
+    code: "MEDIA_FORBIDDEN",
+  });
+  let attempts = 0;
+  const fail = {
+    send: async () => {
+      attempts++;
+      throw new Error("temporary");
+    },
+  };
+  assert.equal((await dispatchOutbox(service, fail)).failed, 1);
+  assert.equal((await service.listQuotes(actors.buyer)).length, 1);
+  await query(
+    "UPDATE findi.auto_outbox SET available_at=now() WHERE state='fallido'",
+  );
+  const keys = [];
+  const transport = {
+    send: async (message) => {
+      keys.push(message.key);
+      return "provider-fixture";
+    },
+  };
+  assert.equal((await dispatchOutbox(service, transport)).sent, 1);
+  assert.equal((await dispatchOutbox(service, transport)).sent, 0);
+  assert.equal(keys.length, 1);
+  await query(
+    "UPDATE findi.auto_quotes SET expires_at=now()-interval '1 day' WHERE id=$1",
+    [q.id],
+  );
+  await maintenance(service);
+  assert.equal((await service.listQuotes(actors.buyer))[0].state, "vencida");
+});
+
+test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and retired endpoints", async (t) => {
+  const { service, query } = await fixture(t);
+  const app = createAutoApp(service, async (token) => {
+    if (!["buyer", "vendor", "other", "admin"].includes(token))
+      throw new Error("invalid");
+    return { uid: token, email: `${token}@example.test`, email_verified: true };
+  });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  await query("SET ROLE findi_backend");
+  try {
+    assert.equal((await fetch(base + "/api/health")).status, 200);
+  } finally {
+    await query("RESET ROLE");
+  }
+  for (const [method, path, token, status] of [
+    ["PUT", "/api/auto/inventory/parts", "", 401],
+    ["GET", "/api/auto/admin", "buyer", 403],
+    ["GET", "/api/auto/account", "forged", 401],
+    ["POST", "/api/maestros/buyer/proyectos", "buyer", 410],
+  ]) {
+    const r = await fetch(base + path, {
+      method,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    assert.equal(r.status, status, `${method} ${path}`);
+  }
+  const response = await fetch(base + "/api/auto/catalog");
+  assert.equal(response.status, 200);
+  assert.ok(Array.isArray((await response.json()).data.items));
+});
+
+test("input boundaries reject invalid money, cross-request lines and misleading complete totals", () => {
+  assert.throws(() => partInput(piece({ price: 0 })), {
+    code: "FIELDS_REQUIRED",
+  });
+  assert.throws(() => quoteInput({ ...quote(), storeIds: [] }), {
+    code: "FIELDS_REQUIRED",
+  });
+  const lines = [{ id: randomUUID(), data: { quantity: 2 } }];
+  assert.throws(
+    () =>
+      responseInput(
+        { lines: [{ lineId: randomUUID(), state: "no_disponible" }] },
+        lines,
+      ),
+    { code: "FIELDS_REQUIRED" },
+  );
+  const data = {
+    lines: [
+      {
+        lineId: lines[0].id,
+        state: "disponible",
+        quantity: 1,
+        price: 1000,
+        fitment: "confirmada",
+      },
+    ],
+    extraCostsPending: false,
+  };
+  assert.deepEqual(
+    summarize({ data, expires_at: new Date(Date.now() + 60000) }, lines),
+    { valid: true, total: 1000, covered: 0, totalLines: 1, complete: false },
+  );
+});
+
+test("selected sellers cannot read competitors response photos and unverified email cannot export linked applications", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const q = quote();
+  await service.sendQuote(actors.buyer, q);
+  const received = (await service.inbox(actors.vendor))[0];
+  const photoId = randomUUID();
+  await query(
+    "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,content) VALUES($1,'vendor','store','respuesta',$2,true,$3)",
+    [photoId, received.id, Buffer.from("seller-only")],
+  );
+  const media = new AutoMedia(service);
+  assert.equal(
+    Buffer.from(await media.privateImage(actors.buyer, photoId)).toString(),
+    "seller-only",
+  );
+  await assert.rejects(media.privateImage(actors.other, photoId), {
+    code: "MEDIA_FORBIDDEN",
+  });
+  await service.apply({
+    id: randomUUID(),
+    name: "Privado QA",
+    commune: "Santiago",
+    contactName: "Nombre privado",
+    email: actors.other.email,
+    phone: "56912345678",
+  });
+  assert.equal(
+    (await service.export({ ...actors.other, verified: false })).applications
+      .length,
+    0,
+  );
+  assert.equal((await service.export(actors.other)).applications.length, 1);
+});
+
+test("existing automotive inventory survives reverification and invitation reissue invalidates the old link", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  process.env.TROVIO_SIGNING_KEY =
+    "test-only-signing-key-not-a-production-secret";
+  const p = piece();
+  await service.saveParts(actors.vendor, [p]);
+  await query(
+    "UPDATE findi.stores SET auto_verified_at=NULL,auto_status='pendiente_activacion',auto_agreement_version=NULL WHERE id='store'",
+  );
+  const app = await service.prepareExisting(actors.admin, "store");
+  const first = await service.review(actors.admin, app.id, {
+    state: "aprobada",
+    taxId: "TEST-EXISTING",
+    evidence: "Fixture",
+  });
+  const second = await service.review(actors.admin, app.id, {
+    state: "aprobada",
+    taxId: "TEST-EXISTING",
+    evidence: "Fixture",
+    reinvite: true,
+  });
+  const oldToken = new URL(first.invitationUrl).searchParams.get("token");
+  await assert.rejects(service.invitationInfo(oldToken), {
+    code: "INVITATION_INVALID",
+  });
+  const token = new URL(second.invitationUrl).searchParams.get("token");
+  const result = await service.acceptInvitation(actors.vendor, {
+    token,
+    agreed: true,
+    authority: true,
+    address: "Dirección de fixture",
+    phone: "56912345678",
+  });
+  assert.equal(result.storeId, "store");
+  assert.equal((await service.inventory(actors.vendor)).parts[0].id, p.id);
+  assert.equal(
+    (await service.stores()).some((s) => s.id === "store"),
+    true,
+  );
+});

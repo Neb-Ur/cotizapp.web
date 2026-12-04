@@ -50,10 +50,10 @@ test('production deploys require main and cannot cancel an in-progress release',
   assert.match(deploy, /name: Configure Firebase authentication\s+env:\s+FIREBASE_SERVICE_ACCOUNT_JSON:/);
 });
 
-test('SQL bootstrap includes the blocked account status migration after the existing migrations', () => {
-  const bootstrap = readFileSync(new URL('functions/scripts/bootstrap-sql.mjs', root), 'utf8');
-  assert.match(bootstrap, /'021-donor-trigger-search-path\.sql','022-blocked-account-status\.sql'/);
-  assert.ok(existsSync(new URL('sql/findi/022-blocked-account-status.sql', root)));
+test('automotive deploy migration includes the immutable historical baseline and the MVP migration', () => {
+  const migration = readFileSync(new URL('functions/scripts/migrate-auto-catalog.mjs', root), 'utf8');
+  assert.match(migration, /027-automotive-mvp\.sql/);
+  assert.ok(existsSync(new URL('sql/findi/027-automotive-mvp.sql', root)));
 });
 
 test('deploy preservation retains custom SQL connection settings and replication state', () => {

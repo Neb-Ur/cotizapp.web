@@ -1,156 +1,71 @@
 # Trovio
 
-## Cambio de enfoque automotriz
+Trovio conecta a quienes buscan repuestos con desarmadurías y tiendas verificadas de Santiago. Se puede buscar, ver autos y piezas, llamar, abrir WhatsApp y preparar una lista sin cuenta. Enviar una solicitud a varios negocios requiere una cuenta con correo verificado.
 
-El [RFC 0001 para desarmadurías y repuestos](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) propone el nuevo MVP: inventario de autos y piezas, búsqueda pública y solicitudes de cotización a negocios verificados de Santiago. Incluye los flujos de compradores, vendedores y administración y la transición desde ferreterías y maestros.
+El [RFC 0001](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) define los flujos y el alcance. El [informe de validación](docs/qa/automotive-mvp-2026-12-04.md) documenta las pruebas y sus límites.
 
-La implementación actual ya tiene un catálogo automotriz básico. El RFC describe el alcance objetivo; las cotizaciones entre compradores y negocios y la retirada completa del dominio anterior todavía forman parte de la implementación pendiente.
+## Flujos implementados
 
-El resto de este README describe el MVP anterior de construcción y se conserva como referencia histórica durante la transición. Su código se preserva en la rama `legacy/ferreterias-maestros-2026-12-04`.
+- Comprador: búsqueda por texto, referencia, vehículo y aplicación; lista local durante siete días; solicitudes de hasta diez piezas a cinco negocios; respuestas privadas, comparación de cobertura, contacto y cierre.
+- Negocio: solicitud pública, revisión de administración, invitación de un uso y activación con correo verificado. Inventario de autos donantes, piezas sueltas y carga de varias piezas, fotos, borradores, precio o «A cotizar», disponibilidad y respuestas por línea con versiones.
+- Administración: incorporación y reverificación, suspensión, invitaciones, reportes, soporte y consultas sin responder. Los permisos se comprueban en el servidor por propietario.
 
-## Documentación del MVP anterior
+No se calculan distancias ni se solicita ubicación. El MVP no procesa pagos, pedidos, reservas ni ventas del auto completo.
 
-CotizApp es un comparador y optimizador de compras de materiales para construcción. El MVP permite a maestros y contratistas buscar productos, comparar precios entre ferreterías, armar una cotización y calcular cuánto pueden ahorrar comprando cada material en la alternativa más conveniente.
+**TODO aprobado por el propietario:** conectar el envío de correos transaccionales de incorporación y cotizaciones. La bandeja funciona y la cola conserva los eventos; no se muestra un correo como enviado si no se envió. Administración comparte manualmente las invitaciones. Firebase Auth sigue enviando verificación y recuperación de contraseña.
 
-## Arquitectura MVP
+## Arquitectura
 
-El proyecto ya no depende de un backend Spring Boot ni de un servidor Node persistente.
+Angular 21 sirve la interfaz mediante Firebase Hosting. Cloud Functions de segunda generación expone la API y el mantenimiento programado. Firebase Authentication conserva las identidades existentes. PostgreSQL en Neon guarda el negocio; R2 contiene las fotos públicas y los adjuntos privados se entregan desde la API con comprobación de permisos. El navegador no tiene acceso directo a la base de datos ni a Firestore.
 
-- Angular 17: interfaz web.
-- Firebase Authentication: registro, login, sesión y recuperación de contraseña.
-- Cloud Firestore: usuarios, ferreterías, catálogo maestro, ofertas y cotizaciones.
-- Cloud Functions for Firebase (2nd gen): única capa de API y lógica protegida.
-- Firebase Hosting: frontend y rewrite de `/api/**` hacia la Function `api`.
+- Frontend: `src/app/automotive/`.
+- API y dominio: `functions/src/automotive/`.
+- Migraciones nuevas: `027` y `028`, sin modificar las históricas.
+- Producción: [trovio.cl](https://trovio.cl).
 
-El navegador no accede directamente a Firestore. Las reglas incluidas niegan lecturas y escrituras de cliente; toda operación de negocio pasa por Cloud Functions.
+La funcionalidad de construcción se conserva en la rama [legacy/ferreterias-maestros-2026-12-04](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04), en el commit `75293d901baf693d7c2c59a9ce30c6450b8ef2f8`. Sus tablas y datos se mantienen archivados; no se convierten en repuestos. Las APIs anteriores devuelven 410.
 
-## Modelo comercial del MVP
+## Desarrollo y validación
 
-El MVP no incluye suscripciones, Webpay ni pagos automáticos.
-
-- Los maestros usan el comparador, las cotizaciones, el historial y el optimizador sin límites por plan.
-- Las ferreterías pueden registrarse y preparar su catálogo.
-- Una ferretería nueva queda con estado `pendiente`.
-- El pago/acuerdo comercial se coordina manualmente fuera de CotizApp, por ejemplo mediante transferencia y comprobante.
-- Administración cambia la cuenta a `activo` cuando corresponde.
-- Solo las ferreterías con cuenta `activo` participan en el comparador y sus precios pueden ser usados por el optimizador.
-- Una cuenta bloqueada o pendiente puede conservar sus datos y catálogo, pero no aparece en resultados públicos.
-
-No existen planes Básico, Pro o Premium en la experiencia del MVP.
-
-## Desarrollo
-
-Instala dependencias del frontend y de Functions:
+Se requiere Node.js 22. Instalar y comprobar:
 
 ```bash
-npm install
-npm --prefix functions install
+npm ci
+npm --prefix functions ci
+npm run preflight:production
 ```
 
-Para Angular:
+El preflight comprueba scripts, unidad de frontend, compilación, SSR y contratos de backend con PostgreSQL aislado en PGlite. No usa credenciales de producción ni crea fixtures allí.
+
+Los recorridos de navegador necesitan una rama Neon exclusiva de QA y el emulador de Firebase Auth. `functions/scripts/validate-auto-migration.mjs` recibe el nombre de una rama `rfc-auto-validation-*` y su hostname; rechaza el endpoint de producción, aplica las migraciones y escribe `tmp/automotive/validation.env`, ignorado por Git. No imprimir ni versionar ese archivo.
 
 ```bash
-npm start
-```
-
-Cuando Angular se ejecuta fuera de Firebase Hosting, puedes definir `window.__FIREBASE_CONFIG__` antes del bootstrap o usar Hosting Emulator. En Firebase Hosting la aplicación obtiene automáticamente la configuración web desde `/__/firebase/init.json`.
-
-Para compilar Functions:
-
-```bash
+# Primero crear una rama Neon aislada. Sustituir ambos argumentos.
+node functions/scripts/validate-auto-migration.mjs rfc-auto-validation-FECHA ep-ENDPOINT.neon.tech
+firebase emulators:start --only auth --config firebase.emulators.json --project cotizapp-d71c8
+# En otras terminales, después de compilar:
+npm run build
 npm run functions:build
+node functions/scripts/seed-auto-validation.mjs
+npm run dev:api
+node functions/scripts/serve-auto-validation.mjs
+npm run test:e2e
 ```
 
-Para emuladores:
+La API local utiliza únicamente esa rama y Auth en `127.0.0.1:9099`. El almacenamiento S3 se simula en memoria; el procesamiento de imágenes y las comprobaciones de acceso son reales. Los recorridos prueban el bundle de producción estable, sin recargas del servidor de desarrollo. `npm start` también usa la API local en el puerto 5011.
+
+## Publicación y operación
+
+Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue y smoke de producción. Las funciones activas del producto son `api` y `automotiveMaintenance` en `southamerica-west1`. La rama histórica no se publica automáticamente.
+
+Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara los secretos de migración e invitaciones y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
+
+El mantenimiento vence solicitudes y ofertas, marca disponibilidad antigua para consulta, limpia adjuntos temporales y aplica la retención de noventa días tras cerrar una solicitud. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos también se solicitan por soporte.
+
+Para verificar producción sin crear datos:
 
 ```bash
-npm run functions:serve
+node scripts/smoke-production.mjs
 ```
 
-## Deploy
-
-```bash
-npm run deploy
-```
-
-Firebase Hosting reescribe `/api/**` hacia la Function HTTP `api` desplegada en `southamerica-west1`.
-
-## Colecciones Firestore
-
-El MVP usa principalmente:
-
-- `usuarios`
-- `ferreterias`
-- `categorias`
-- `subcategorias`
-- `familias`
-- `definicionesAtributoFamilia`
-- `productosMaestro`
-- `atributosProductoMaestro`
-- `productosFerreteria`
-- `proyectos`
-- `solicitudesCreacionProducto`
-
-## Flujo de catalogo de ferreterias
-
-Para reducir friccion operativa, el flujo principal del MVP es:
-
-1. CotizApp realiza la carga inicial del catalogo por la ferreteria desde Admin.
-2. La ferreteria entra a **Mantener catalogo** y actualiza principalmente precio y stock.
-3. Para cambios masivos puede subir un archivo Excel (`.xlsx`, `.xls`) o CSV.
-4. La importacion intenta primero reconocer productos ya cargados por SKU, codigo de barras o nombre y actualiza precio/stock.
-5. Si un producto aun no esta en la tienda, intenta vincularlo al catalogo maestro.
-6. Si no existe en el catalogo maestro, queda como solicitud de revision.
-7. La ferreteria tambien puede agregar productos individualmente desde el catalogo maestro.
-
-El formato recomendado para archivos es:
-
-```csv
-nombre,sku,precio,stock,codigo_barras
-Cemento Melon 25kg,CEM-25,5490,80,7800000000000
-```
-
-El importador acepta encabezados equivalentes comunes (por ejemplo `producto`, `codigo`, `precio venta`, `existencia` o `EAN`).
-
-## Alcance final del MVP
-
-### Maestro
-
-- Registro, login y recuperacion de clave.
-- Busqueda por nombre, categoria, subcategoria y familia.
-- Comparacion de precio y stock entre ferreterias activas.
-- Creacion, edicion, guardado e historial simple de cotizaciones.
-- Optimizacion por menor precio combinado.
-- Comparacion contra comprar todo en una sola ferreteria.
-- Calculo de ahorro.
-- Exportacion PDF.
-- Perfil minimo.
-
-### Ferreteria
-
-- Registro y activacion manual por administracion.
-- Mantencion de precio, stock y publicacion.
-- Busqueda dentro del catalogo propio.
-- Fecha de ultima actualizacion.
-- Actualizacion masiva Excel/CSV.
-- Incorporacion individual desde catalogo maestro.
-- Solicitud de productos faltantes.
-- Eliminacion de productos.
-- Perfil basico.
-
-### Administracion
-
-- Gestion de ferreterias y estado de activacion.
-- Carga inicial del catalogo por una ferreteria.
-- Catalogo maestro.
-- Taxonomia.
-- Resolucion de solicitudes de productos.
-- Gestion basica de usuarios.
-
-### Fuera del MVP
-
-No forman parte del MVP: planes, suscripciones, pagos automaticos, estados aceptada/rechazada de cotizacion, distancia/cercania, calculadora de cobertura, metricas avanzadas, CTR, analytics, rutas, chat, marketplace con pago e integraciones ERP.
-
-## Objetivo del MVP
-
-Validar que un maestro encuentra valor en tener precios comparables de materiales en un solo lugar y en saber donde gastar menos para una cotizacion completa, y que las ferreterias estan dispuestas a mantener precio y stock para participar en esa comparacion.
+El piloto comienza incorporando negocios reales mediante la revisión administrativa. No se incluyen cuentas, contactos ni cotizaciones de demostración en producción.

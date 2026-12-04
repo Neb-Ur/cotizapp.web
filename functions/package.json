@@ -11,11 +11,7 @@
     "build": "node scripts/clean-build.mjs && tsc && cd .. && node functions/scripts/copy-web-template.mjs",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,auth,hosting",
     "deploy": "firebase deploy --only functions,firestore:rules",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "sql:bootstrap": "npm run build && node scripts/bootstrap-sql.mjs",
-    "sql:migrate": "npm run build && node scripts/migrate-firestore-to-sql.mjs",
-    "sql:seed": "npm run build && node scripts/seed-sql-reference-data.mjs",
-    "sql:audit": "node scripts/audit-sql-data.mjs"
+    "test": "npm run build && node --test --test-concurrency=2 tests/*.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1148.0",

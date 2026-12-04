@@ -14,9 +14,7 @@
   "hosting": {
     "public": "dist/cotizacion-web/browser",
     "trailingSlash": false,
-    "predeploy": [
-      "node scripts/preserve-hosted-bundles.mjs"
-    ],
+    "predeploy": ["node scripts/preserve-hosted-bundles.mjs"],
     "ignore": [
       "firebase.json",
       "**/.*",
@@ -44,55 +42,6 @@
         ]
       },
       {
-        "source": "/assets/fonts/*.woff2",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "public,max-age=31536000,immutable"
-          }
-        ]
-      },
-      {
-        "source": "/dashboard/**",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          },
-          {
-            "key": "X-Robots-Tag",
-            "value": "noindex, nofollow"
-          }
-        ]
-      },
-      {
-        "source": "/@(lista|cotizaciones|login|registro|recuperar-clave|auth|producto)",
-        "headers": [
-          {
-            "key": "X-Robots-Tag",
-            "value": "noindex, nofollow"
-          }
-        ]
-      },
-      {
-        "source": "/cuenta/**",
-        "headers": [
-          {
-            "key": "X-Robots-Tag",
-            "value": "noindex, nofollow"
-          }
-        ]
-      },
-      {
-        "source": "/cotizaciones/**",
-        "headers": [
-          {
-            "key": "X-Robots-Tag",
-            "value": "noindex, nofollow"
-          }
-        ]
-      },
-      {
         "source": "/",
         "headers": [
           {
@@ -111,31 +60,299 @@
         ]
       },
       {
-        "source": "/@(cotizaciones|lista|login|registro|hosted-bundles.json)",
+        "source": "/mi-lista",
         "headers": [
           {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
             "key": "Cache-Control",
-            "value": "no-cache"
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/mi-lista/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/mis-solicitudes",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/mis-solicitudes/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/mi-negocio",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/mi-negocio/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/admin",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/admin/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/cuenta",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/cuenta/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/login",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/login/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/registro",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/registro/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/recuperar-clave",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/recuperar-clave/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/verificar-correo",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/verificar-correo/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/invitacion",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/invitacion/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/buscar",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
+          }
+        ]
+      },
+      {
+        "source": "/buscar/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "private, no-store"
           }
         ]
       }
     ],
     "rewrites": [
       {
-        "source": "/@(lista|cotizaciones|login|registro)",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/dashboard/maestro/cotizaciones/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/cotizaciones/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/ferreterias/**",
-        "destination": "/index.html"
+        "source": "/api/**",
+        "function": {
+          "functionId": "api",
+          "region": "southamerica-west1"
+        }
       },
       {
         "source": "/sitemap.xml",
@@ -145,65 +362,84 @@
         }
       },
       {
-        "source": "/api/**",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/mi-lista",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/producto",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/mi-lista/**",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/@(marcas-vehiculos|vehiculos){,/**}",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/mis-solicitudes",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/categorias/**",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/mis-solicitudes/**",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/familias/**",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/mi-negocio",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/marcas/**",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/mi-negocio/**",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/productos/**",
-        "function": {
-          "functionId": "api",
-          "region": "southamerica-west1"
-        }
+        "source": "/admin",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/@(lista|cotizaciones|buscar|repuestos|producto|maestros|ferreterias|contacto|terminos-condiciones|privacidad|propiedad-intelectual|desuscribir|reportar-precio|preguntas-frecuentes|login|registro|recuperar-clave|auth)",
-        "destination": "/index.html"
+        "source": "/admin/**",
+        "destination": "/index.csr.html"
       },
       {
-        "source": "/dashboard/**",
+        "source": "/cuenta",
         "destination": "/index.csr.html"
       },
       {
         "source": "/cuenta/**",
-        "destination": "/index.html"
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/login",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/login/**",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/registro",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/registro/**",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/recuperar-clave",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/recuperar-clave/**",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/verificar-correo",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/verificar-correo/**",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/invitacion",
+        "destination": "/index.csr.html"
+      },
+      {
+        "source": "/invitacion/**",
+        "destination": "/index.csr.html"
       },
       {
         "source": "**",
@@ -213,13 +449,7 @@
         }
       }
     ],
-    "redirects": [
-      {
-        "source": "/auth",
-        "destination": "/login",
-        "type": 301
-      }
-    ]
+    "redirects": []
   },
   "dataconnect": {
     "source": "dataconnect"

@@ -1,144 +1,128 @@
-import { publicQuotationGuard } from './core/guards/public-quotation.guard';
 import { inject } from '@angular/core';
-import { Router, Routes } from '@angular/router';
-import { AuthService } from './core/services/auth.service';
-import { authGuard } from './core/guards/auth.guard';
-import { roleGuard } from './core/guards/role.guard';
-import { legalAcceptanceGuard } from './core/guards/legal-acceptance.guard';
-
-const autoCatalog = () => import('./pages/auto-catalog/auto-catalog.component').then(module => module.AutoCatalogComponent);
-
+import { Routes, Router, CanActivateFn } from '@angular/router';
+import { AutoClient } from './automotive/client';
+const signedIn: CanActivateFn = async (_route, state) => {
+  if (typeof window === 'undefined') return true;
+  const client = inject(AutoClient),
+    router = inject(Router);
+  await client.ready();
+  return client.user()
+    ? true
+    : router.createUrlTree(['/login'], { queryParams: { next: state.url } });
+};
+const accepted: CanActivateFn = async (route, state) => {
+  if (typeof window === 'undefined') return true;
+  const client = inject(AutoClient),
+    router = inject(Router);
+  await client.ready();
+  if (!client.user())
+    return router.createUrlTree(['/login'], {
+      queryParams: { next: state.url },
+    });
+  if (!client.profile()?.accepted)
+    return router.createUrlTree(['/cuenta'], {
+      queryParams: { next: state.url },
+    });
+  if (route.data['admin'] && !client.profile()?.admin)
+    return router.createUrlTree(['/cuenta']);
+  if (route.data['seller'] && !client.profile()?.store)
+    return router.createUrlTree(['/publicar-mi-negocio']);
+  return true;
+};
+const catalog = () => import('./automotive/catalog').then((m) => m.CatalogPage);
+const detail = () => import('./automotive/detail').then((m) => m.DetailPage);
+const quotes = () => import('./automotive/quotes').then((m) => m.QuotesPage);
+const access = () => import('./automotive/access').then((m) => m.AccessPage);
+const info = () => import('./automotive/info').then((m) => m.InfoPage);
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', loadComponent: autoCatalog },
-  { path: 'repuestos', loadComponent: autoCatalog },
+  { path: '', pathMatch: 'full', loadComponent: catalog },
+  { path: 'buscar', loadComponent: catalog },
+  { path: 'repuestos', loadComponent: catalog },
+  ...['piezas', 'autos', 'negocios'].flatMap((kind) => [
+    { path: kind + '/:id/:slug', loadComponent: detail },
+    { path: kind + '/:id', loadComponent: detail },
+  ]),
   {
-    path: 'dashboard/desarmaduria',
-    loadComponent: () => import('./pages/auto-catalog/auto-inventory.component').then(module => module.AutoInventoryComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
-    data: { role: 'ferreteria' }
+    path: 'negocios',
+    loadComponent: () =>
+      import('./automotive/detail').then((m) => m.DirectoryPage),
   },
   {
-    path: '',
-    loadComponent: () => import('./layouts/public-layout/public-layout.component').then((module) => module.PublicLayoutComponent),
-    children: [
-      {
-        path: 'buscar',
-        loadComponent: () => import('./pages/catalog-search/catalog-search.component').then((module) => module.CatalogSearchComponent)
-      },
+    path: 'mi-lista',
+    loadComponent: () => import('./automotive/list').then((m) => m.ListPage),
+  },
+  { path: 'mis-solicitudes', loadComponent: quotes, canActivate: [accepted] },
   {
-    path: 'dashboard/maestro',
-    loadComponent: () => import('./pages/dashboard-maestro/dashboard-maestro.component').then((module) => module.DashboardMaestroComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
-    data: { role: 'maestro' }
+    path: 'mis-solicitudes/:id',
+    loadComponent: quotes,
+    canActivate: [accepted],
   },
   {
-    path: 'dashboard/maestro/producto-detalle',
-    redirectTo: 'producto'
+    path: 'mi-negocio',
+    loadComponent: () =>
+      import('./automotive/inventory').then((m) => m.InventoryPage),
+    canActivate: [accepted],
+    data: { seller: true },
+    canDeactivate: [
+      (component: any) => !inject(AutoClient).user() || component.canLeave(),
+    ],
   },
   {
-    path: 'dashboard/maestro/cotizaciones/nuevo',
-    canDeactivate: [(component: {canLeave:()=>boolean})=>component.canLeave()],
-    loadComponent: () => import('./pages/proyecto-detalle/proyecto-detalle.component').then((module) => module.ProyectoDetalleComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
-    data: { role: 'maestro' }
+    path: 'mi-negocio/cotizaciones/:id',
+    loadComponent: () => import('./automotive/quotes').then((m) => m.ReplyPage),
+    canActivate: [accepted],
+    data: { seller: true },
   },
   {
-    path: 'dashboard/maestro/cotizaciones/:projectId',
-    canDeactivate: [(component: {canLeave:()=>boolean})=>component.canLeave()],
-    loadComponent: () => import('./pages/proyecto-detalle/proyecto-detalle.component').then((module) => module.ProyectoDetalleComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
-    data: { role: 'maestro' }
+    path: 'admin',
+    loadComponent: () => import('./automotive/admin').then((m) => m.AdminPage),
+    canActivate: [accepted],
+    data: { admin: true },
   },
   {
-    path: 'dashboard/maestro/proyectos/nuevo',
-    redirectTo: 'dashboard/maestro/cotizaciones/nuevo',
-    pathMatch: 'full'
+    path: 'admin/solicitudes/:id',
+    loadComponent: quotes,
+    canActivate: [accepted],
+    data: { admin: true, support: true },
+  },
+  { path: 'login', loadComponent: access, data: { mode: 'login' } },
+  { path: 'registro', loadComponent: access, data: { mode: 'register' } },
+  { path: 'recuperar-clave', loadComponent: access, data: { mode: 'recover' } },
+  { path: 'verificar-correo', loadComponent: access, data: { mode: 'verify' } },
+  {
+    path: 'cuenta',
+    loadComponent: () =>
+      import('./automotive/access').then((m) => m.AccountPage),
+    canActivate: [signedIn],
+  },
+  { path: 'cuenta/privacidad-datos', redirectTo: 'cuenta', pathMatch: 'full' },
+  {
+    path: 'publicar-mi-negocio',
+    loadComponent: () =>
+      import('./automotive/access').then((m) => m.ApplicationPage),
   },
   {
-    path: 'dashboard/maestro/proyectos/:projectId',
-    redirectTo: 'dashboard/maestro/cotizaciones/:projectId',
-    pathMatch: 'full'
+    path: 'invitacion',
+    loadComponent: () =>
+      import('./automotive/access').then((m) => m.InvitationPage),
   },
   {
-    path: 'cuenta/contrato-ferreteria',
-    loadComponent: () => import('./pages/store-agreement/store-agreement.component').then((module) => module.StoreAgreementComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
-    data: { role: 'ferreteria' }
+    path: 'terminos-condiciones',
+    loadComponent: info,
+    data: { mode: 'terms' },
   },
+  { path: 'privacidad', loadComponent: info, data: { mode: 'privacy' } },
+  { path: 'contacto', loadComponent: info, data: { mode: 'contact' } },
+  { path: 'ayuda', loadComponent: info, data: { mode: 'help' } },
+  { path: 'preguntas-frecuentes', loadComponent: info, data: { mode: 'help' } },
   {
-    path: 'dashboard/ferreteria',
-    canDeactivate: [(component: {canLeave:()=>Promise<boolean>|boolean})=>component.canLeave()],
-    loadComponent: () => import('./pages/dashboard-ferreteria/dashboard-ferreteria.component').then((module) => module.DashboardFerreteriaComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard, () => {
-      const user = inject(AuthService).currentUser();
-      const router = inject(Router);
-      return user?.businessType === 'desarmaduria' ? router.parseUrl('/dashboard/desarmaduria') : true;
-    }],
-    data: { role: 'ferreteria' }
-  },
-      { path: 'categorias/:slug', loadComponent: () => import('./pages/catalog-landing/catalog-landing.component').then(m=>m.CatalogLandingComponent), data: { catalogKind:'categorias' } },
-      { path: 'familias/:slug', loadComponent: () => import('./pages/catalog-landing/catalog-landing.component').then(m=>m.CatalogLandingComponent), data: { catalogKind:'familias' } },
-      { path: 'marcas/:slug', loadComponent: () => import('./pages/catalog-landing/catalog-landing.component').then(m=>m.CatalogLandingComponent), data: { catalogKind:'marcas' } },
-      { path: 'producto', loadComponent: () => import('./pages/producto-detalle/producto-detalle.component').then((module) => module.ProductoDetalleComponent) },
-      { path: 'productos/:slug', loadComponent: () => import('./pages/producto-detalle/producto-detalle.component').then((module) => module.ProductoDetalleComponent) },
-      { path: 'lista', redirectTo: 'cotizaciones', pathMatch: 'full' },
-      { path: 'cotizaciones', canActivate: [publicQuotationGuard], loadComponent: () => import('./pages/guest-quotations/guest-quotations.component').then(module => module.GuestQuotationsComponent) },
-      { path: 'cotizaciones/nueva', canActivate: [publicQuotationGuard], canDeactivate: [(component: {canLeave:()=>boolean})=>component.canLeave()],
-    loadComponent: () => import('./pages/proyecto-detalle/proyecto-detalle.component').then(module => module.ProyectoDetalleComponent), data: { localQuotation: true } },
-      { path: 'cotizaciones/local/:projectId', canActivate: [publicQuotationGuard], canDeactivate: [(component: {canLeave:()=>boolean})=>component.canLeave()],
-    loadComponent: () => import('./pages/proyecto-detalle/proyecto-detalle.component').then(module => module.ProyectoDetalleComponent), data: { localQuotation: true } },
-      { path: 'maestros', loadComponent: () => import('./pages/public/maestros/maestros.component').then((module) => module.MaestrosComponent) },
-      { path: 'ferreterias/:storeId', loadComponent: () => import('./pages/public/ferreterias/ferreterias.component').then((module) => module.FerreteriasComponent) },
-      { path: 'ferreterias', loadComponent: () => import('./pages/public/ferreterias/ferreterias.component').then((module) => module.FerreteriasComponent) },
-      { path: 'contacto', loadComponent: () => import('./pages/public/contacto/contacto.component').then((module) => module.ContactoComponent) },
-      { path: 'terminos-condiciones', loadComponent: () => import('./pages/public/terminos/terminos.component').then((module) => module.TerminosComponent) },
-      { path: 'privacidad', loadComponent: () => import('./pages/public/privacidad/privacidad.component').then((module) => module.PrivacidadComponent) },
-      { path: 'propiedad-intelectual', loadComponent: () => import('./pages/public/propiedad-intelectual/propiedad-intelectual.component').then((module) => module.PropiedadIntelectualComponent) },
-      { path: 'desuscribir', loadComponent: () => import('./pages/public/unsubscribe/unsubscribe.component').then((module) => module.UnsubscribeComponent) },
-      { path: 'reportar-precio', loadComponent: () => import('./pages/public/price-report/price-report.component').then((module) => module.PriceReportComponent) },
-      { path: 'preguntas-frecuentes', loadComponent: () => import('./pages/public/preguntas-frecuentes/preguntas-frecuentes.component').then((module) => module.PreguntasFrecuentesComponent) }
-    ]
-  },
-  {
-    path: 'login',
-    loadComponent: () => import('./pages/auth/login/login.component').then((module) => module.LoginComponent)
-  },
-  {
-    path: 'registro',
-    loadComponent: () => import('./pages/auth/register/register.component').then((module) => module.RegisterComponent)
-  },
-  {
-    path: 'recuperar-clave',
-    loadComponent: () => import('./pages/auth/forgot-password/forgot-password.component').then((module) => module.ForgotPasswordComponent)
-  },
-  {
-    path: 'auth',
-    redirectTo: 'login',
-    pathMatch: 'full'
-  },
-  {
-    path: 'cuenta/privacidad-datos',
-    loadComponent: () => import('./pages/privacy-center/privacy-center.component').then((module) => module.PrivacyCenterComponent),
-    canActivate: [authGuard]
-  },
-  {
-    path: 'cuenta/cambiar-contrasena',
-    loadComponent: () => import('./pages/auth/change-password/change-password.component').then((module) => module.ChangePasswordComponent),
-    canActivate: [authGuard]
-  },
-  {
-    path: 'dashboard/admin',
-    redirectTo: 'dashboard/admin/validaciones',
-    pathMatch: 'full'
-  },
-  {
-    path: 'dashboard/admin/validaciones',
-    loadComponent: () => import('./pages/dashboard-admin-validaciones/dashboard-admin-validaciones.component').then((module) => module.DashboardAdminValidacionesComponent),
-    canActivate: [authGuard, legalAcceptanceGuard, roleGuard],
-    data: { role: 'admin' }
+    path: 'propiedad-intelectual',
+    loadComponent: info,
+    data: { mode: 'terms' },
   },
   {
     path: '**',
-    loadComponent: () => import('./pages/not-found.component').then(m => m.NotFoundComponent)
-  }
+    loadComponent: () =>
+      import('./automotive/unavailable').then((m) => m.UnavailablePage),
+  },
 ];

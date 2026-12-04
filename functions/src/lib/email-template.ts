@@ -28,7 +28,7 @@ export function renderCotizAppEmail(content: EmailContent): { html: string; text
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border:1px solid #dce2e9;border-radius:16px;background-color:#ffffff;overflow:hidden">
 <tr><td bgcolor="#0f2d4a" style="padding:28px 24px;border-radius:15px 15px 0 0">
 <a href="${EMAIL_SITE_URL}" style="text-decoration:none;color:#ffffff;font-size:30px;line-height:36px;font-weight:800"><img src="${EMAIL_SITE_URL}/assets/trovio-icon-192.png" width="44" height="44" alt="" style="display:inline-block;vertical-align:middle;border:0;margin-right:10px">trov<span style="color:#ff7a00">i</span>o</a>
-<p style="margin:7px 0 0;color:#dce2e9;font-size:11px;line-height:17px;letter-spacing:2px;text-transform:uppercase">Encontrar. Comparar. Construir mejor.</p>
+<p style="margin:7px 0 0;color:#dce2e9;font-size:11px;line-height:17px;letter-spacing:2px;text-transform:uppercase">Encuentra y cotiza repuestos para tu auto.</p>
 </td></tr>
 <tr><td style="padding:30px 24px 24px">
 <p style="margin:0 0 12px;color:#6b7280;font-size:12px;line-height:18px;letter-spacing:1px;text-transform:uppercase">Tu cuenta Trovio</p>
@@ -45,7 +45,7 @@ ${paragraphs}
 <p style="margin:0;font-size:12px;line-height:20px"><a href="${EMAIL_SITE_URL}/contacto" style="color:#36536e;text-decoration:underline">Contacto</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${EMAIL_SITE_URL}/privacidad" style="color:#36536e;text-decoration:underline">Privacidad</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${EMAIL_SITE_URL}/terminos-condiciones" style="color:#36536e;text-decoration:underline">Términos</a></p>
 </td></tr></table>
 </td></tr></table></body></html>`;
-  const text = ['Trovio · Encontrar. Comparar. Construir mejor.', '', content.title, '', ...content.introduction, '', `${content.actionLabel}: ${actionUrl}`, '', content.securityNote, '', 'Equipo Trovio', 'Trovio nunca te pedirá tu contraseña por correo.', `Contacto: ${EMAIL_SITE_URL}/contacto`, `Privacidad: ${EMAIL_SITE_URL}/privacidad`].join('\n');
+  const text = ['Trovio · Encuentra y cotiza repuestos para tu auto.', '', content.title, '', ...content.introduction, '', `${content.actionLabel}: ${actionUrl}`, '', content.securityNote, '', 'Equipo Trovio', 'Trovio nunca te pedirá tu contraseña por correo.', `Contacto: ${EMAIL_SITE_URL}/contacto`, `Privacidad: ${EMAIL_SITE_URL}/privacidad`].join('\n');
   return { html, text };
 }
 

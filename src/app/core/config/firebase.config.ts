@@ -1,5 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
-import { initializeAuth, browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, type Auth } from 'firebase/auth';
+import { initializeAuth, connectAuthEmulator, browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, type Auth } from 'firebase/auth';
 
 const DEFAULT_FIREBASE_CONFIG: FirebaseOptions = {
   apiKey: 'AIzaSyAA4Rf0vlYVR-8F7KVnMO00n2xxrUzGo7k',
@@ -68,11 +68,15 @@ export async function getFirebaseAuthInstance(): Promise<Auth> {
     // default IndexedDB-first order migrates and removes that key in a new tab,
     // which signs out tabs still listening to localStorage. Retain IndexedDB as
     // a legacy fallback while keeping every new tab on the same preference.
-    return initializeAuth(app, {
+    const auth = initializeAuth(app, {
       // Current flows use email/password; popup/redirect initialization would
       // preload an unused cross-origin iframe on mobile browsers.
       persistence: [browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence]
     });
+    if (['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    }
+    return auth;
   });
   return authPromise;
 }

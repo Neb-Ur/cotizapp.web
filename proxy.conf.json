@@ -1,14 +1,1 @@
-{
-  "/api/**": {
-    "target": "https://cotizapp-d71c8.web.app",
-    "secure": true,
-    "changeOrigin": true,
-    "logLevel": "warn"
-  },
-  "/__/firebase/**": {
-    "target": "https://cotizapp-d71c8.web.app",
-    "secure": true,
-    "changeOrigin": true,
-    "logLevel": "warn"
-  }
-}
+{"/api/**":{"target":"http://127.0.0.1:5011","secure":false,"changeOrigin":true,"logLevel":"warn"}}
