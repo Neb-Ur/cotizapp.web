@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Demo del buscador de repuestos | Trovio</title>
+<style>
+:root{color-scheme:light;--ink:#182924;--green:#125b45;--line:#d7e4dc;--paper:#f4f8f5;font:16px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{margin:0}main,header>div{max-width:72rem;margin:auto;padding:1rem clamp(1rem,4vw,2rem)}header{background:#fff;border-bottom:1px solid var(--line)}header>div{display:flex;align-items:center;justify-content:space-between;gap:1rem}a{color:var(--green);font-weight:650}header img{display:block;max-width:7rem;height:2rem}
+h1{font-size:clamp(1.9rem,6vw,3.25rem);line-height:1.12;margin:.4rem 0 .7rem;letter-spacing:-.04em}p{margin:0 0 1rem}.badge{display:inline-block;border-radius:9rem;padding:.25rem .7rem;background:#f5e7c0;color:#463207;font-size:.78rem;font-weight:800;letter-spacing:.075em}
+.panel{padding:clamp(1rem,4vw,1.6rem);background:white;border:1px solid var(--line);border-radius:1.25rem;margin:1rem 0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.75rem}.query{display:block;margin-bottom:.85rem}label{display:grid;gap:.25rem;font-weight:650;font-size:.9rem;min-width:0}input,select,button{width:100%;min-height:2.8rem;font:inherit;border:1px solid #9fb3a6;border-radius:.6rem;background:#fff;color:var(--ink);padding:.4rem .65rem}button{width:auto;background:var(--green);color:white;border:0;cursor:pointer;font-weight:700;margin-top:.9rem}a:focus-visible,input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #9a5600;outline-offset:3px}
+#resultados{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.8rem;padding:0;list-style:none;margin:0 0 2rem}.card{background:white;border:1px solid var(--line);border-radius:.9rem;padding:1rem;min-width:0}.card h2{font-size:1.1rem;margin:.55rem 0 .1rem}.card p{margin:.2rem 0}.muted{color:#4d645a}.price{font-weight:750;color:var(--green)}
+</style>
+</head>
+<body>
+<header><div><a href="/" aria-label="Trovio, inicio"><img src="/assets/trovio-logo.svg" alt="Trovio"></a><a href="/">Volver al catálogo real</a></div></header>
+<main>
+<section class="panel" aria-labelledby="titulo">
+<span class="badge">DEMOSTRACIÓN</span>
+<h1 id="titulo">Prueba el buscador de repuestos</h1>
+<p>Estas piezas, precios y estados son ficticios. No se pueden comprar ni cotizar.</p>
+<form id="filtros" role="search" aria-label="Buscar repuestos de ejemplo">
+<label class="query">Pieza o vehículo<input id="q" placeholder="Ej.: radiador, Toyota Yaris" type="search"></label>
+<div class="fields">
+<label>Marca<select id="marca"><option value="">Todas</option></select></label>
+<label>Modelo<select id="modelo"><option value="">Todos</option></select></label>
+<label>Año<select id="anio"><option value="">Todos</option></select></label>
+<label>Condición<select id="condicion"><option value="">Todas</option><option>Buen estado</option><option>Con detalles</option><option>Para reparar</option></select></label>
+<label>Precio máximo (CLP)<input id="precio" type="number" min="0" step="1" inputmode="numeric" placeholder="Sin máximo"></label>
+</div>
+<button type="reset">Limpiar filtros</button>
+</form>
+</section>
+<p id="conteo" role="status" aria-live="polite"></p>
+<noscript><p>Activa JavaScript para usar los filtros de la demo.</p></noscript>
+<ul id="resultados" aria-label="Resultados de ejemplo"></ul>
+</main>
+<script>
+(() => {
+  'use strict';
+  const groups = [
+    ['Toyota', 'Yaris', 2014, 'Santiago', [['Alternador',65000,0],['Radiador',35000,1],['Farol delantero izquierdo',45000,0],['Portalón trasero',90000,1],['Motor de partida',null,2]]],
+    ['Chevrolet', 'Spark GT', 2018, 'La Florida', [['Espejo derecho',29000,0],['Puerta delantera izquierda',85000,1],['Compresor de aire acondicionado',72000,0],['Parachoques trasero',48000,1],['Caja de cambios',null,2]]],
+    ['Hyundai', 'Accent', 2017, 'Puente Alto', [['Capó',112000,1],['Radiador',42000,0],['Alzavidrios delantero derecho',32000,0],['Bomba de dirección',68000,0],['Foco trasero derecho',24000,1]]],
+    ['Kia', 'Rio', 2019, 'Maipú', [['Alternador',79000,0],['Puerta trasera derecha',97000,1],['Ventilador del radiador',46000,0],['Parachoques delantero',65000,1],['Motor de limpiaparabrisas',34000,0]]],
+    ['Nissan', 'Versa', 2020, 'San Bernardo', [['Farol delantero derecho',63000,0],['Capó',122000,1],['Maza delantera',38000,0],['Motor de partida',77000,0],['Compresor de aire acondicionado',null,2]]],
+    ['Mahindra', 'KUV100', 2019, 'La Pintana', [['Neblinero trasero',23000,0],['Parachoques trasero',56000,1],['Espejo izquierdo',32000,0],['Radiador',41000,1],['Portalón trasero',95000,1]]],
+  ];
+  const conditions = ['Buen estado','Con detalles','Para reparar'];
+  const parts = groups.flatMap(([make, model, year, commune, pieces]) =>
+    pieces.map(([name, price, condition]) => ({make, model, year, commune, name, price, condition:conditions[condition]})));
+  const $ = id => document.getElementById(id);
+  const form = $('filtros'), query = $('q'), brand = $('marca'), model = $('modelo');
+  const year = $('anio'), condition = $('condicion'), max = $('precio');
+  const results = $('resultados'), count = $('conteo');
+  const clp = new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'});
+  const fold = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const options = (control, values, placeholder) => {
+    const prior = control.value;
+    control.replaceChildren(new Option(placeholder,''), ...[...new Set(values)].sort((a,b) => String(a).localeCompare(String(b),'es')).map(v => new Option(v,v)));
+    control.value = [...control.options].some(o => o.value === prior) ? prior : '';
+  };
+  options(brand,parts.map(p=>p.make),'Todas');
+  function refreshModels(){
+    const scoped = parts.filter(p=>!brand.value||p.make===brand.value);
+    options(model,scoped.map(p=>p.model),'Todos');
+  }
+  function refreshYears(){
+    const scoped = parts.filter(p=>(!brand.value||p.make===brand.value)&&(!model.value||p.model===model.value));
+    options(year,scoped.map(p=>p.year),'Todos');
+  }
+  refreshModels(); refreshYears();
+  function node(tag,text,className) {
+    const el=document.createElement(tag); el.textContent=text; if(className) el.className=className; return el;
+  }
+  function render(){
+    const tokens=fold(query.value).trim().split(/\s+/).filter(Boolean);
+    const highest=max.value===''?null:max.valueAsNumber;
+    const shown=parts.filter(p=>{
+      const haystack=fold([p.name,p.make,p.model,p.year,p.commune].join(' '));
+      return tokens.every(t=>haystack.includes(t)) && (!brand.value||p.make===brand.value)
+        && (!model.value||p.model===model.value) && (!year.value||String(p.year)===year.value)
+        && (!condition.value||p.condition===condition.value) && (highest===null||(p.price!==null&&p.price<=highest));
+    });
+    count.textContent=shown.length ? `${shown.length} de ${parts.length} piezas de ejemplo` : 'No hay piezas de ejemplo con esos filtros. Prueba otra búsqueda o limpia los filtros.';
+    const cards=shown.map(p=>{
+      const card=node('li','','card');
+      card.append(node('span','EJEMPLO','badge'),node('h2',p.name),node('p',`${p.make} ${p.model} ${p.year} · ${p.commune}`,'muted'),node('p',p.condition),node('p',p.price===null?'A cotizar (simulado)':clp.format(p.price),'price'));
+      return card;
+    });
+    results.replaceChildren(...cards);
+  }
+  query.addEventListener('input',render); max.addEventListener('input',render);
+  brand.addEventListener('change',()=>{refreshModels();refreshYears();render();});
+  model.addEventListener('change',()=>{refreshYears();render();});
+  year.addEventListener('change',render); condition.addEventListener('change',render);
+  form.addEventListener('submit',e=>{e.preventDefault();render();});
+  form.addEventListener('reset',()=>setTimeout(()=>{refreshModels();refreshYears();render();},0));
+  render();
+})();
+</script>
+</body>
+</html>
