@@ -17,6 +17,13 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {
+        "source": "/demo-repuestos",
+        "headers": [
+          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+          { "key": "Cache-Control", "value": "no-cache" }
+        ]
+      },
+      {
         "source": "**/*.@(js|css|woff2)",
         "headers": [
           {
@@ -340,6 +347,10 @@
       }
     ],
     "rewrites": [
+      {
+        "source": "/demo-repuestos",
+        "destination": "/assets/demo-repuestos.html"
+      },
       {
         "source": "/api/**",
         "function": {

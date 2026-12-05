@@ -186,6 +186,7 @@ import { AsyncPage, PartCard } from './shared';
           <a class="button" routerLink="/mi-lista" (click)="prepare()"
             >Cotizar lo que necesito</a
           >
+          <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
         </div>
       } @else {
         <div class="card-grid">
