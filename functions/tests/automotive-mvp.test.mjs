@@ -765,3 +765,70 @@ test("simplification migration preserves legacy facts, photos and distinct listi
     query("UPDATE findi.auto_parts SET stock=2 WHERE id=$1", [first]),
   );
 });
+
+test("demo inventory refuses production and is reproducible without duplicate listings", async (t) => {
+  const { assertDemoTarget, seedDemoInventory } =
+    await import("../scripts/lib/demo-inventory.mjs");
+  const production = "postgresql://test:example@ep-production.neon.tech/db";
+  const env = {
+    NEON_BRANCH: "rfc-auto-validation-demo-test",
+    DATABASE_URL: "postgresql://test:example@ep-demo.neon.tech/db",
+    AUTO_VALIDATION_HOST: "ep-demo.neon.tech",
+    FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+  };
+  assert.doesNotThrow(() => assertDemoTarget(env, production));
+  assert.throws(
+    () => assertDemoTarget({ ...env, NEON_BRANCH: "production" }, production),
+    /DEMO_BRANCH_REQUIRED/,
+  );
+  assert.throws(
+    () =>
+      assertDemoTarget(
+        {
+          ...env,
+          DATABASE_URL: production,
+          AUTO_VALIDATION_HOST: "ep-production.neon.tech",
+        },
+        production,
+      ),
+    /DEMO_PRODUCTION_TARGET_REJECTED/,
+  );
+  assert.throws(
+    () =>
+      assertDemoTarget({ ...env, FIREBASE_AUTH_EMULATOR_HOST: "" }, production),
+    /DEMO_AUTH_EMULATOR_REQUIRED/,
+  );
+  const { service, actors, query } = await fixture(t);
+  const first = await seedDemoInventory(service, {
+    vendor: actors.vendor,
+    other: actors.other,
+  });
+  const second = await seedDemoInventory(service, {
+    vendor: actors.vendor,
+    other: actors.other,
+  });
+  assert.deepEqual(first, second);
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    15,
+  );
+  const catalog = await service.catalog();
+  assert.equal(catalog.items.length, 13);
+  assert.equal(
+    (
+      await service.catalog({
+        q: "portalon",
+        make: "Toyota",
+        model: "Yaris",
+        year: 2014,
+      })
+    ).items.length,
+    3,
+  );
+  assert.ok(
+    catalog.items.every(
+      (p) => p.details.description.startsWith("DEMO:") && !p.store.phone,
+    ),
+  );
+  assert.equal((await service.donors()).length, 4);
+});

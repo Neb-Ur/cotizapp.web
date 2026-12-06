@@ -66,6 +66,24 @@ npm run test:e2e
 
 La API de QA utiliza únicamente esa rama y Auth en `127.0.0.1:9099`. El almacenamiento S3 se simula en memoria; el procesamiento de imágenes y las comprobaciones de acceso son reales. Los recorridos prueban el bundle de producción estable, sin recargas del servidor de desarrollo. El servidor de validación habilita Auth Emulator explícitamente para sus páginas; `npm start` mantiene los servicios reales.
 
+## Inventario demo
+
+La [demo pública](https://trovio.cl/demo-repuestos) contiene 30 ejemplos en el navegador y permite probar la búsqueda sin modificar inventario. La carga de QA descrita abajo usa la base aislada y los flujos reales de la aplicación. Son conjuntos independientes.
+
+La carga demo agrega 15 piezas y cuatro autos a los dos negocios de QA: 13 piezas publicadas disponibles, una vendida y un borrador. Incluye los tres estados de condición, A cotizar, distintos vehículos, años y comunas. Los negocios y descripciones indican que son ficticios; no tienen teléfonos comerciales de personas reales.
+
+Crear una rama aislada con nombre `rfc-auto-validation-demo-*` y preparar su archivo de validación con el procedimiento anterior. Con Auth Emulator activo, ejecutar:
+
+```bash
+AUTO_VALIDATION_ENV=tmp/automotive/demo-validation.env node functions/scripts/seed-auto-validation.mjs
+AUTO_VALIDATION_ENV=tmp/automotive/demo-validation.env npm run demo:seed
+# En otras terminales, para abrir la demo en http://127.0.0.1:5012:
+AUTO_VALIDATION_ENV=tmp/automotive/demo-validation.env npm run dev:api
+AUTO_VALIDATION_PORT=5012 node functions/scripts/serve-auto-validation.mjs
+```
+
+`demo:seed` requiere ese archivo explícito, una rama demo y el emulador de Auth. Además compara el host con el origen de producción y rechaza escribir allí. Repetir la carga restaura los mismos ejemplos mediante identificadores estables, sin duplicarlos; no se ejecuta automáticamente durante un despliegue.
+
 ## Publicación y operación
 
 Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue y smoke de producción. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.

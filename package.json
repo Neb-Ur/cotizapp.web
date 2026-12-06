@@ -17,6 +17,7 @@
     "deploy:hosting": "npm run build && firebase deploy --only hosting",
     "deploy:functions": "npm --prefix functions run build && firebase deploy --only functions,firestore:rules",
     "serve:ssr:cotizacion-web": "node dist/cotizacion-web/server/server.mjs",
+    "demo:seed": "node functions/scripts/seed-auto-demo.mjs",
     "dev:api": "node functions/scripts/dev-automotive.mjs",
     "test:e2e": "playwright test"
   },
