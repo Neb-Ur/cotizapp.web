@@ -113,11 +113,7 @@ test("automotive deploy migration keeps its baseline and prunes only after publi
       "run: node functions/scripts/migrate-auto-catalog.mjs --prune-legacy",
     ) > workflow.indexOf("firebase deploy"),
   );
-  for (const version of automotiveMigrationPlan(
-    HISTORICAL_MIGRATIONS,
-    [],
-    true,
-  ))
+  for (const version of automotiveMigrationPlan(historical, [], true))
     assert.ok(existsSync(new URL("sql/findi/" + version, root)), version);
 });
 
