@@ -184,5 +184,8 @@ jobs:
             --project "$FIREBASE_PROJECT_ID" \
             --non-interactive --force
 
+      - name: Remove retired database tables after compatible backend deployment
+        run: node functions/scripts/migrate-auto-catalog.mjs --prune-legacy
+
       - name: Smoke test production
         run: node scripts/smoke-production.mjs

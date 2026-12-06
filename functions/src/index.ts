@@ -12,7 +12,6 @@ const secrets = [
   ...databaseSecrets(),
   'FINDI_R2_ACCESS_KEY_ID',
   'FINDI_R2_SECRET_ACCESS_KEY',
-  'TROVIO_SIGNING_KEY',
 ];
 let pending: ReturnType<typeof initialize> | undefined;
 async function initialize() {

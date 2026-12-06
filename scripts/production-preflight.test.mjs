@@ -91,13 +91,35 @@ test("production deploys require main and cannot cancel an in-progress release",
   );
 });
 
-test("automotive deploy migration includes the immutable historical baseline and the MVP migration", () => {
-  const migration = readFileSync(
-    new URL("functions/scripts/migrate-auto-catalog.mjs", root),
+test("automotive deploy migration keeps its baseline and prunes only after publishing the compatible backend", async () => {
+  const { automotiveMigrationPlan, RETIRED_TABLES_MIGRATION } =
+    await import("../functions/scripts/lib/automotive-migrations.mjs");
+  const { HISTORICAL_MIGRATIONS } =
+    await import("../functions/scripts/lib/schema-migrations.mjs");
+  const before = automotiveMigrationPlan(HISTORICAL_MIGRATIONS, []);
+  assert.ok(HISTORICAL_MIGRATIONS.every((version) => before.includes(version)));
+  assert.ok(before.includes("027-automotive-mvp.sql"));
+  assert.ok(!before.includes(RETIRED_TABLES_MIGRATION));
+  assert.ok(
+    automotiveMigrationPlan(HISTORICAL_MIGRATIONS, [], true).includes(
+      RETIRED_TABLES_MIGRATION,
+    ),
+  );
+  const workflow = readFileSync(
+    new URL(".github/workflows/firebase-mvp-ci.yml", root),
     "utf8",
   );
-  assert.match(migration, /027-automotive-mvp\.sql/);
-  assert.ok(existsSync(new URL("sql/findi/027-automotive-mvp.sql", root)));
+  assert.ok(
+    workflow.indexOf(
+      "run: node functions/scripts/migrate-auto-catalog.mjs --prune-legacy",
+    ) > workflow.indexOf("firebase deploy"),
+  );
+  for (const version of automotiveMigrationPlan(
+    HISTORICAL_MIGRATIONS,
+    [],
+    true,
+  ))
+    assert.ok(existsSync(new URL("sql/findi/" + version, root)), version);
 });
 
 test("deploy preservation retains custom SQL connection settings", () => {

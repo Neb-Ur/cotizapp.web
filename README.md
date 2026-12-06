@@ -22,12 +22,12 @@ Angular 21 sirve la interfaz mediante Firebase Hosting. Cloud Functions de segun
 
 - Frontend: `src/app/automotive/`.
 - API y dominio: `functions/src/automotive/`.
-- Migraciones nuevas: `027`, `028`, `029` y `030`, sin modificar las históricas.
+- Migraciones nuevas: `027`–`031`, sin modificar las históricas.
 - Producción: [trovio.cl](https://trovio.cl).
 
 Operación: [PostgreSQL y Neon](docs/base-de-datos/neon.md), [fotografías en R2](docs/operacion/almacenamiento-r2.md), [Search Console](docs/operacion/search-console.md) y [privacidad y retención](docs/governance/README.md).
 
-La funcionalidad de construcción se conserva en la rama [legacy/ferreterias-maestros-2026-12-04](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04), en el commit `75293d901baf693d7c2c59a9ce30c6450b8ef2f8`. Sus tablas y datos se mantienen archivados; no se convierten en repuestos. Las APIs anteriores devuelven 410. La documentación, los diseños y las herramientas de ese producto se consultan en esa rama; main conserva únicamente las migraciones aplicadas y el material vigente. Los nombres técnicos `cotizapp-d71c8` y `findi` identifican infraestructura existente y se mantienen para conservar las conexiones.
+La funcionalidad de construcción se conserva en la rama [legacy/ferreterias-maestros-2026-12-04](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04), en el commit `75293d901baf693d7c2c59a9ce30c6450b8ef2f8`. La migración `031` elimina sus 59 tablas fuera del MVP de la base activa; el respaldo Neon `before-mvp-table-cleanup-20261206` conserva el estado previo. No se convierten datos antiguos en repuestos. Las APIs anteriores devuelven 410. La documentación, los diseños y las herramientas de ese producto se consultan en esa rama; main conserva únicamente las migraciones aplicadas y el material vigente. Los nombres técnicos `cotizapp-d71c8` y `findi` identifican infraestructura existente y se mantienen para conservar las conexiones.
 
 ## Desarrollo y validación
 
@@ -86,11 +86,11 @@ AUTO_VALIDATION_PORT=5012 node functions/scripts/serve-auto-validation.mjs
 
 ## Publicación y operación
 
-Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue y smoke de producción. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
+Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue, limpieza de tablas retiradas y smoke de producción. La migración destructiva `031` se difiere hasta comprobar que la API publicada corresponde al commit del despliegue. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
 
-Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara los secretos de migración e invitaciones y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
+Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara el secreto de migración y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
 
-El mantenimiento vence solicitudes y ofertas, limpia adjuntos temporales y aplica la retención de noventa días tras cerrar una solicitud. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos también se solicitan por soporte.
+El mantenimiento vence solicitudes y ofertas, limpia adjuntos temporales y aplica la retención de noventa días tras cerrar una solicitud. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos se recuperan del respaldo mediante soporte.
 
 Para verificar producción sin crear datos:
 

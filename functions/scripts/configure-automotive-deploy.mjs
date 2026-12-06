@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import {
   cloudAuth,
   cloudRequest,
@@ -27,11 +26,6 @@ const candidates = [
 ];
 if (candidates.length !== 1) throw new Error("DEPLOYER_IDENTITY_AMBIGUOUS");
 const deployer = candidates[0];
-const f = await cloudRequest(
-  auth,
-  `https://cloudfunctions.googleapis.com/v2/${project}/locations/southamerica-west1/functions/api`,
-);
-const runtime = "serviceAccount:" + f.serviceConfig.serviceAccountEmail;
 const runtimeUrl = neonPoolOptions(await secretValue(auth, "DATABASE_URL"));
 const owner = neonPoolOptions(process.env.DATABASE_URL_UNPOOLED);
 if (
@@ -78,9 +72,6 @@ async function grant(name, role, member) {
     console.log("Granted scoped secret permission:", name, role);
   }
 }
-await ensureSecret("TROVIO_SIGNING_KEY", () =>
-  randomBytes(48).toString("base64url"),
-);
 await ensureSecret(
   "FINDI_NEON_MIGRATION_URL",
   () => process.env.DATABASE_URL_UNPOOLED,
@@ -89,18 +80,12 @@ for (const name of [
   "DATABASE_URL",
   "FINDI_SQL_PASSWORD",
   "FINDI_NEON_MIGRATION_URL",
-  "TROVIO_SIGNING_KEY",
   "FINDI_R2_ACCESS_KEY_ID",
   "FINDI_R2_SECRET_ACCESS_KEY",
 ])
   await grant(name, "roles/secretmanager.viewer", deployer);
 for (const name of ["DATABASE_URL", "FINDI_NEON_MIGRATION_URL"])
   await grant(name, "roles/secretmanager.secretAccessor", deployer);
-await grant(
-  "TROVIO_SIGNING_KEY",
-  "roles/secretmanager.secretAccessor",
-  runtime,
-);
 let changed = false;
 for (const role of [
   "roles/firebasehosting.admin",

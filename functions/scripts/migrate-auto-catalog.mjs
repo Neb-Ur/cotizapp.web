@@ -15,6 +15,12 @@ import {
 } from "./lib/schema-migrations.mjs";
 import { neonPoolOptions } from "../lib/database/neon-connection.js";
 
+import {
+  automotiveMigrationPlan,
+  assertCleanupRelease,
+  RETIRED_TABLES_MIGRATION,
+} from "./lib/automotive-migrations.mjs";
+
 async function main() {
   const envFile = fileURLToPath(new URL("../.env", import.meta.url));
   if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -73,16 +79,34 @@ async function main() {
       );
       if (applied.rowCount !== baseline.length)
         throw new Error("AUTO_CATALOG_BASELINE_INCOMPLETE");
+      const afterDeployment = process.argv.includes("--prune-legacy");
+      const cleanupApplied = (
+        await client.query(
+          "SELECT version FROM public.findi_schema_migrations WHERE version=$1",
+          [RETIRED_TABLES_MIGRATION],
+        )
+      ).rows.map((row) => row.version);
+      if (afterDeployment && !cleanupApplied.length) {
+        const response = await fetch("https://trovio.cl/api/health", {
+          headers: { "Cache-Control": "no-cache" },
+          signal: AbortSignal.timeout(30_000),
+        });
+        assertCleanupRelease(
+          env.GITHUB_SHA || env.TROVIO_EXPECTED_RELEASE,
+          response.ok ? await response.json() : null,
+        );
+      }
       const result = await applySchemaMigrations(client, {
-        migrations: [
-          ...baseline,
-          "026-auto-parts-catalog.sql",
-          "027-automotive-mvp.sql",
-          "028-automotive-delivery-integrity.sql",
-          "029-simple-piece-listings.sql",
-          "030-self-service-stores.sql",
-        ],
+        migrations: automotiveMigrationPlan(
+          baseline,
+          cleanupApplied,
+          afterDeployment,
+        ),
       });
+      if (!afterDeployment && !cleanupApplied.length)
+        console.log(
+          "Retired-table cleanup deferred until the compatible backend is deployed.",
+        );
       console.log(
         result.applied.length
           ? "Automotive MVP migrations applied."

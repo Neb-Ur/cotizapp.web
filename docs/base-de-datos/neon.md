@@ -10,12 +10,27 @@ La ejecución utiliza `DATABASE_URL` desde Secret Manager, con el rol restringid
 
 ## Esquema vigente e histórico
 
-`users` conserva los UID de Firebase. `stores` incorpora la verificación y la operación de los negocios. Las tablas `auto_*` guardan autos, piezas, solicitudes, destinatarios, respuestas versionadas, adjuntos, incorporaciones, invitaciones, avisos, reportes y auditoría.
+El esquema activo contiene **14 tablas**, más `public.findi_schema_migrations` para los hashes y el historial:
 
-Las migraciones 001–026 son históricas e inmutables. Las 027 y 028 incorporan el MVP. No borrar sus archivos ni reconstruir el historial cambiando SQL ya aplicado. Las tablas anteriores permanecen archivadas y no alimentan las API automotrices. Su documentación y las herramientas de transferencia originales están en la [rama histórica](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04).
+| Área | Tablas |
+|---|---|
+| Cuentas y negocios | `users`, `stores` |
+| Inventario | `auto_donors`, `auto_parts`, `auto_vehicle_models` |
+| Cotizaciones | `auto_quotes`, `auto_quote_lines`, `auto_recipients`, `auto_responses` |
+| Archivos y operación | `auto_media`, `auto_outbox`, `auto_audit`, `auto_reports`, `auto_events` |
+
+`users.id` conserva el UID de Firebase. Cada `auto_parts` representa una pieza de un negocio, con texto libre y condición propia. `auto_vehicle_models` aporta sugerencias sin exigir catálogo ni FK de homologación. El responsable y RUT privados, la verificación de correo y el bloqueo del negocio están en `stores`.
+
+Las migraciones 001–030 siguen siendo inmutables. `031-remove-retired-tables.sql` elimina 59 tablas ajenas al MVP, las tres vistas anteriores, las funciones sin uso y los triggers de ubicación que consultaban tablas retiradas. El registro de migraciones se conserva. La documentación del producto anterior está en la [rama histórica](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04).
+
+La migración enumera los destinos y usa `RESTRICT`, sin `CASCADE`: una dependencia inesperada revierte toda la transacción. Conserva las filas de las 14 tablas del MVP; solo cancela avisos de invitaciones retiradas que aún estuvieran pendientes, fallidos o enviándose. Las solicitudes de incorporación y sus invitaciones ya no forman parte del registro ni de la exportación de cuenta.
+
+El runner difiere `031` durante el predeploy. Después de publicar la API y el mantenimiento compatibles, el workflow ejecuta `migrate-auto-catalog.mjs --prune-legacy`. Antes de eliminar tablas pendientes comprueba que `/api/health` informa exactamente el SHA del despliegue. Los despliegues siguientes verifican el hash de `031` como el del resto de las migraciones.
+
+El [diagrama vigente](esquema-mvp.mmd) incluye todas las columnas y claves foráneas del MVP. Los campos JSON guardan detalles flexibles; sus referencias no son claves foráneas SQL. Las columnas históricas de `users` y `stores` se conservan; el alcance de esta limpieza son tablas y dependencias retiradas.
 
 ## Validación y recuperación
 
 El preflight usa PostgreSQL PGlite independiente por fixture. Los recorridos de navegador usan una rama Neon `rfc-auto-validation-*` y Firebase Auth Emulator; el lanzador verifica el nombre y el hostname antes de admitir operaciones. Los pasos están en el [README](../../README.md#desarrollo-y-validación).
 
-Antes de una migración de producción se toma un respaldo y se comprueban los conteos, los roles y las conexiones. Para restaurar, utilizar una rama aislada y conciliar cualquier solicitud nueva antes de cambiar el destino de producción. El respaldo y la comprobación del corte automotriz se documentan en el [informe de QA](../qa/automotive-mvp-2026-12-04.md). La rama de código por sí sola no constituye un respaldo de datos ni imágenes.
+El respaldo previo a `031` es la rama Neon `before-mvp-table-cleanup-20261206` (`br-mute-night-b6gc8ioa`), sin compute. Conserva también las tablas retiradas. Antes de una migración de producción se toma un respaldo y se comprueban los conteos, los roles y las conexiones. Para restaurar, utilizar una rama aislada y conciliar cualquier solicitud nueva antes de cambiar el destino de producción. El respaldo y la comprobación del corte automotriz se documentan en el [informe de QA](../qa/automotive-mvp-2026-12-04.md). La rama de código por sí sola no constituye un respaldo de datos ni imágenes.

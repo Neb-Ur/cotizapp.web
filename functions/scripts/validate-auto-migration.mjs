@@ -21,14 +21,7 @@ connection.hostname = targetHost;
 const pool = new pg.Pool({ ...neonPoolOptions(connection.toString()), max: 1 });
 const client = await pool.connect();
 try {
-  const tables = [
-    "users",
-    "stores",
-    "products",
-    "store_products",
-    "auto_donors",
-    "auto_parts",
-  ];
+  const tables = ["users", "stores", "auto_donors", "auto_parts"];
   const counts = async () => {
     const result = {};
     for (const table of tables) {
@@ -54,6 +47,7 @@ try {
       "028-automotive-delivery-integrity.sql",
       "029-simple-piece-listings.sql",
       "030-self-service-stores.sql",
+      "031-remove-retired-tables.sql",
     ],
   });
   const after = await counts();
@@ -63,7 +57,7 @@ try {
     process.env.AUTO_VALIDATION_ENV || "tmp/automotive/validation.env";
   await writeFile(
     outputFile,
-    `DATABASE_URL=${JSON.stringify(connection.toString())}\nNEON_BRANCH=${targetName}\nAUTO_VALIDATION_HOST=${targetHost}\nFIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099\nTROVIO_SIGNING_KEY=local-validation-only\n`,
+    `DATABASE_URL=${JSON.stringify(connection.toString())}\nNEON_BRANCH=${targetName}\nAUTO_VALIDATION_HOST=${targetHost}\nFIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099\n`,
     { mode: 0o600 },
   );
   console.log(

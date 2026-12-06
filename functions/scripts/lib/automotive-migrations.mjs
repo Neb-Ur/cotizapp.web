@@ -1,0 +1,34 @@
+export const MVP_MIGRATIONS = Object.freeze([
+  "026-auto-parts-catalog.sql",
+  "027-automotive-mvp.sql",
+  "028-automotive-delivery-integrity.sql",
+  "029-simple-piece-listings.sql",
+  "030-self-service-stores.sql",
+]);
+export const RETIRED_TABLES_MIGRATION = "031-remove-retired-tables.sql";
+
+// Verify an already-applied cleanup on every deploy, but only apply it after the
+// compatible API and scheduled worker have replaced their deployed predecessors.
+export function automotiveMigrationPlan(
+  baseline,
+  applied,
+  afterDeployment = false,
+) {
+  return [
+    ...baseline,
+    ...MVP_MIGRATIONS,
+    ...(afterDeployment || applied.includes(RETIRED_TABLES_MIGRATION)
+      ? [RETIRED_TABLES_MIGRATION]
+      : []),
+  ];
+}
+export function assertCleanupRelease(expected, health) {
+  if (
+    !/^[a-f0-9]{40}$/.test(expected || "") ||
+    health?.ok !== true ||
+    health.data?.status !== "ok" ||
+    health.data?.release !== expected
+  ) {
+    throw new Error("AUTO_CATALOG_CLEANUP_REQUIRES_DEPLOYED_RELEASE");
+  }
+}

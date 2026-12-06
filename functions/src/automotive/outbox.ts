@@ -25,6 +25,10 @@ export async function dispatchOutbox(
   service: AutoService,
   transport?: MailTransport,
 ) {
+  // Retired invitation jobs must never consult removed tables or send old links.
+  await service.pool.query(
+    "UPDATE findi.auto_outbox SET state='cancelado' WHERE payload->>'kind'='invitation' AND state IN ('pendiente','fallido','enviando')",
+  );
   let sent = 0,
     failed = 0;
   for (let i = 0; i < 30; i++) {
@@ -60,21 +64,7 @@ export async function dispatchOutbox(
       if (item.payload.kind === 'cleanup')
         await cleanupObjects(item.payload.paths);
       else {
-        let path = item.payload.path || '/mis-solicitudes';
-        if (item.payload.kind === 'invitation') {
-          const inv = await service.one(
-            'SELECT * FROM findi.auto_invitations WHERE id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now()',
-            [item.payload.invitationId],
-          );
-          if (!inv) {
-            await service.pool.query(
-              "UPDATE findi.auto_outbox SET state='cancelado' WHERE id=$1",
-              [item.id],
-            );
-            continue;
-          }
-          path = `/invitacion?token=${encodeURIComponent(service.inviteToken(inv))}`;
-        }
+        const path = item.payload.path || '/mis-solicitudes';
         const message = `${item.payload.message || 'Hay una actualización en tu cuenta de Trovio.'}\n\n${SITE}${path}\n\nIngresa para consultar los detalles. Trovio nunca solicita tu contraseña por correo.\nAyuda: ${SITE}/contacto`;
         providerId = await transport!.send({
           to: item.email,
@@ -111,7 +101,7 @@ export async function maintenance(service: AutoService) {
     "UPDATE findi.auto_outbox o SET state='cancelado' WHERE o.state IN ('pendiente','fallido') AND o.payload ? 'quoteId' AND NOT EXISTS(SELECT 1 FROM findi.auto_quotes q WHERE q.id::text=o.payload->>'quoteId' AND q.state='abierta' AND q.expires_at>now())",
   );
   await service.pool.query(
-    "UPDATE findi.auto_outbox o SET state='cancelado' WHERE o.state IN ('pendiente','fallido') AND o.payload->>'kind'='invitation' AND NOT EXISTS(SELECT 1 FROM findi.auto_invitations i JOIN findi.auto_applications a ON a.id=i.application_id WHERE i.id::text=o.payload->>'invitationId' AND i.revoked_at IS NULL AND i.accepted_at IS NULL AND i.expires_at>now() AND a.state='aprobada')",
+    "UPDATE findi.auto_outbox SET state='cancelado' WHERE state IN ('pendiente','fallido','enviando') AND payload->>'kind'='invitation'",
   );
   const pending = (
     await service.pool.query(

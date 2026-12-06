@@ -18,7 +18,7 @@ import {
   HISTORICAL_MIGRATIONS,
 } from "../scripts/lib/schema-migrations.mjs";
 
-async function fixture(t, simple = true) {
+async function fixture(t, simple = true, prune = true) {
   const db = new PGlite();
   t.after(() => db.close());
   const query = async (sql, args) => {
@@ -37,7 +37,11 @@ async function fixture(t, simple = true) {
       "027-automotive-mvp.sql",
       "028-automotive-delivery-integrity.sql",
       ...(simple
-        ? ["029-simple-piece-listings.sql", "030-self-service-stores.sql"]
+        ? [
+            "029-simple-piece-listings.sql",
+            "030-self-service-stores.sql",
+            ...(prune ? ["031-remove-retired-tables.sql"] : []),
+          ]
         : []),
     ],
   });
@@ -337,78 +341,6 @@ test("one multi-piece request supports private recipients, partial answers, immu
   );
 });
 
-test("manual verification and one-use invitation activate the approved email without elevating buyers", async (t) => {
-  const { service, actors, query } = await fixture(t);
-  process.env.TROVIO_SIGNING_KEY =
-    "test-only-signing-key-not-a-production-secret";
-  const applicationId = randomUUID();
-  await service.apply({
-    id: applicationId,
-    name: "Repuestos QA",
-    type: "repuestera",
-    commune: "Santiago",
-    contactName: "Contacto",
-    email: "buyer@example.test",
-    phone: "56912345678",
-  });
-  await assert.rejects(
-    service.review(actors.admin, applicationId, { state: "aprobada" }),
-    { code: "FIELDS_REQUIRED" },
-  );
-  await service.review(actors.admin, applicationId, {
-    state: "aprobada",
-    taxId: "TEST-123",
-    evidence: "Fixture local verificado",
-  });
-  const invitation = (await query("SELECT * FROM findi.auto_invitations"))
-    .rows[0];
-  const token = service.inviteToken(invitation);
-  assert.equal(invitation.token_hash.includes(token), false);
-  assert.equal((await service.invitationInfo(token)).business, "Repuestos QA");
-  await assert.rejects(
-    service.acceptInvitation(actors.other, {
-      token,
-      agreed: true,
-      authority: true,
-      address: "Dirección de fixture",
-      phone: "56912345678",
-    }),
-    { code: "INVITATION_EMAIL" },
-  );
-  const accepted = await service.acceptInvitation(actors.buyer, {
-    token,
-    agreed: true,
-    authority: true,
-    address: "Dirección de fixture",
-    phone: "56912345678",
-    whatsapp: true,
-  });
-  assert.ok(accepted.storeId);
-  assert.equal((await service.account(actors.buyer)).admin, false);
-  assert.equal(
-    (await service.stores()).some((s) => s.id === accepted.storeId),
-    true,
-  );
-  await assert.rejects(
-    service.acceptInvitation(actors.buyer, {
-      token,
-      agreed: true,
-      authority: true,
-      address: "Dirección",
-      phone: "56912345678",
-    }),
-    { code: "INVITATION_INVALID" },
-  );
-  await service.adminStore(actors.admin, accepted.storeId, {
-    state: "suspendido",
-    reason: "Prueba aislada",
-  });
-  assert.equal(
-    (await service.stores()).some((s) => s.id === accepted.storeId),
-    false,
-  );
-});
-
 test("private attachment authorization and retryable mail keep the request independent of delivery", async (t) => {
   const { service, actors, query } = await fixture(t);
   const q = quote(["store"]);
@@ -525,7 +457,7 @@ test("input boundaries reject invalid money, cross-request lines and misleading 
   );
 });
 
-test("selected sellers cannot read competitors response photos and unverified email cannot export linked applications", async (t) => {
+test("selected sellers cannot read competitors response photos and account export only includes current MVP data", async (t) => {
   const { service, actors, query } = await fixture(t);
   const q = quote();
   await service.sendQuote(actors.buyer, q);
@@ -543,61 +475,11 @@ test("selected sellers cannot read competitors response photos and unverified em
   await assert.rejects(media.privateImage(actors.other, photoId), {
     code: "MEDIA_FORBIDDEN",
   });
-  await service.apply({
-    id: randomUUID(),
-    name: "Privado QA",
-    commune: "Santiago",
-    contactName: "Nombre privado",
-    email: actors.other.email,
-    phone: "56912345678",
-  });
-  assert.equal(
-    (await service.export({ ...actors.other, verified: false })).applications
-      .length,
-    0,
-  );
-  assert.equal((await service.export(actors.other)).applications.length, 1);
-});
-
-test("existing automotive inventory survives reverification and invitation reissue invalidates the old link", async (t) => {
-  const { service, actors, query } = await fixture(t);
-  process.env.TROVIO_SIGNING_KEY =
-    "test-only-signing-key-not-a-production-secret";
-  const p = piece();
-  await service.saveParts(actors.vendor, [p]);
-  await query(
-    "UPDATE findi.stores SET auto_verified_at=NULL,auto_status='pendiente_activacion',auto_agreement_version=NULL WHERE id='store'",
-  );
-  const app = await service.prepareExisting(actors.admin, "store");
-  const first = await service.review(actors.admin, app.id, {
-    state: "aprobada",
-    taxId: "TEST-EXISTING",
-    evidence: "Fixture",
-  });
-  const second = await service.review(actors.admin, app.id, {
-    state: "aprobada",
-    taxId: "TEST-EXISTING",
-    evidence: "Fixture",
-    reinvite: true,
-  });
-  const oldToken = new URL(first.invitationUrl).searchParams.get("token");
-  await assert.rejects(service.invitationInfo(oldToken), {
-    code: "INVITATION_INVALID",
-  });
-  const token = new URL(second.invitationUrl).searchParams.get("token");
-  const result = await service.acceptInvitation(actors.vendor, {
-    token,
-    agreed: true,
-    authority: true,
-    address: "Dirección de fixture",
-    phone: "56912345678",
-  });
-  assert.equal(result.storeId, "store");
-  assert.equal((await service.inventory(actors.vendor)).parts[0].id, p.id);
-  assert.equal(
-    (await service.stores()).some((s) => s.id === "store"),
-    true,
-  );
+  const exported = await service.export(actors.other);
+  assert.equal(exported.account.uid, actors.other.uid);
+  assert.equal("applications" in exported, false);
+  assert.deepEqual(exported.quotes, []);
+  assert.ok(exported.inventory);
 });
 
 test("simple listings stay independent across sellers and filters use one exact vehicle, condition, location and priced ranges", async (t) => {
@@ -1002,4 +884,172 @@ test("an owner can finish a legacy pending store without losing inventory or obt
     (await service.account(actors.vendor)).store.auto_registration_method,
     "self_service",
   );
+});
+
+test("retired-table cleanup rolls back unexpected dependencies, preserves MVP records and leaves backend operations working", async (t) => {
+  const { service, query, db, actors } = await fixture(t, true, false);
+  const p = piece();
+  await service.saveParts(actors.vendor, [p]);
+  const q = quote();
+  await service.sendQuote(actors.buyer, q);
+  await service.notice(
+    service.pool,
+    "obsolete-invitation",
+    "retired@example.test",
+    "Retired",
+    { kind: "invitation", invitationId: randomUUID() },
+  );
+  const names = [
+    "users",
+    "stores",
+    "auto_donors",
+    "auto_parts",
+    "auto_vehicle_models",
+    "auto_quotes",
+    "auto_quote_lines",
+    "auto_recipients",
+    "auto_responses",
+    "auto_media",
+    "auto_outbox",
+    "auto_audit",
+    "auto_reports",
+    "auto_events",
+  ].sort();
+  const snapshot = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        names.map(async (name) => [
+          name,
+          (
+            await query(
+              `SELECT to_jsonb(t) AS data FROM findi.${name} t ORDER BY to_jsonb(t)::text`,
+            )
+          ).rows.map((r) => r.data),
+        ]),
+      ),
+    );
+  const before = await snapshot();
+  const client = {
+    query: async (sql, args) =>
+      args ? query(sql, args) : (await db.exec(sql)).at(-1),
+  };
+  await query(
+    "ALTER TABLE findi.auto_events ADD COLUMN unexpected_reference text REFERENCES findi.products(id)",
+  );
+  await assert.rejects(
+    applySchemaMigrations(client, {
+      migrations: ["031-remove-retired-tables.sql"],
+    }),
+    /depend|constraint/i,
+  );
+  assert.equal(
+    (
+      await query(
+        "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='findi'",
+      )
+    ).rows[0].n,
+    73,
+  );
+  assert.ok(
+    (await query("SELECT 1 FROM pg_trigger WHERE tgname='sync_store_location'"))
+      .rows.length,
+  );
+  assert.equal(
+    (
+      await query(
+        "SELECT state FROM findi.auto_outbox WHERE event_key='obsolete-invitation'",
+      )
+    ).rows[0].state,
+    "pendiente",
+  );
+  assert.equal(
+    (
+      await query(
+        "SELECT count(*)::int AS n FROM public.findi_schema_migrations WHERE version='031-remove-retired-tables.sql'",
+      )
+    ).rows[0].n,
+    0,
+  );
+  await query("ALTER TABLE findi.auto_events DROP COLUMN unexpected_reference");
+  await applySchemaMigrations(client, {
+    migrations: ["031-remove-retired-tables.sql"],
+  });
+  const after = await snapshot();
+  before.auto_outbox.find((r) => r.event_key === "obsolete-invitation").state =
+    "cancelado";
+  assert.deepEqual(after, before);
+  assert.deepEqual(
+    (
+      await query(
+        "SELECT tablename FROM pg_tables WHERE schemaname='findi' ORDER BY tablename",
+      )
+    ).rows.map((r) => r.tablename),
+    names,
+  );
+  assert.deepEqual(
+    (
+      await applySchemaMigrations(client, {
+        migrations: ["031-remove-retired-tables.sql"],
+      })
+    ).applied,
+    [],
+  );
+  await query("SET ROLE findi_backend");
+  try {
+    assert.equal((await service.part(p.id)).id, p.id);
+    assert.equal((await service.export(actors.buyer)).quotes[0].id, q.id);
+    const actor = {
+      uid: "after-cleanup",
+      email: "after-cleanup@example.test",
+      verified: true,
+      admin: false,
+      profile: {},
+    };
+    await service.register(actor, { name: "Cuenta posterior", accepted: true });
+    const store = await service.registerBusiness(actor, business());
+    assert.equal(store.status, "activo");
+    await maintenance(service);
+    const sent = [];
+    await dispatchOutbox(service, {
+      send: async (m) => {
+        sent.push(m.to);
+        return "local-fixture";
+      },
+    });
+    assert.ok(!sent.includes("retired@example.test"));
+  } finally {
+    await query("RESET ROLE");
+  }
+});
+
+test("cleanup planning waits for deployment and checks the exact healthy production release", async () => {
+  const {
+    automotiveMigrationPlan,
+    assertCleanupRelease,
+    RETIRED_TABLES_MIGRATION,
+  } = await import("../scripts/lib/automotive-migrations.mjs");
+  assert.ok(
+    !automotiveMigrationPlan([], []).includes(RETIRED_TABLES_MIGRATION),
+  );
+  assert.ok(
+    automotiveMigrationPlan([], [], true).includes(RETIRED_TABLES_MIGRATION),
+  );
+  assert.ok(
+    automotiveMigrationPlan([], [RETIRED_TABLES_MIGRATION]).includes(
+      RETIRED_TABLES_MIGRATION,
+    ),
+  );
+  const release = "a".repeat(40);
+  assertCleanupRelease(release, { ok: true, data: { status: "ok", release } });
+  for (const [expected, health] of [
+    [undefined, null],
+    [release, { ok: true, data: { status: "ok", release: "b".repeat(40) } }],
+    [release, { ok: false, data: { status: "ok", release } }],
+    [release, { ok: true, data: { status: "unavailable", release } }],
+  ]) {
+    assert.throws(
+      () => assertCleanupRelease(expected, health),
+      /REQUIRES_DEPLOYED_RELEASE/,
+    );
+  }
 });
