@@ -1,5 +1,6 @@
-import { Component, inject, signal, effect } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { Component, inject, signal, effect, HostListener } from '@angular/core';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { A11yModule } from '@angular/cdk/a11y';
 import { ROUTE_TITLES, setPageMeta } from './automotive/seo';
 import {
   Router,
@@ -12,50 +13,115 @@ import { AutoClient, QuoteDraft } from './automotive/client';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink],
+  imports: [RouterOutlet, RouterLink, NgTemplateOutlet, A11yModule],
   template: `
-    <a class="skip-link" href="#main">Saltar al contenido</a>
-    <header class="site-header">
+    <ng-template #navigationLinks>
+      <a routerLink="/buscar">Buscar repuestos</a>
+      <a routerLink="/negocios">Negocios</a>
+      <a class="list-link" routerLink="/mi-lista"
+        >Mi cotización <span>{{ draft.value().lines.length }}</span></a
+      >
+      @if (client.user()) {
+        <a routerLink="/mis-solicitudes">Mis solicitudes</a>
+        @if (client.profile()?.store) {
+          <a routerLink="/mi-negocio">Mi negocio</a>
+        }
+        @if (client.profile()?.admin) {
+          <a routerLink="/admin">Administración</a>
+        }
+        <a routerLink="/cuenta">Mi cuenta</a>
+        <button class="text-link" (click)="logout()">Salir</button>
+      } @else {
+        <a class="button small" routerLink="/login">Ingresar</a>
+      }
+    </ng-template>
+    <a class="skip-link" href="#main" [attr.inert]="menu() ? '' : null"
+      >Saltar al contenido</a
+    >
+    <header class="site-header" [attr.inert]="menu() ? '' : null">
       <div class="container header-row">
+        <button
+          type="button"
+          class="menu-toggle"
+          (click)="menu.set(true)"
+          aria-label="Abrir menú"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="menu()"
+          [attr.aria-controls]="menu() ? 'mobile-nav' : null"
+        >
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
         <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"
           >trovio<span>.</span></a
-        ><span class="header-location">Repuestos en Santiago</span
-        ><button
-          class="menu-toggle"
-          (click)="menu.set(!menu())"
-          [attr.aria-expanded]="menu()"
-          aria-controls="main-nav"
         >
-          Menú
-        </button>
-        <nav
-          id="main-nav"
-          [class.open]="menu()"
-          (click)="menu.set(false)"
-          aria-label="Navegación principal"
-        >
-          <a routerLink="/buscar">Buscar repuestos</a
-          ><a routerLink="/negocios">Negocios</a
-          ><a class="list-link" routerLink="/mi-lista"
-            >Mi cotización <span>{{ draft.value().lines.length }}</span></a
-          >
-          @if (client.user()) {
-            <a routerLink="/mis-solicitudes">Mis solicitudes</a>
-            @if (client.profile()?.store) {
-              <a routerLink="/mi-negocio">Mi negocio</a>
-            }
-            @if (client.profile()?.admin) {
-              <a routerLink="/admin">Administración</a>
-            }
-            <a routerLink="/cuenta">Mi cuenta</a
-            ><button class="text-link" (click)="logout()">Salir</button>
-          } @else {
-            <a class="button small" routerLink="/login">Ingresar</a>
-          }
+        <span class="header-location">Repuestos en Santiago</span>
+        <nav class="desktop-nav" aria-label="Navegación principal">
+          <ng-container [ngTemplateOutlet]="navigationLinks" />
         </nav>
       </div>
     </header>
-    <main id="main" tabindex="-1">
+    @if (menu()) {
+      <div
+        class="nav-backdrop"
+        aria-hidden="true"
+        (click)="menu.set(false)"
+      ></div>
+      <section
+        id="mobile-nav"
+        class="mobile-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-nav-title"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+      >
+        <div class="drawer-header">
+          <a
+            class="wordmark"
+            routerLink="/"
+            aria-label="Trovio, inicio"
+            (click)="menu.set(false)"
+            >trovio<span>.</span></a
+          >
+          <button
+            type="button"
+            class="drawer-close"
+            aria-label="Cerrar menú"
+            cdkFocusInitial
+            (click)="menu.set(false)"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+        <h2 id="mobile-nav-title" class="drawer-title">Navegación</h2>
+        <nav aria-label="Navegación móvil" (click)="closeOnNavigation($event)">
+          <ng-container [ngTemplateOutlet]="navigationLinks" />
+        </nav>
+      </section>
+    }
+    <main id="main" tabindex="-1" [attr.inert]="menu() ? '' : null">
       @if (client.authError()) {
         <div class="container">
           <p role="alert" class="alert error">
@@ -93,7 +159,7 @@ import { AutoClient, QuoteDraft } from './automotive/client';
         <router-outlet />
       }
     </main>
-    <footer class="site-footer">
+    <footer class="site-footer" [attr.inert]="menu() ? '' : null">
       <div class="container footer-grid">
         <div>
           <a class="wordmark" routerLink="/">trovio<span>.</span></a>
@@ -119,7 +185,11 @@ import { AutoClient, QuoteDraft } from './automotive/client';
       </div>
     </footer>
     @if (consent()) {
-      <aside class="consent-banner" aria-label="Preferencias de almacenamiento">
+      <aside
+        class="consent-banner"
+        aria-label="Preferencias de almacenamiento"
+        [attr.inert]="menu() ? '' : null"
+      >
         <div>
           <strong>Tú eliges cómo mejorar Trovio</strong>
           <p>
@@ -194,6 +264,15 @@ export class AppComponent {
         );
       }
     });
+    effect((onCleanup) => {
+      if (!this.menu()) return;
+      const body = this.document.body;
+      const previousOverflow = body.style.overflow;
+      body.style.overflow = 'hidden';
+      onCleanup(() => {
+        body.style.overflow = previousOverflow;
+      });
+    });
     effect(() => {
       if (!this.client.initializing()) {
         const draft = this.draft.value();
@@ -216,6 +295,21 @@ export class AppComponent {
           queryParams: { reason: 'inactivity' },
         });
     });
+  }
+  @HostListener('document:keydown.escape', ['$event'])
+  closeWithEscape(event: Event) {
+    if (this.menu()) {
+      event.preventDefault();
+      this.menu.set(false);
+    }
+  }
+  @HostListener('window:resize')
+  closeOnDesktop() {
+    if (this.document.defaultView?.matchMedia('(min-width: 900px)').matches)
+      this.menu.set(false);
+  }
+  closeOnNavigation(event: Event) {
+    if ((event.target as Element)?.closest('a,button')) this.menu.set(false);
   }
   retryAccount() {
     void this.client.refreshProfile().catch(() => {});
