@@ -48,6 +48,7 @@ try {
       "029-simple-piece-listings.sql",
       "030-self-service-stores.sql",
       "031-remove-retired-tables.sql",
+      "032-piece-conditions.sql",
     ],
   });
   const after = await counts();

@@ -1373,3 +1373,57 @@ summary {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+.demo-notice {
+  background: #fff4d8;
+  color: #594010;
+  border-bottom: 1px solid #e7d6ac;
+  padding-block: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.demo-label {
+  margin-bottom: 12px;
+  background: #fff4d8;
+  color: #594010;
+}
+@media (max-width: 650px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .part-body,
+  .inventory-row > div,
+  .recipient-option > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .editor-dialog {
+    min-height: 100dvh;
+  }
+}
+
+select {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #60707c 50%),
+    linear-gradient(135deg, #60707c 50%, transparent 50%);
+  background-position:
+    calc(100% - 19px) 50%,
+    calc(100% - 13px) 50%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  padding-right: 36px;
+}
+@media (max-width: 650px) {
+  .filters input,
+  .filters select {
+    min-height: 46px;
+    padding: 11px 13px;
+    font-size: 16px;
+  }
+  .filters select {
+    padding-right: 36px;
+  }
+}

@@ -93,7 +93,9 @@ import { AsyncPage, PartCard } from './shared';
                 [(ngModel)]="filters.condition"
               >
                 <option value="">Todas</option>
+                <option value="nuevo">Nuevo</option>
                 <option value="buen_estado">Buen estado</option>
+                <option value="en_desarme">En desarme</option>
                 <option value="con_detalles">Con detalles</option>
                 <option value="para_reparar">Para reparar o repuestos</option>
               </select></label

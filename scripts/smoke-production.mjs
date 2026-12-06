@@ -83,8 +83,13 @@ if (items[0]) {
     .replace(/^-|-$/g, "");
   const page = await get(`/piezas/${p.id}/${slug}`);
   assert.equal(page.status, 200);
-  assert.match(page.body, /application\/ld\+json/);
-  assert.ok(sitemap.body.includes(`/piezas/${p.id}/`));
+  if (p.store.demo) {
+    assert.match(page.headers.get("x-robots-tag") || "", /noindex/);
+    assert.ok(!sitemap.body.includes(`/piezas/${p.id}/`));
+  } else {
+    assert.match(page.body, /application\/ld\+json/);
+    assert.ok(sitemap.body.includes(`/piezas/${p.id}/`));
+  }
 }
 for (const path of [
   "/maestros",

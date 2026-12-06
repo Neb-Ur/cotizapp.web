@@ -464,7 +464,9 @@ export class QuotesPage extends AsyncPage implements OnInit {
                       required
                       [(ngModel)]="response.lines[i].condition"
                     >
+                      <option value="nuevo">Nuevo</option>
                       <option value="buen_estado">Buen estado</option>
+                      <option value="en_desarme">En desarme</option>
                       <option value="con_detalles">Con detalles</option>
                       <option value="para_reparar">
                         Para reparar o repuestos

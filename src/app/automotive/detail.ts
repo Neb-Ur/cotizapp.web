@@ -21,6 +21,11 @@ import { AsyncPage, PartCard } from './shared';
       <p role="status">Cargando publicación…</p>
     }
     @if (item(); as value) {
+      @if (value.demo || value.store?.demo) {
+        <p class="alert demo-notice" role="note">
+          DEMO · Publicación ficticia para pruebas. Sin venta ni retiro real.
+        </p>
+      }
       @if (kind === 'piezas') {
         <div class="detail-grid">
           <div class="gallery">
@@ -273,6 +278,9 @@ export class DetailPage extends AsyncPage implements OnInit {
           ? `Negocio con correo verificado en ${value.commune}, Santiago.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
+      if (value.demo || value.store?.demo) {
+        this.meta.updateTag({ name: 'robots', content: 'noindex,follow' });
+      }
       this.store.set(this.kind === 'negocios' ? value : value.store);
       this.client.event('view', value.id);
     });

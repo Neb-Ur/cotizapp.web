@@ -159,7 +159,13 @@ export const slug = (v: string) =>
   normalize(v)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-export const CONDITIONS = ['buen_estado', 'con_detalles', 'para_reparar'];
+export const CONDITIONS = [
+  'nuevo',
+  'buen_estado',
+  'con_detalles',
+  'en_desarme',
+  'para_reparar',
+];
 export const MAKES = [
   'Toyota',
   'Hyundai',
@@ -251,7 +257,7 @@ export function partInput(input: any) {
   if (state === 'publicado') {
     requireFields(name, 'Escribe el nombre de la pieza.');
     requireFields(
-      condition === 'buen_estado' || details.description,
+      ['nuevo', 'buen_estado'].includes(condition) || details.description,
       'Describe los detalles o daños conocidos de esta pieza.',
     );
   }
@@ -369,7 +375,11 @@ export function responseInput(input: any, lines: any[], draft = false) {
           p.leadTime,
         'Completa cantidad, precio, condición y plazo de cada pieza disponible.',
       );
-    if (!draft && state === 'disponible' && p.condition !== 'buen_estado')
+    if (
+      !draft &&
+      state === 'disponible' &&
+      !['nuevo', 'buen_estado'].includes(p.condition)
+    )
       requireFields(
         p.notes,
         'Describe los detalles o daños de la pieza ofrecida.',

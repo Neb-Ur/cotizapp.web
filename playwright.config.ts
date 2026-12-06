@@ -21,16 +21,32 @@ export default defineConfig({
   use: {
     baseURL: process.env['AUTO_VALIDATION_URL'] || 'http://127.0.0.1:5010',
     browserName: 'chromium',
-    channel: chrome ? 'chrome' : undefined,
     headless: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { viewport: { width: 1360, height: 900 } } },
+    {
+      name: 'iphone',
+      testMatch: 'mobile-demo.spec.ts',
+      use: {
+        browserName: 'webkit',
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      name: 'desktop',
+      use: {
+        channel: chrome ? 'chrome' : undefined,
+        viewport: { width: 1360, height: 900 },
+      },
+    },
     {
       name: 'mobile',
       use: {
+        channel: chrome ? 'chrome' : undefined,
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,

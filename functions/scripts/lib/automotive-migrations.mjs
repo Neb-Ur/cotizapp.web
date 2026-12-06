@@ -20,6 +20,7 @@ export function automotiveMigrationPlan(
     ...(afterDeployment || applied.includes(RETIRED_TABLES_MIGRATION)
       ? [RETIRED_TABLES_MIGRATION]
       : []),
+    "032-piece-conditions.sql",
   ];
 }
 export function assertCleanupRelease(expected, health) {

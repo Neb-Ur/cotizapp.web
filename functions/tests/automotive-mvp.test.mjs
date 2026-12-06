@@ -41,6 +41,7 @@ async function fixture(t, simple = true, prune = true) {
             "029-simple-piece-listings.sql",
             "030-self-service-stores.sql",
             ...(prune ? ["031-remove-retired-tables.sql"] : []),
+            "032-piece-conditions.sql",
           ]
         : []),
     ],
@@ -1052,4 +1053,168 @@ test("cleanup planning waits for deployment and checks the exact healthy product
       /REQUIRES_DEPLOYED_RELEASE/,
     );
   }
+});
+
+test("mobile demo inventory stays scoped, covers five conditions and repeated pieces, and can be replayed without duplicates", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const { seedMobileDemoInventory, MOBILE_DEMO_PARTS, mobileDemoId } =
+    await import("../scripts/lib/mobile-demo-inventory.mjs");
+  await assert.rejects(
+    seedMobileDemoInventory(service, {
+      vendor: actors.vendor,
+      other: actors.other,
+    }),
+    /DEMO_FLAGGED_ACCOUNT_REQUIRED/,
+  );
+  for (const a of [actors.vendor, actors.other]) {
+    await query("UPDATE findi.users SET api_extra=$2 WHERE id=$1", [
+      a.uid,
+      { demo: true },
+    ]);
+    a.profile.api_extra = { demo: true };
+  }
+  await query(
+    "UPDATE findi.stores SET auto_profile=auto_profile||'{\"demo\":true}',auto_private='{\"demo\":true}',auto_status='pausado'",
+  );
+  const first = await seedMobileDemoInventory(service, {
+    vendor: actors.vendor,
+    other: actors.other,
+  });
+  assert.equal(first.pieces, 32);
+  assert.equal(first.available, 26);
+  const repeated = (
+    await service.catalog({
+      q: "portalon",
+      make: "Toyota",
+      model: "Yaris",
+      year: 2014,
+    })
+  ).items;
+  assert.equal(repeated.length, 4);
+  assert.equal(new Set(repeated.map((p) => p.store.id)).size, 2);
+  for (const condition of [
+    "nuevo",
+    "buen_estado",
+    "con_detalles",
+    "en_desarme",
+    "para_reparar",
+  ]) {
+    const results = (await service.catalog({ condition })).items;
+    assert.ok(results.length > 0);
+    assert.ok(results.every((p) => p.condition === condition));
+    assert.ok(results.every((p) => p.store.demo && p.media.length === 1));
+  }
+  assert.equal((await service.account(actors.vendor)).demo, true);
+  const sold = MOBILE_DEMO_PARTS.find((p) => p.availability === "vendida");
+  assert.equal(
+    (await service.part(mobileDemoId(sold.key))).availability,
+    "vendida",
+  );
+  for (const state of ["borrador", "pausado", "archivado"]) {
+    const hidden = MOBILE_DEMO_PARTS.find((p) => p.state === state);
+    await assert.rejects(service.part(mobileDemoId(hidden.key)), {
+      code: "PART_NOT_FOUND",
+    });
+  }
+  assert.equal(
+    (await service.catalog({ commune: "Vitacura" })).items.length,
+    0,
+  );
+  await seedMobileDemoInventory(service, {
+    vendor: actors.vendor,
+    other: actors.other,
+  });
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    32,
+  );
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_media")).rows[0].n,
+    32,
+  );
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_donors")).rows[0].n,
+    4,
+  );
+  const foreign = mobileDemoId("a-portalon");
+  await query(
+    "UPDATE findi.auto_parts SET store_id='store2',donor_id=NULL WHERE id=$1",
+    [foreign],
+  );
+  await assert.rejects(
+    seedMobileDemoInventory(service, {
+      vendor: actors.vendor,
+      other: actors.other,
+    }),
+    /DEMO_RECORD_OWNER_MISMATCH/,
+  );
+});
+
+test("new and in-dismantling conditions round-trip through SQL, filters and response validation", async (t) => {
+  const { service, actors } = await fixture(t);
+  await service.saveParts(actors.vendor, [
+    piece({ condition: "nuevo", description: "" }),
+    piece({ condition: "en_desarme", description: "Desmontaje en 48 horas" }),
+  ]);
+  assert.equal(
+    (await service.catalog({ condition: "nuevo" })).items[0].condition,
+    "nuevo",
+  );
+  assert.equal(
+    (await service.catalog({ condition: "en_desarme" })).items[0].condition,
+    "en_desarme",
+  );
+  const lines = [{ id: randomUUID(), data: { quantity: 1 } }];
+  const line = {
+    lineId: lines[0].id,
+    state: "disponible",
+    quantity: 1,
+    price: 12000,
+    condition: "nuevo",
+    fitment: "confirmada",
+    leadTime: "1 día",
+    notes: "",
+  };
+  assert.equal(
+    responseInput({ lines: [line] }, lines).lines[0].condition,
+    "nuevo",
+  );
+  assert.throws(
+    () =>
+      responseInput({ lines: [{ ...line, condition: "en_desarme" }] }, lines),
+    { code: "FIELDS_REQUIRED" },
+  );
+  assert.throws(
+    () => partInput(piece({ condition: "en_desarme", description: "" })),
+    { code: "FIELDS_REQUIRED" },
+  );
+});
+
+test("demo pages stay out of the sitemap and commercial markup while real listings keep their SEO", async (t) => {
+  const { service, query, actors } = await fixture(t);
+  const { publicPages } = await import("../lib/automotive/pages.js");
+  await query(
+    "UPDATE findi.stores SET auto_profile=auto_profile||'{\"demo\":true}' WHERE id='store'",
+  );
+  const demo = piece({ name: "Portalón DEMO", price: 40000 }),
+    real = piece({ name: "Pieza real", price: 50000 });
+  await service.saveParts(actors.vendor, [demo]);
+  await service.saveParts(actors.other, [real]);
+  const app = createAutoApp(service, async () => {
+    throw Error("No login required");
+  });
+  app.use(publicPages(service));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const sitemap = await (await fetch(base + "/sitemap.xml")).text();
+  assert.ok(!sitemap.includes(demo.id));
+  assert.ok(sitemap.includes(real.id));
+  const d = await fetch(base + "/piezas/" + demo.id + "/portalon-demo");
+  assert.match(d.headers.get("x-robots-tag") || "", /noindex/);
+  assert.ok(!(await d.text()).includes("application/ld+json"));
+  const r = await fetch(base + "/piezas/" + real.id + "/pieza-real");
+  assert.ok(!(r.headers.get("x-robots-tag") || "").includes("noindex"));
+  assert.ok((await r.text()).includes("application/ld+json"));
 });

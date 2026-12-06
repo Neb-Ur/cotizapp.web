@@ -49,15 +49,15 @@ export function publicPages(service: AutoService) {
   const router = Router();
   router.get('/sitemap.xml', async (_req, res) => {
     try {
-      const stores = await service.stores();
+      const stores = (await service.stores()).filter((s) => !s.demo);
       const parts = (
         await service.pool.query(
-          `SELECT p.id,p.name FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE ${service.eligible()} AND p.state='publicado' AND p.stock>0`,
+          `SELECT p.id,p.name FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE ${service.eligible()} AND p.state='publicado' AND p.stock>0 AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
         )
       ).rows;
       const donors = (
         await service.pool.query(
-          `SELECT d.id,d.make,d.model,d.year FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE ${service.eligible()} AND d.state='publicado'`,
+          `SELECT d.id,d.make,d.model,d.year FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE ${service.eligible()} AND d.state='publicado' AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
         )
       ).rows;
       const urls = [
@@ -98,32 +98,36 @@ export function publicPages(service: AutoService) {
       if (match) {
         if (match[1] === 'piezas') {
           const p = await service.part(match[2]);
+          noindex = p.store.demo;
           title = p.name;
           canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
           description = `${p.name}. ${p.condition}. ${p.store.name}, ${p.store.commune}. Confirma la aplicación con el negocio.`;
           body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'A cotizar'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
-          schema = {
-            '@context': 'https://schema.org',
-            '@type': 'Product',
-            name: p.name,
-            description,
-            sku: p.partNumber || p.id,
-            ...(p.price && p.availability !== 'vendida'
-              ? {
-                  offers: {
-                    '@type': 'Offer',
-                    priceCurrency: 'CLP',
-                    price: p.price,
-                    availability: 'https://schema.org/InStock',
-                    url: SITE + canonicalPath,
-                    seller: { '@type': 'Organization', name: p.store.name },
-                  },
-                }
-              : {}),
-          };
+          schema = p.store.demo
+            ? undefined
+            : {
+                '@context': 'https://schema.org',
+                '@type': 'Product',
+                name: p.name,
+                description,
+                sku: p.partNumber || p.id,
+                ...(p.price && p.availability !== 'vendida'
+                  ? {
+                      offers: {
+                        '@type': 'Offer',
+                        priceCurrency: 'CLP',
+                        price: p.price,
+                        availability: 'https://schema.org/InStock',
+                        url: SITE + canonicalPath,
+                        seller: { '@type': 'Organization', name: p.store.name },
+                      },
+                    }
+                  : {}),
+              };
         }
         if (match[1] === 'autos') {
           const d = await service.donor(match[2]);
+          noindex = d.store.demo;
           title = `${d.make} ${d.model} ${d.year} para repuestos`;
           canonicalPath = `/autos/${d.id}/${slug(`${d.make} ${d.model} ${d.year}`)}`;
           description = `Auto donante en ${d.store.name}. Consulta piezas publicadas y otras piezas por cotizar.`;
@@ -131,6 +135,7 @@ export function publicPages(service: AutoService) {
         }
         if (match[1] === 'negocios') {
           const s = await service.store(match[2]);
+          noindex = s.demo;
           title = s.name;
           canonicalPath = `/negocios/${s.id}/${slug(s.name)}`;
           description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, Santiago.`;

@@ -14,7 +14,7 @@ No se calculan distancias ni se solicita ubicación. El MVP no procesa pagos, pe
 
 **TODO aprobado por el propietario:** conectar el envío de avisos transaccionales de cotizaciones. La bandeja funciona y la cola conserva los eventos; no se muestra un correo como enviado si no se envió. Firebase Auth sigue enviando verificación y recuperación de contraseña.
 
-Una publicación representa una pieza física con su vehículo de referencia, condición (Buen estado / Con detalles / Para reparar o repuestos) y disponibilidad (Disponible / Vendida). No se requiere catálogo maestro ni matrices de compatibilidad. El precio puede quedar A cotizar; las fotos son reales de la pieza.
+Una publicación representa una pieza física con su vehículo de referencia, condición (Nuevo / Buen estado / Con detalles / En desarme / Para reparar o repuestos) y disponibilidad (Disponible / Vendida). No se requiere catálogo maestro ni matrices de compatibilidad. El precio puede quedar A cotizar; las fotos son reales de la pieza.
 
 ## Arquitectura
 
@@ -22,7 +22,7 @@ Angular 21 sirve la interfaz mediante Firebase Hosting. Cloud Functions de segun
 
 - Frontend: `src/app/automotive/`.
 - API y dominio: `functions/src/automotive/`.
-- Migraciones nuevas: `027`–`031`, sin modificar las históricas.
+- Migraciones nuevas: `027`–`032`, sin modificar las históricas.
 - Producción: [trovio.cl](https://trovio.cl).
 
 Operación: [PostgreSQL y Neon](docs/base-de-datos/neon.md), [fotografías en R2](docs/operacion/almacenamiento-r2.md), [Search Console](docs/operacion/search-console.md) y [privacidad y retención](docs/governance/README.md).
@@ -84,6 +84,14 @@ AUTO_VALIDATION_PORT=5012 node functions/scripts/serve-auto-validation.mjs
 
 `demo:seed` requiere ese archivo explícito, una rama demo y el emulador de Auth. Además compara el host con el origen de producción y rechaza escribir allí. Repetir la carga restaura los mismos ejemplos mediante identificadores estables, sin duplicarlos; no se ejecuta automáticamente durante un despliegue.
 
+### Demostración móvil en producción
+
+`functions/scripts/seed-production-demo.mjs` carga 32 piezas y 4 autos exclusivamente en los dos negocios DEMO previamente creados. Comparte tipos de piezas entre negocios con precios y condiciones distintas: Nuevo, Buen estado, Con detalles, En desarme y Para reparar. Deja 26 piezas disponibles, 2 vendidas, 2 borradores, 1 pausada y 1 archivada. Las imágenes son ilustraciones marcadas DEMO, no fotos de piezas reales. Las páginas demo llevan `noindex` y se excluyen del sitemap.
+
+La carga exige `--apply --production-demo`, `CONFIRM_PROJECT_ID=cotizapp-d71c8`, `DEMO_PASSWORD` en el entorno y la coincidencia del destino con la conexión de producción. Verifica los UID, correos y marcadores demo de las tres identidades de Firebase, sus perfiles SQL y los dos negocios antes de escribir. Reutiliza IDs estables y rechaza colisiones con inventario de otros dueños. Repetirla restaura los ejemplos de esos mismos IDs; no toca inventario ajeno ni crea cuentas nuevas. Se ejecuta manualmente, nunca durante un despliegue.
+
+Las pruebas `e2e/mobile-demo.spec.ts` cubren Chrome móvil y Safari/WebKit con vistas de 320–430 px: filtros, paginación, ilustraciones, detalle, lista e inventario. El circuito de solicitud y respuesta se verifica en una rama QA con Firebase Auth Emulator. El servidor local de validación se sirve en 5012 para conservar el frontend del usuario en 5010.
+
 ## Publicación y operación
 
 Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue, limpieza de tablas retiradas y smoke de producción. La migración destructiva `031` se difiere hasta comprobar que la API publicada corresponde al commit del despliegue. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
@@ -98,4 +106,4 @@ Para verificar producción sin crear datos:
 node scripts/smoke-production.mjs
 ```
 
-Los negocios se registran directamente desde Publicar mi negocio, verifican su correo y quedan activos. Los bloqueos administrativos se conservan al ingresar o repetir un registro. No se incluyen cuentas, contactos ni cotizaciones de demostración en producción.
+Los negocios se registran directamente desde Publicar mi negocio, verifican su correo y quedan activos. Los bloqueos administrativos se conservan al ingresar o repetir un registro. Por solicitud explícita del propietario hay tres cuentas demo y dos negocios identificados como DEMO en producción. No tienen permisos administrativos ni contactos reales. Las contraseñas se mantienen en Firebase Auth y no se guardan en columnas de Neon ni en Git. No se crean cotizaciones ficticias de producción para verificar despliegues.

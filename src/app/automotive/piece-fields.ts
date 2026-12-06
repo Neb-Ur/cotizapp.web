@@ -5,7 +5,8 @@ export const conditionLabel = (value: string): string =>
       con_detalles: 'Con detalles',
       para_reparar: 'Para reparar o repuestos',
       usado: 'Usado (registro anterior)',
-      nuevo: 'Nuevo (registro anterior)',
+      nuevo: 'Nuevo',
+      en_desarme: 'En desarme',
       reacondicionado: 'Reacondicionado (registro anterior)',
     }) as Record<string, string>
   )[value] || value;
@@ -40,5 +41,15 @@ export const storeStatusLabel = (value: string): string =>
       suspendido: 'Bloqueada',
       pendiente_activacion: 'Pendiente de verificar correo',
       pausado: 'Pausada por el negocio',
+    }) as Record<string, string>
+  )[value] || value;
+
+export const publicationLabel = (value: string): string =>
+  (
+    ({
+      borrador: 'Borrador',
+      publicado: 'Publicada',
+      pausado: 'Pausada',
+      archivado: 'Archivada',
     }) as Record<string, string>
   )[value] || value;

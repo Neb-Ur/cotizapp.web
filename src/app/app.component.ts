@@ -122,6 +122,14 @@ import { AutoClient, QuoteDraft } from './automotive/client';
       </section>
     }
     <main id="main" tabindex="-1" [attr.inert]="menu() ? '' : null">
+      @if (client.profile()?.demo) {
+        <div class="demo-notice" role="note">
+          <div class="container">
+            Cuenta DEMO · Datos ficticios para pruebas. Sin compras ni ventas
+            reales.
+          </div>
+        </div>
+      }
       @if (client.authError()) {
         <div class="container">
           <p role="alert" class="alert error">

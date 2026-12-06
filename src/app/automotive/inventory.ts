@@ -1,5 +1,6 @@
 import {
   conditionLabel,
+  publicationLabel,
   storeStatusLabel,
   availabilityLabel,
   vehicleMakes,
@@ -127,7 +128,7 @@ import { AsyncPage } from './shared';
                   {{ p.vehicle_year }}
                 </p>
                 <span class="pill muted"
-                  >{{ condition(p.condition) }} ·
+                  >{{ publication(p.state) }} · {{ condition(p.condition) }} ·
                   {{ availability(p.availability) }}</span
                 >
                 <p>
@@ -485,7 +486,9 @@ import { AsyncPage } from './shared';
                 }
                 <label
                   >Condición<select name="condition" [(ngModel)]="p.condition">
+                    <option value="nuevo">Nuevo</option>
                     <option value="buen_estado">Buen estado</option>
+                    <option value="en_desarme">En desarme</option>
                     <option value="con_detalles">Con detalles</option>
                     <option value="para_reparar">
                       Para reparar o repuestos
@@ -650,7 +653,9 @@ import { AsyncPage } from './shared';
                         [name]="p.id + 'condition'"
                         [(ngModel)]="p.condition"
                       >
+                        <option value="nuevo">Nuevo</option>
                         <option value="buen_estado">Buen estado</option>
+                        <option value="en_desarme">En desarme</option>
                         <option value="con_detalles">Con detalles</option>
                         <option value="para_reparar">
                           Para reparar o repuestos
@@ -718,6 +723,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   batchAuto: any = null;
   batch: any[] = [];
   condition = conditionLabel;
+  publication = publicationLabel;
   statusLabel = storeStatusLabel;
   availability = availabilityLabel;
   makes() {
@@ -1005,7 +1011,8 @@ export class InventoryPage extends AsyncPage implements OnInit {
         ...p,
         state:
           p.name.trim() &&
-          (p.condition === 'buen_estado' || p.description.trim()) &&
+          (['nuevo', 'buen_estado'].includes(p.condition) ||
+            p.description.trim()) &&
           this.batchAuto.make &&
           this.batchAuto.model &&
           this.batchAuto.year

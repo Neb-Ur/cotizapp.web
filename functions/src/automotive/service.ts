@@ -89,7 +89,7 @@ export class AutoService {
   async account(a: Actor) {
     if (a.verified) await this.activateRegisteredStore(a);
     const profile = await this.one(
-      'SELECT id,role,name,account_status,processing_blocked,auto_terms_version FROM findi.users WHERE id=$1',
+      'SELECT id,role,name,account_status,processing_blocked,auto_terms_version,api_extra FROM findi.users WHERE id=$1',
       [a.uid],
     );
     const store = await this.one(
@@ -101,6 +101,7 @@ export class AutoService {
       email: a.email,
       verified: a.verified,
       admin: a.admin,
+      demo: profile?.api_extra?.demo === true,
       name: profile?.name || '',
       accepted: profile?.auto_terms_version === TERMS_VERSION,
       status: profile?.account_status || 'nuevo',
@@ -221,6 +222,7 @@ export class AutoService {
     return {
       id: s.id,
       name: s.business_name,
+      demo: s.auto_profile?.demo === true,
       type: s.business_type,
       commune: s.commune,
       phone: s.public_phone,

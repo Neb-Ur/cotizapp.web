@@ -61,6 +61,9 @@ export class PrivatePhoto implements OnChanges, OnDestroy {
       <span class="image-label">{{ condition(part.condition) }}</span></a
     >
     <div class="part-body">
+      @if (part.store?.demo) {
+        <span class="pill demo-label">DEMO · Pieza de ejemplo</span>
+      }
       <h3>
         <a [routerLink]="['/piezas', part.id, slug(part.name)]">{{
           part.name

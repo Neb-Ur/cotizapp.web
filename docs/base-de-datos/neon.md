@@ -21,7 +21,7 @@ El esquema activo contiene **14 tablas**, más `public.findi_schema_migrations` 
 
 `users.id` conserva el UID de Firebase. Cada `auto_parts` representa una pieza de un negocio, con texto libre y condición propia. `auto_vehicle_models` aporta sugerencias sin exigir catálogo ni FK de homologación. El responsable y RUT privados, la verificación de correo y el bloqueo del negocio están en `stores`.
 
-Las migraciones 001–030 siguen siendo inmutables. `031-remove-retired-tables.sql` elimina 59 tablas ajenas al MVP, las tres vistas anteriores, las funciones sin uso y los triggers de ubicación que consultaban tablas retiradas. El registro de migraciones se conserva. La documentación del producto anterior está en la [rama histórica](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04).
+Las migraciones 001–031 siguen siendo inmutables. `032-piece-conditions.sql` amplía el CHECK de condición con `nuevo` y `en_desarme`, conservando las filas existentes. `031-remove-retired-tables.sql` elimina 59 tablas ajenas al MVP, las tres vistas anteriores, las funciones sin uso y los triggers de ubicación que consultaban tablas retiradas. El registro de migraciones se conserva. La documentación del producto anterior está en la [rama histórica](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04).
 
 La migración enumera los destinos y usa `RESTRICT`, sin `CASCADE`: una dependencia inesperada revierte toda la transacción. Conserva las filas de las 14 tablas del MVP; solo cancela avisos de invitaciones retiradas que aún estuvieran pendientes, fallidos o enviándose. Las solicitudes de incorporación y sus invitaciones ya no forman parte del registro ni de la exportación de cuenta.
 
