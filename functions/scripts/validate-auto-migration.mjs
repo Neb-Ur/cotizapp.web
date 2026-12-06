@@ -53,6 +53,7 @@ try {
       "027-automotive-mvp.sql",
       "028-automotive-delivery-integrity.sql",
       "029-simple-piece-listings.sql",
+      "030-self-service-stores.sql",
     ],
   });
   const after = await counts();

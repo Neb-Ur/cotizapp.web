@@ -9,3 +9,10 @@ La cuenta permite exportar información y solicitar su eliminación. La solicitu
 Los datos, acuerdos e imágenes del producto anterior permanecen archivados. La limpieza de archivos de main no los borra ni modifica sus respaldos. La documentación de aquella operación se conserva en la [rama histórica](https://github.com/Neb-Ur/cotizapp.web/tree/legacy/ferreterias-maestros-2026-12-04/docs/governance).
 
 Los correos de cotización permanecen como TODO aprobado. Firebase Auth conserva verificación y recuperación de acceso; las solicitudes y respuestas funcionan mediante las bandejas de Trovio.
+
+
+## Registro directo de negocios — 5 de diciembre de 2026
+
+La migración 030 conserva las tablas anteriores y agrega nombre/RUT privados del responsable, método de registro y fecha de verificación del correo. Solo titular y administración acceden al nombre y RUT; las respuestas públicas usan proyecciones explícitas. La dirección comercial es obligatoria para el alta y su publicación es optativa. El enlace del negocio admite únicamente http/https. La insignia Correo verificado describe Firebase Auth y no certifica identidad ni existencia física.
+
+El administrador puede bloquear/desbloquear con auditoría. Reingresar o repetir el alta no reactiva un negocio bloqueado. El RUT normalizado tiene unicidad entre negocios para evitar duplicación por nuevas cuentas; correcciones o recuperaciones se atienden por soporte. La política de acceso, exportación y eliminación existente se aplica también a estos datos privados.

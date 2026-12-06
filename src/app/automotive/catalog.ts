@@ -18,7 +18,7 @@ import { AsyncPage, PartCard } from './shared';
             La pieza que buscas.<br /><em>Más opciones para encontrarla.</em>
           </h1>
           <p>
-            Encuentra repuestos de desarmadurías y tiendas verificadas. O
+            Encuentra repuestos de desarmadurías y tiendas de repuestos. O
             consulta varias piezas con una sola solicitud.
           </p>
           <a class="text-link light" routerLink="/mi-lista"
@@ -265,9 +265,7 @@ import { AsyncPage, PartCard } from './shared';
           necesitan.
         </p>
       </div>
-      <a class="button" routerLink="/publicar-mi-negocio"
-        >Solicitar incorporación</a
-      >
+      <a class="button" routerLink="/publicar-mi-negocio">Crear mi negocio</a>
     </section>
   `,
 })

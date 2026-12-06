@@ -217,3 +217,53 @@ it('offers a manual quotation when a search has no inventory', async () => {
     'Cotizar lo que necesito',
   );
 });
+
+it('keeps a saved business registration and offers email verification when sending verification fails', async () => {
+  const { BusinessRegistrationPage } = await import('./business-registration');
+  const api: any = client();
+  api.user.set(null);
+  api.profile.set(null);
+  api.register = vi.fn().mockImplementation(async () => {
+    api.user.set({ uid: 'new', email: 'new@example.test' });
+    api.profile.set({ accepted: true, verified: false });
+  });
+  api.refreshProfile = vi
+    .fn()
+    .mockResolvedValue({ accepted: true, verified: false });
+  api.sendVerification = vi
+    .fn()
+    .mockRejectedValue(new Error('temporary mail failure'));
+  api.request.mockResolvedValue({
+    storeId: 'store',
+    status: 'pendiente_activacion',
+  });
+  TestBed.configureTestingModule({
+    imports: [BusinessRegistrationPage],
+    providers: [provideRouter([]), { provide: AutoClient, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(BusinessRegistrationPage);
+  const router = TestBed.inject((await import('@angular/router')).Router);
+  const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.componentInstance.email = 'new@example.test';
+  fixture.componentInstance.password = 'long-password';
+  fixture.componentInstance.value = {
+    name: 'Negocio',
+    responsibleName: 'Responsable',
+    responsibleRut: '12345678-5',
+    agreed: true,
+    authority: true,
+  };
+  await fixture.componentInstance.submit();
+  expect(api.request).toHaveBeenCalledWith(
+    '/business/register',
+    'POST',
+    expect.objectContaining({ responsibleRut: '12345678-5' }),
+    true,
+  );
+  expect(navigate).toHaveBeenCalledWith(['/verificar-correo'], {
+    queryParams: { next: '/mi-negocio' },
+  });
+  expect(fixture.componentInstance.error()).toBe('');
+});

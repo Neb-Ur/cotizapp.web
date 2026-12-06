@@ -52,6 +52,8 @@ const invalidRange = await get(
   "/api/auto/catalog?minPrice=90000&maxPrice=80000",
 );
 assert.equal(invalidRange.status, 400);
+const retired = await get("/api/auto/invitation?token=retired");
+assert.equal(retired.status, 410);
 const catalog = await get("/api/auto/catalog");
 assert.equal(catalog.status, 200);
 const items = JSON.parse(catalog.body).data.items;
@@ -60,7 +62,7 @@ const stores = await get("/api/auto/stores");
 assert.equal(stores.status, 200);
 assert.ok(
   JSON.parse(stores.body).data.every(
-    (s) => s.verified && ["desarmaduria", "repuestera"].includes(s.type),
+    (s) => s.emailVerified && ["desarmaduria", "repuestera"].includes(s.type),
   ),
 );
 const sitemap = await get("/sitemap.xml");

@@ -190,7 +190,7 @@ export class AppComponent {
           this.title,
           path,
           ROUTE_TITLES[path] || 'Trovio, repuestos para tu auto',
-          'Encuentra piezas y autos donantes. Cotiza repuestos con negocios verificados de Santiago.',
+          'Encuentra piezas y autos donantes. Cotiza repuestos con negocios con correo verificado de Santiago.',
         );
       }
     });

@@ -36,7 +36,9 @@ async function fixture(t, simple = true) {
       "026-auto-parts-catalog.sql",
       "027-automotive-mvp.sql",
       "028-automotive-delivery-integrity.sql",
-      ...(simple ? ["029-simple-piece-listings.sql"] : []),
+      ...(simple
+        ? ["029-simple-piece-listings.sql", "030-self-service-stores.sql"]
+        : []),
     ],
   });
   let next = Promise.resolve();
@@ -831,4 +833,173 @@ test("demo inventory refuses production and is reproducible without duplicate li
     ),
   );
   assert.equal((await service.donors()).length, 4);
+});
+
+const business = (extra = {}) => ({
+  name: "Tienda de prueba",
+  type: "repuestera",
+  responsibleName: "Responsable de prueba",
+  responsibleRut: "12.345.678-5",
+  address: "Calle de prueba 123",
+  commune: "Santiago",
+  phone: "+56 9 1234 5678",
+  link: "https://example.test/tienda",
+  agreed: true,
+  authority: true,
+  ...extra,
+});
+test("self-service registration activates only verified email, protects personal data and cannot bypass admin blocks", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const unverified = { ...actors.buyer, verified: false };
+  const created = await service.registerBusiness(unverified, business());
+  assert.equal(created.status, "pendiente_activacion");
+  assert.equal(
+    (await service.account(unverified)).store.auto_status,
+    "pendiente_activacion",
+  );
+  assert.ok(!(await service.stores()).some((s) => s.id === created.storeId));
+  await assert.rejects(service.saveParts(unverified, [piece()]), {
+    code: "EMAIL_UNVERIFIED",
+  });
+  assert.equal(
+    (await service.registerBusiness(unverified, business())).storeId,
+    created.storeId,
+  );
+  assert.equal(
+    (await service.account(actors.buyer)).store.auto_status,
+    "activo",
+  );
+  const publicStore = await service.store(created.storeId);
+  assert.equal(publicStore.emailVerified, true);
+  assert.equal(
+    publicStore.verified,
+    false,
+    "email verification is not a Trovio business certification",
+  );
+  assert.equal(publicStore.profile.link, "https://example.test/tienda");
+  assert.ok(!JSON.stringify(publicStore).includes("12345678-5"));
+  assert.ok(!JSON.stringify(publicStore).includes("Responsable de prueba"));
+  const admin = (await service.adminOverview(actors.admin)).stores.find(
+    (s) => s.id === created.storeId,
+  );
+  assert.equal(admin.auto_responsible_rut, "12345678-5");
+  assert.equal(admin.auto_responsible_name, "Responsable de prueba");
+  const part = piece();
+  await service.saveParts(actors.buyer, [part]);
+  await assert.rejects(
+    service.adminStore(actors.buyer, created.storeId, {
+      state: "suspendido",
+      reason: "Fraude",
+    }),
+    { code: "ADMIN_REQUIRED" },
+  );
+  await service.adminStore(actors.admin, created.storeId, {
+    state: "suspendido",
+    reason: "Reporte de posible estafa",
+  });
+  assert.equal(
+    (await service.account(actors.buyer)).store.auto_status,
+    "suspendido",
+  );
+  await service.registerBusiness(actors.buyer, business());
+  assert.equal(
+    (await service.account(actors.buyer)).store.auto_status,
+    "suspendido",
+    "repeat registration and login cannot unblock",
+  );
+  assert.ok(!(await service.stores()).some((s) => s.id === created.storeId));
+  await assert.rejects(service.part(part.id), { code: "PART_NOT_FOUND" });
+  await assert.rejects(
+    service.saveProfile(actors.buyer, { status: "activo", revision: 1 }),
+    { code: "STORE_SUSPENDED" },
+  );
+  await service.adminStore(actors.admin, created.storeId, {
+    state: "activo",
+    reason: "Problema resuelto",
+  });
+  assert.equal((await service.part(part.id)).store.id, created.storeId);
+  assert.equal(
+    (
+      await query(
+        "SELECT count(*)::int AS n FROM findi.stores WHERE owner_id=$1",
+        [actors.buyer.uid],
+      )
+    ).rows[0].n,
+    1,
+  );
+});
+test("business validation rejects invalid RUT, unsafe links, changed registration and duplicate responsible identities", async (t) => {
+  const { rut, businessInput } = await import("../lib/automotive/domain.js");
+  assert.equal(rut("12.345.678-5"), "12345678-5");
+  assert.equal(rut("10.000.013-K"), "10000013-K");
+  assert.throws(() => rut("12.345.678-9"), { code: "FIELDS_REQUIRED" });
+  assert.throws(
+    () => businessInput(business({ link: "javascript:alert(1)" })),
+    { code: "FIELDS_REQUIRED" },
+  );
+  const { service, actors, query } = await fixture(t);
+  await service.registerBusiness(actors.buyer, business());
+  await assert.rejects(
+    service.registerBusiness(actors.buyer, business({ name: "Otra" })),
+    { code: "OWNER_HAS_STORE" },
+  );
+  await query(
+    "INSERT INTO findi.users(id,role,name,email,auto_terms_version) VALUES('duplicate','comprador','Another','other2@example.test',$1)",
+    [TERMS_VERSION],
+  );
+  const duplicate = {
+    ...actors.buyer,
+    uid: "duplicate",
+    email: "other2@example.test",
+  };
+  await assert.rejects(service.registerBusiness(duplicate, business()), {
+    code: "RESPONSIBLE_EXISTS",
+  });
+});
+test("blocking before email verification survives verification and admins can release into pending email", async (t) => {
+  const { service, actors } = await fixture(t);
+  const created = await service.registerBusiness(
+    { ...actors.buyer, verified: false },
+    business(),
+  );
+  await service.adminStore(actors.admin, created.storeId, {
+    state: "suspendido",
+    reason: "Revisar",
+  });
+  await assert.rejects(
+    service.adminStore(actors.admin, created.storeId, {
+      state: "activo",
+      reason: "Habilitar",
+    }),
+    { code: "FIELDS_REQUIRED" },
+  );
+  assert.equal(
+    (await service.account(actors.buyer)).store.auto_status,
+    "suspendido",
+  );
+  await service.adminStore(actors.admin, created.storeId, {
+    state: "pendiente_activacion",
+    reason: "Permitir verificación",
+  });
+  assert.equal(
+    (await service.account(actors.buyer)).store.auto_status,
+    "activo",
+  );
+});
+
+test("an owner can finish a legacy pending store without losing inventory or obtaining another store", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const original = piece();
+  await service.saveParts(actors.vendor, [original]);
+  await query(
+    "UPDATE findi.stores SET auto_status='pendiente_activacion',auto_verified_at=NULL,auto_email_verified_at=NULL WHERE id='store'",
+  );
+  const upgraded = await service.registerBusiness(actors.vendor, business());
+  assert.equal(upgraded.storeId, "store");
+  assert.equal(upgraded.status, "activo");
+  assert.equal((await service.part(original.id)).store.id, "store");
+  assert.equal(
+    (await service.account(actors.vendor)).store.auto_registration_method,
+    "self_service",
+  );
 });

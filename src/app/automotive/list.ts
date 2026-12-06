@@ -211,7 +211,7 @@ import { AsyncPage, PrivatePhoto } from './shared';
                         ? 'Declara atender esta marca'
                         : 'Consulta si atiende este vehículo'
                     }}</span
-                  ><small>✓ Verificado</small></span
+                  ><small>Correo verificado</small></span
                 ></label
               >
             } @empty {

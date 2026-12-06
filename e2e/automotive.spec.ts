@@ -294,75 +294,57 @@ test('one buyer request reaches two sellers and presents partial versus complete
   ).toBeVisible();
 });
 
-test('business application, admin review, buyer registration, verification and one-use activation work together', async ({
+test('direct business signup verifies email and admin blocks and unblocks without losing inventory', async ({
   browser,
   page,
 }, info) => {
-  const nonce = Date.now().toString();
-  const name = 'Negocio invitado ' + info.project.name + ' ' + nonce;
-  const email = 'invitado-' + nonce + '@example.test';
+  const nonce = Date.now().toString(),
+    name = 'Negocio directo ' + info.project.name + ' ' + nonce;
+  const email = 'negocio-' + nonce + '@example.test';
+  const digits = String(10000000 + Number(nonce.slice(-7)));
+  const remainder =
+    11 -
+    ([...digits]
+      .reverse()
+      .reduce((sum, n, i) => sum + Number(n) * (2 + (i % 6)), 0) %
+      11);
+  const rut =
+    digits +
+    '-' +
+    (remainder === 11 ? '0' : remainder === 10 ? 'K' : String(remainder));
   await open(page, '/publicar-mi-negocio');
-  await page.getByLabel('Nombre comercial', { exact: true }).fill(name);
+  await page
+    .getByLabel('Nombre completo del responsable', { exact: true })
+    .fill('Responsable de validación');
+  await page.getByLabel('RUT del responsable', { exact: true }).fill(rut);
+  await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByLabel('Nombre del negocio', { exact: true }).fill(name);
   await page
     .getByRole('combobox', { name: 'Tipo de negocio', exact: true })
     .selectOption('repuestera');
   await page
-    .getByRole('combobox', { name: 'Comuna de operación', exact: true })
+    .getByLabel('Dirección del negocio', { exact: true })
+    .fill('Dirección de fixture 123');
+  await page
+    .getByRole('combobox', { name: 'Comuna', exact: true })
     .selectOption('Santiago');
   await page
-    .getByLabel('Nombre del contacto', { exact: true })
-    .fill('Responsable de validación');
-  await page.getByLabel('Correo del responsable', { exact: true }).fill(email);
-  await page
-    .getByLabel('Teléfono comercial', { exact: true })
+    .getByLabel('Teléfono del negocio', { exact: true })
     .fill('56912345678');
+  await page.locator('input[name=link]').fill('https://example.test/perfil');
+  await page.getByRole('checkbox', { name: /Soy el responsable/ }).check();
   await page
-    .getByRole('button', { name: 'Solicitar incorporación', exact: true })
+    .getByRole('checkbox', { name: /Acepto los términos de publicación/ })
+    .check();
+  await page
+    .getByRole('button', { name: 'Crear mi negocio', exact: true })
     .click();
-  await expect(
-    page.getByRole('heading', { name: 'Vamos a conocernos' }),
-  ).toBeVisible();
-  const adminContext = await browser.newContext({
-    viewport: info.project.use.viewport,
-  });
-  const admin = await adminContext.newPage();
-  await login(admin, 'mvp-admin', '/admin');
-  const application = admin.locator('article.panel').filter({ hasText: name });
-  await application.getByRole('button', { name: 'Revisar solicitud' }).click();
-  const dialog = admin.getByRole('dialog');
-  await dialog
-    .getByRole('combobox', { name: 'Estado', exact: true })
-    .selectOption('aprobada');
-  await dialog.getByLabel('Identificación comercial o RUT').fill('QA-' + nonce);
-  await dialog
-    .getByLabel('Evidencia mínima de verificación')
-    .fill(
-      'Negocio ficticio del entorno aislado. Contacto y representación de fixture comprobados.',
-    );
-  const approval = admin.waitForResponse(
-    (r) =>
-      r.url().includes('/api/auto/admin/applications/') &&
-      r.request().method() === 'PUT',
-  );
-  await dialog.getByRole('button', { name: 'Guardar revisión' }).click();
-  const approved = await approval;
-  expect(approved.status()).toBe(200);
-  const invitation = (await approved.json()).data.invitationUrl;
-  expect(invitation).toContain('/invitacion?token=');
-  await expect(
-    admin.getByRole('button', { name: 'Copiar invitación' }).last(),
-  ).toBeVisible();
-  await adminContext.close();
-  const parsed = new URL(invitation);
-  await open(page, parsed.pathname + parsed.search);
-  await page.getByRole('link', { name: 'Crear cuenta', exact: true }).click();
-  await page
-    .getByLabel('Nombre o alias', { exact: true })
-    .fill('Responsable invitado');
-  await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('checkbox', { name: /Acepto los términos/ }).check();
-  await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+  await expect(page).toHaveURL(/verificar-correo/);
+  const before = (await (await page.request.get('/api/auto/stores')).json())
+    .data;
+  expect(before.some((s: any) => s.name === name)).toBe(false);
+  await page.goto('/mi-negocio');
   await expect(page).toHaveURL(/verificar-correo/);
   const codes = await (
     await page.request.get(
@@ -373,52 +355,96 @@ test('business application, admin review, buyer registration, verification and o
     (c: any) => c.email === email && c.requestType === 'VERIFY_EMAIL',
   );
   expect(verification).toBeTruthy();
-  const applied = await page.request.post(
-    'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=local-test',
-    { data: { oobCode: verification.oobCode } },
-  );
-  expect(applied.status()).toBe(200);
+  expect(
+    (
+      await page.request.post(
+        'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=local-test',
+        { data: { oobCode: verification.oobCode } },
+      )
+    ).status(),
+  ).toBe(200);
   await page
     .getByRole('button', { name: 'Ya verifiqué mi correo', exact: true })
     .click();
-  await expect(page).toHaveURL(/invitacion\?token=/);
-  await expect(
-    page.getByRole('heading', { name: name, exact: true }),
-  ).toBeVisible();
-  await page
-    .getByLabel('Dirección comercial para verificación', { exact: true })
-    .fill('Dirección ficticia solo en validación');
-  await page
-    .getByLabel('Teléfono comercial', { exact: true })
-    .fill('56912345678');
-  await page
-    .getByRole('checkbox', {
-      name: 'Tengo autorización para representar a este negocio.',
-      exact: true,
-    })
-    .check();
-  await page
-    .getByRole('checkbox', { name: /Acepto las condiciones de publicación/ })
-    .check();
-  await page
-    .getByRole('button', { name: 'Activar y agregar inventario' })
-    .click();
   await expect(page).toHaveURL(/mi-negocio/);
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  const store = (
+    await (await page.request.get('/api/auto/stores')).json()
+  ).data.find((s: any) => s.name === name);
+  expect(store).toBeTruthy();
+  expect(store.emailVerified).toBe(true);
+  expect(store.verified).toBe(false);
+  expect(JSON.stringify(store)).not.toContain(rut);
+  expect(JSON.stringify(store)).not.toContain('Responsable de validación');
+  expect(JSON.stringify(store)).not.toContain(email);
+  await page
+    .getByRole('button', { name: '+ Agregar pieza suelta', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByLabel('Nombre de la pieza', { exact: true })
+    .fill('Pieza registro directo ' + nonce);
+  await dialog.getByLabel('Marca del vehículo', { exact: true }).fill('Toyota');
+  await dialog.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
+  await dialog.getByLabel('Año del vehículo', { exact: true }).fill('2014');
+  await dialog
+    .getByRole('combobox', { name: 'Estado de publicación', exact: true })
+    .selectOption('publicado');
+  await dialog
+    .getByRole('button', { name: 'Guardar pieza', exact: true })
+    .click();
   await expect(
-    page.getByRole('heading', { name: name, exact: true }),
+    dialog.getByText('Pieza guardada.', { exact: true }),
   ).toBeVisible();
-  const publicStores = await (
-    await page.request.get('/api/auto/stores')
-  ).json();
-  const publicStore = publicStores.data.find((s: any) => s.name === name);
-  expect(publicStore).toBeTruthy();
-  expect(JSON.stringify(publicStore)).not.toContain(email);
-  expect(JSON.stringify(publicStore)).not.toContain('QA-' + nonce);
-  expect(JSON.stringify(publicStore)).not.toContain('Dirección ficticia');
+  page.once('dialog', (d) => d.accept());
+  await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  const context = await browser.newContext({
+    viewport: info.project.use.viewport,
+  });
+  const admin = await context.newPage();
+  await login(admin, 'mvp-admin', '/admin');
+  const card = admin.locator('article.panel').filter({ hasText: name });
+  await expect(card).toContainText(rut);
+  const block = admin.waitForResponse(
+    (r) =>
+      r.url().includes('/api/auto/admin/stores/') &&
+      r.request().method() === 'PUT',
+  );
+  admin.once('dialog', (d) => d.accept('Reporte ficticio de QA'));
+  await card
+    .getByRole('button', { name: 'Bloquear tienda', exact: true })
+    .click();
+  expect((await block).status()).toBe(200);
+  expect(
+    (await page.request.get('/api/auto/stores/' + store.id)).status(),
+  ).toBe(404);
+  await page.reload();
+  await expect(
+    page.getByText(/El negocio fue bloqueado por administración/),
+  ).toBeVisible();
+  const unblock = admin.waitForResponse(
+    (r) =>
+      r.url().includes('/api/auto/admin/stores/') &&
+      r.request().method() === 'PUT',
+  );
+  admin.once('dialog', (d) => d.accept('Revisión ficticia resuelta'));
+  await card
+    .getByRole('button', { name: 'Desbloquear tienda', exact: true })
+    .click();
+  expect((await unblock).status()).toBe(200);
+  const restored = await page.request.get('/api/auto/stores/' + store.id);
+  expect(restored.status()).toBe(200);
+  expect((await restored.json()).data.inventory.items.length).toBe(1);
+  expect(
+    (await page.request.get('/api/auto/invitation?token=retired')).status(),
+  ).toBe(410);
+  await page.reload();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await page.screenshot({
-    path: `tmp/automotive/screenshots/${info.project.name}-onboarded.png`,
+    path: `tmp/automotive/screenshots/${info.project.name}-self-service.png`,
     fullPage: true,
   });
+  await context.close();
 });
 
 test('independent portalones filter by exact vehicle, condition and price, with explicit broader search', async ({

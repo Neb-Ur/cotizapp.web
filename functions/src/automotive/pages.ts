@@ -84,9 +84,9 @@ export function publicPages(service: AutoService) {
       return res.status(404).end();
     let title = 'Repuestos y desarmadurías en Santiago',
       description =
-        'Encuentra piezas y autos donantes. Cotiza repuestos con negocios verificados de Santiago.',
+        'Encuentra piezas y autos donantes. Cotiza repuestos con negocios con correo verificado de Santiago.',
       body =
-        '<h1>Repuestos para tu auto en Santiago</h1><p>Busca una pieza o cotiza varias con negocios verificados.</p><a href="/buscar">Buscar repuestos</a> <a href="/mi-lista">Cotizar varias piezas</a>',
+        '<h1>Repuestos para tu auto en Santiago</h1><p>Busca una pieza o cotiza varias con negocios con correo verificado.</p><a href="/buscar">Buscar repuestos</a> <a href="/mi-lista">Cotizar varias piezas</a>',
       noindex = false,
       status = 200,
       schema: any;
@@ -133,7 +133,7 @@ export function publicPages(service: AutoService) {
           const s = await service.store(match[2]);
           title = s.name;
           canonicalPath = `/negocios/${s.id}/${slug(s.name)}`;
-          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} verificada en ${s.commune}, Santiago.`;
+          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, Santiago.`;
           body = `<h1>${escape(s.name)}</h1><p>${escape(description)}</p><p>${escape(s.profile.pickup)}</p><ul>${s.inventory.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
         }
       } else if (['/', '/buscar', '/repuestos'].includes(req.path)) {
@@ -142,7 +142,7 @@ export function publicPages(service: AutoService) {
         body += `<ul>${catalog.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul>`;
       } else if (req.path === '/negocios') {
         const stores = await service.stores();
-        title = 'Negocios de repuestos verificados en Santiago';
+        title = 'Negocios de repuestos publicados en Santiago';
         body = `<h1>${title}</h1><ul>${stores.map((s) => `<li><a href="/negocios/${s.id}/${slug(s.name)}">${escape(s.name)}</a> — ${escape(s.commune)}</li>`).join('')}</ul>`;
       } else if (
         [

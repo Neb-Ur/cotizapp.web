@@ -4,11 +4,13 @@ Estado: implementado con el ajuste de alcance y la simplificación de inventario
 
 Ajuste aprobado por el propietario durante la implementación: dejar como **TODO** el envío de correos transaccionales. Las solicitudes y respuestas se consultan en las bandejas de Trovio; administración comparte las invitaciones manualmente. Verificación y recuperación siguen funcionando con Firebase Auth. El resto de los flujos del MVP se implementa y verifica en esta entrega. Véase el [informe de validación](../qa/automotive-mvp-2026-12-04.md).
 
-Trovio permitirá encontrar repuestos y solicitar precios a desarmadurías y tiendas de repuestos verificadas con operación en Santiago. El comprador podrá buscar, contactar y preparar una lista sin cuenta. Para enviar esa lista a varios negocios y recibir respuestas ordenadas necesitará una cuenta con correo verificado. El negocio podrá publicar un auto donante, cargar sus piezas rápidamente o agregar repuestos sueltos.
+Trovio permitirá encontrar repuestos y solicitar precios a desarmadurías y tiendas de repuestos con correo verificado y operación en Santiago. El comprador podrá buscar, contactar y preparar una lista sin cuenta. Para enviar esa lista a varios negocios y recibir respuestas ordenadas necesitará una cuenta con correo verificado. El negocio podrá publicar un auto donante, cargar sus piezas rápidamente o agregar repuestos sueltos.
 
 El valor inicial consiste en describir una necesidad una vez, consultar varios negocios y distinguir quién tiene cada pieza, cuánto cuesta y qué falta confirmar. El MVP incluye el recorrido completo de solicitud y respuesta. La compraventa se coordina directamente con el negocio; pagos, reservas, transporte y cercanía quedan fuera.
 
 La funcionalidad de ferreterías y maestros se conservará en una rama histórica. El objetivo de `main` será exclusivamente el producto automotriz. Este RFC define el resultado implementado y su transición; las comprobaciones técnicas se documentan por separado del piloto con negocios reales.
+
+Ajuste aprobado el 5 de diciembre de 2026: el registro de negocios es directo, sin solicitud de incorporación, revisión ni invitación. Se verifica el correo antes de habilitar la tienda. El nombre y RUT del responsable son privados para titular y administración; el administrador puede bloquear/desbloquear tiendas. Este ajuste sustituye cualquier referencia histórica a aprobación previa o insignia de negocio certificado.
 
 ## 1 Decisiones de producto
 
@@ -18,7 +20,7 @@ La funcionalidad de ferreterías y maestros se conservará en una rama históric
 | Compradores | Personas, mecánicos y quienes compran repuestos para terceros usan la misma cuenta | Su necesidad inicial es encontrar y cotizar piezas |
 | Acceso público | Buscar, ver piezas y autos, ver negocios, llamar y abrir WhatsApp sin iniciar sesión | Entregar valor desde la primera visita |
 | Registro de compradores | Voluntario al explorar; requerido al enviar una solicitud dentro de Trovio | Poder entregar respuestas privadas y controlar abusos |
-| Registro de vendedores | Solicitud pública, revisión manual e invitación vinculada al correo verificado | Comprobar quién representa al negocio antes de publicar |
+| Registro de vendedores | Registro directo y verificación de correo; administración bloquea/desbloquea posteriormente | Reducir la carga de alta y mantener moderación |
 | Carga de inventario | Crear desde un auto donante o agregar una pieza suelta | Servir tanto al patio de desarme como a la repuestera |
 | Catálogo maestro | Tipos de piezas sugeridos; sin aprobación de una ficha maestra por publicación | Evitar que la carga dependa de Trovio |
 | Precios | Precio informado en CLP o etiqueta explícita «A cotizar» | Publicar inventario útil aunque el vendedor aún no tenga un precio |
@@ -94,50 +96,19 @@ Si el correo ya tiene cuenta, se ofrece ingresar o recuperar la contraseña. Los
 
 No se exige una cuenta de WhatsApp para usar Trovio. El correo verificado y la bandeja permiten completar la cotización.
 
-## 5 Incorporación y verificación de negocios
+## 5 Registro directo y moderación de negocios
 
-La entrada pública será «Publicar mi negocio». Abrirá una solicitud de incorporación, sin crear todavía una cuenta vendedora ni pedir contraseña. Si el negocio llega por teléfono o WhatsApp, el equipo registrará la misma solicitud y seguirá el mismo proceso.
+Publicar mi negocio permite crear cuenta y negocio en un solo recorrido, o usar una cuenta existente. El formulario pide nombre completo y RUT del responsable, nombre comercial, tipo (desarmaduría o tienda), dirección, comuna y teléfono. Un enlace web/perfil y WhatsApp son opcionales. Incluye aceptación de condiciones y declaración de representación.
 
-### Solicitud y revisión
+El servidor valida formato y dígito verificador del RUT, y enlaces http/https. El RUT no equivale a identidad verificada: no se consulta una certificación oficial ni se certifica el negocio. Cada cuenta administra un negocio y el RUT del responsable no puede repetirse entre negocios automotrices. Un caso de acceso o RUT ya utilizado se gestiona mediante soporte.
 
-La solicitud pedirá nombre comercial, tipo de negocio (`desarmaduria` o `repuestera`), comuna de operación en Santiago, nombre del contacto, correo y teléfono comercial. Las marcas que atiende y un enlace a su presencia comercial serán opcionales. Se mostrará un comprobante de recepción con un plazo orientativo del piloto de dos días hábiles para el primer contacto.
+La cuenta y el negocio se guardan antes de enviar el correo, para que un fallo de envío no pierda datos. El negocio permanece pendiente y oculto hasta verificar correo en Firebase Auth. Al regresar y refrescar la sesión se activa sin intervención del administrador. Una cuenta con correo ya verificado crea el negocio activo inmediatamente. El panel exige correo verificado para administrar inventario.
 
-Administración comprobará el contacto por un canal comercial, la existencia y ubicación del negocio y la autorización del responsable. Antes de aprobar registrará su identificación comercial o RUT de manera privada y la evidencia mínima de revisión. Esa información no se publicará en perfiles, búsquedas ni correos de cotización. No se pedirá subir documentos de identidad en el formulario público.
+Administración ve responsable, RUT, correo y dirección y puede bloquear o desbloquear con un motivo registrado. Bloquear oculta perfil, contacto, piezas y autos e impide nuevas escrituras y respuestas; conserva inventario e historial. Iniciar sesión, volver a verificar correo, repetir el registro o cambiar el perfil no elimina el bloqueo. Si el bloqueo ocurrió antes de verificar correo, el desbloqueo puede devolver el negocio a pendiente hasta completar esa verificación.
 
-| Estado de la solicitud | Acción disponible | Resultado |
-| --- | --- | --- |
-| Recibida | Administración la toma | En revisión |
-| En revisión | Pedir información, aprobar o rechazar con motivo | Información pendiente, aprobada o rechazada |
-| Información pendiente | El equipo incorpora la respuesta y retoma la revisión | En revisión |
-| Aprobada | Emitir una invitación | Negocio pendiente de activación |
-| Rechazada | Informar motivo y canal para corregir antecedentes | Sin permisos ni publicaciones |
+El nombre y RUT del responsable nunca se incluyen en fichas públicas, catálogo, directorio o metadatos. La dirección se publica solo si el responsable marca esa opción. La insignia pública dice Correo verificado y no implica aprobación de Trovio sobre identidad, negocio o piezas.
 
-Las respuestas públicas serán genéricas para no exponer solicitudes anteriores de otro contacto. Administración podrá detectar duplicados por identificación comercial, correo y teléfono. Un segundo solicitante no podrá apropiarse de un negocio ya registrado; deberá resolverse con su responsable.
-
-### Invitación y primer ingreso
-
-1. Administración aprueba el negocio y emite una invitación de un solo uso, asociada al correo aprobado y con vencimiento de siete días.
-2. El responsable ingresa o crea su cuenta. El correo verificado debe coincidir con el de la invitación; no se crea una segunda identidad si ya compra en Trovio.
-3. Acepta las condiciones de publicación y declara que representa al negocio. Las nuevas condiciones automotrices tendrán su propia versión; una aceptación histórica de ferretería no las sustituye.
-4. Confirma nombre público, tipo, comuna, teléfono comercial, WhatsApp si lo tiene y modalidad de retiro. Se registra la dirección comercial para verificación; puede publicar la dirección o indicar «Retiro coordinado en [comuna]» si opera mediante una bodega.
-5. El servidor verifica invitación, correo, aceptación y contacto. El negocio queda activo y entra a «Agregar auto» o «Agregar pieza».
-
-La verificación ocurre antes de invitar. Completar el primer ingreso activa el negocio sin una segunda revisión de cada publicación. Trovio podrá ayudar con la carga inicial usando una acción administrativa registrada, sin establecer contraseñas ni aceptar condiciones en nombre del responsable.
-
-Una invitación vencida puede reemitirse y revoca la anterior. La aprobación por sí sola no publica un perfil incompleto. Los tokens se almacenan mediante hash y no aparecerán en registros ni analítica.
-
-### Estado operativo del negocio
-
-| Estado | Perfil e inventario públicos | Operación privada |
-| --- | --- | --- |
-| Pendiente de activación | Ocultos | Completar incorporación |
-| Activo | Publicados según el estado de cada elemento | Cargar inventario y recibir o responder solicitudes |
-| Pausado por su responsable | Ocultos; no recibe nuevas solicitudes | Editar borradores, consultar y responder solicitudes abiertas anteriores |
-| Suspendido por administración | Ocultos; contacto retirado | Consulta limitada y canal de soporte; sin nuevas respuestas ni publicaciones |
-
-Cambiar responsable, identificación comercial o domicilio de operación requiere revisión administrativa. Cambiar teléfono requiere comprobar el nuevo canal antes de hacerlo público; mientras tanto puede conservarse el contacto anterior verificado.
-
-La insignia dirá «Negocio verificado por Trovio» y explicará que se revisaron el negocio y su contacto. No certificará el estado mecánico ni la compatibilidad de cada pieza.
+Los endpoints antiguos de solicitudes, invitaciones y revisión de incorporación devuelven 410. Las tablas históricas se conservan para trazabilidad y exportación; no se eliminan usuarios, tiendas, inventario ni respuestas existentes. Los negocios activados por el flujo anterior conservan acceso y sus bloqueos vigentes.
 
 ## 6 Organización de autos y piezas
 
@@ -445,7 +416,7 @@ La reversión usará un respaldo y una versión compatibles, con conciliación d
 | 3 Cotizaciones completas | Borrador local, destinatarios, envío, respuestas parciales, comparación, avisos y cierre |
 | 4 Corte de dominio y piloto | `main` sin funcionalidad de construcción, datos anteriores archivados, rutas y cachés actualizados, flujos verificados y piloto operativo |
 
-Estas entregas ordenan la implementación. El lanzamiento del MVP requiere completarlas; publicar únicamente el catálogo de la entrega 2 no cubre el alcance de este RFC. El proveedor de correo transaccional queda como TODO aprobado. La incorporación de los primeros negocios reales se realiza con el flujo administrativo del piloto, sin datos de demostración ni búsqueda geográfica.
+Estas entregas ordenan la implementación. El lanzamiento del MVP requiere completarlas; publicar únicamente el catálogo de la entrega 2 no cubre el alcance de este RFC. El proveedor de correo transaccional queda como TODO aprobado. La incorporación de los primeros negocios reales se realiza mediante registro directo y correo verificado, sin datos de demostración ni búsqueda geográfica.
 
 ## 15 Criterios de aceptación
 
@@ -455,8 +426,8 @@ Estas entregas ordenan la implementación. El lanzamiento del MVP requiere compl
 | No existe la pieza en catálogo | Puede describirla, seleccionar negocios y preparar una solicitud |
 | Lista con varias piezas | Conserva cantidades, lados, contexto del vehículo y líneas manuales al crear cuenta y verificar correo |
 | Correo sin verificar | Puede explorar; el backend rechaza el envío y conserva el contexto |
-| Negocio se incorpora | La solicitud no otorga permisos; solo la revisión, invitación válida y activación habilitan publicación |
-| Invitación repetida o de otro correo | No vincula el negocio ni modifica al propietario |
+| Negocio se registra | Sus datos quedan guardados; verificar correo activa el negocio sin revisión ni invitación previa |
+| Enlace o endpoint de incorporación anterior | Devuelve retirada 410 o dirige al registro nuevo; no concede permisos |
 | Responsable ya comprador | Conserva su identidad y sus solicitudes; accede además a su negocio |
 | Alta de auto sin inventario completo | Publica el auto con piezas por consultar sin generar existencias ficticias |
 | Lote con cinco piezas completas y una incompleta | Publica cinco, conserva la otra como borrador y comunica el resultado |
@@ -471,7 +442,7 @@ Estas entregas ordenan la implementación. El lanzamiento del MVP requiere compl
 | Dos sesiones editan el mismo inventario | Se detecta conflicto de versión y no se pierden cambios silenciosamente |
 | Correo transaccional — TODO aprobado | La bandeja mantiene la solicitud; la cola conserva el aviso sin marcarlo enviado. El contrato de reintentos se prueba con transporte simulado, pendiente de integración real |
 | Cuenta intenta leer o editar otro recurso | La API rechaza acceso a inventario, solicitudes, respuestas, contactos y adjuntos ajenos |
-| Negocio suspendido | Desaparece del catálogo y de destinatarios; sus respuestas se retiran sin afectar las de otros negocios |
+| Negocio bloqueado | Desaparece del catálogo y de destinatarios; sus respuestas se retiran sin afectar las de otros negocios |
 | Solicitud cerrada o cancelada | No admite nuevas respuestas y detiene recordatorios |
 | Cierre de sesión en dispositivo compartido | Las respuestas y datos privados de la cuenta dejan de estar accesibles |
 | Dominio anterior | No hay flujo funcional de maestro o ferretería en `main`; la rama histórica permite recuperar el código |

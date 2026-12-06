@@ -32,3 +32,13 @@ export const vehicleModels = (config: any, make: string): string[] =>
         .map((v: any) => v.model),
     ),
   ].sort((a, b) => a.localeCompare(b, 'es'));
+
+export const storeStatusLabel = (value: string): string =>
+  (
+    ({
+      activo: 'Desbloqueada',
+      suspendido: 'Bloqueada',
+      pendiente_activacion: 'Pendiente de verificar correo',
+      pausado: 'Pausada por el negocio',
+    }) as Record<string, string>
+  )[value] || value;

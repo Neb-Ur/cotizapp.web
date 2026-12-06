@@ -80,6 +80,7 @@ async function main() {
           "027-automotive-mvp.sql",
           "028-automotive-delivery-integrity.sql",
           "029-simple-piece-listings.sql",
+          "030-self-service-stores.sql",
         ],
       });
       console.log(

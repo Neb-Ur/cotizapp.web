@@ -134,7 +134,7 @@ import { AsyncPage, PartCard } from './shared';
           }
         </div>
       } @else {
-        <span class="pill">✓ Negocio verificado por Trovio</span>
+        <span class="pill">✓ Correo del responsable verificado</span>
         <h1>{{ value.name }}</h1>
         <p>
           {{
@@ -148,6 +148,16 @@ import { AsyncPage, PartCard } from './shared';
         }
         @if (value.profile.hours) {
           <p>Horario: {{ value.profile.hours }}</p>
+        }
+        @if (value.profile.link) {
+          <p>
+            <a
+              [href]="value.profile.link"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Sitio web o perfil del negocio</a
+            >
+          </p>
         }
         @if (value.profile.brands?.length) {
           <p>Marcas que atiende: {{ value.profile.brands.join(', ') }}</p>
@@ -180,7 +190,7 @@ import { AsyncPage, PartCard } from './shared';
                 >{{ business.name }}</a
               >
             </h2>
-            <p>✓ Negocio verificado · {{ business.commune }}</p>
+            <p>✓ Correo verificado · {{ business.commune }}</p>
             <p>{{ business.profile.pickup }}</p>
           </div>
           <div class="actions">
@@ -207,9 +217,9 @@ import { AsyncPage, PartCard } from './shared';
             </button>
           </div>
           <small
-            >Verificamos la existencia y el contacto del negocio. Confirma
-            condición, aplicación y disponibilidad de la pieza
-            directamente.</small
+            >El responsable verificó su correo. Trovio no certifica su identidad
+            ni el estado de las piezas. Confirma condición, aplicación y
+            disponibilidad de la pieza directamente.</small
           >
         </aside>
       }
@@ -260,7 +270,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         `/${this.kind}/${value.id}/${slug(label)}`,
         label,
         this.kind === 'negocios'
-          ? `Negocio verificado en ${value.commune}, Santiago.`
+          ? `Negocio con correo verificado en ${value.commune}, Santiago.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
       this.store.set(this.kind === 'negocios' ? value : value.store);
@@ -340,8 +350,8 @@ export class DetailPage extends AsyncPage implements OnInit {
     <span class="eyebrow">Santiago</span>
     <h1>Negocios para encontrar tu repuesto</h1>
     <p>
-      Desarmadurías y tiendas de repuestos verificadas, con contacto comercial
-      directo.
+      Desarmadurías y tiendas de repuestos con correo verificado, con contacto
+      comercial directo.
     </p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
@@ -352,7 +362,7 @@ export class DetailPage extends AsyncPage implements OnInit {
     <div class="card-grid space-top">
       @for (store of stores(); track store.id) {
         <article class="donor-card">
-          <span class="pill">✓ Negocio verificado</span>
+          <span class="pill">✓ Correo verificado</span>
           <h2>
             <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
               store.name
@@ -377,9 +387,10 @@ export class DetailPage extends AsyncPage implements OnInit {
         <div class="empty">
           <h2>Estamos incorporando negocios</h2>
           <p>
-            El catálogo se abrirá con negocios verificados e inventario real.
+            El catálogo se abrirá con negocios con correo verificado e
+            inventario real.
           </p>
-          <a routerLink="/publicar-mi-negocio">Solicitar incorporación</a>
+          <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
         </div>
       }
     </div>

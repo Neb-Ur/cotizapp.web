@@ -1,5 +1,6 @@
 import {
   conditionLabel,
+  storeStatusLabel,
   availabilityLabel,
   vehicleMakes,
   vehicleModels,
@@ -21,7 +22,7 @@ import { AsyncPage } from './shared';
         <span class="eyebrow">Tu negocio en Trovio</span>
         <h1>{{ data()?.store.name || 'Mi inventario' }}</h1>
         @if (data()) {
-          <span class="pill">{{ data().store.status }}</span>
+          <span class="pill">{{ statusLabel(data().store.status) }}</span>
         }
       </div>
       <div class="actions">
@@ -61,13 +62,14 @@ import { AsyncPage } from './shared';
     @if (data(); as d) {
       @if (d.store.status === 'pendiente_activacion') {
         <p class="alert">
-          Tu negocio debe completar la verificación y aceptar su invitación para
-          publicar. <a routerLink="/contacto">Contacta a Trovio</a>.
+          Verifica el correo de tu cuenta para activar y publicar tu negocio.
+          <a routerLink="/contacto">Contacta a Trovio</a>.
         </p>
       }
       @if (d.store.status === 'suspendido') {
         <p class="alert error">
-          El negocio está en revisión. Puedes consultar tu inventario y
+          El negocio fue bloqueado por administración. Puedes consultar tu
+          inventario y
           <a routerLink="/contacto">contactar a soporte</a>; las publicaciones y
           respuestas están suspendidas.
         </p>
@@ -198,7 +200,15 @@ import { AsyncPage } from './shared';
       } @else {
         <form class="panel narrow" (ngSubmit)="saveProfile()">
           <h2>Contacto y operación</h2>
-          <p>✓ Negocio verificado · {{ d.store.commune }}</p>
+          @if (d.store.private.responsibleRut) {
+            <p class="muted">
+              Datos privados del responsable:
+              {{ d.store.private.responsibleName }} · RUT
+              {{ d.store.private.responsibleRut }}. Solo tu negocio y
+              administración pueden verlos.
+            </p>
+          }
+          <p>✓ Correo verificado · {{ d.store.commune }}</p>
           <label
             >Teléfono comercial<input
               name="profilePhone"
@@ -236,7 +246,10 @@ import { AsyncPage } from './shared';
               <option value="activo">Activa</option>
               <option value="pausado">Pausada temporalmente</option>
             </select></label
-          ><button class="button" [disabled]="busy()">
+          ><button
+            class="button"
+            [disabled]="busy() || data()?.store.status === 'suspendido'"
+          >
             Guardar datos del negocio
           </button>
           <p>
@@ -271,7 +284,9 @@ import { AsyncPage } from './shared';
             <p role="status" class="alert success">{{ notice() }}</p>
           }
           <form (ngSubmit)="saveDonor()">
-            <fieldset [disabled]="busy()">
+            <fieldset
+              [disabled]="busy() || data()?.store.status === 'suspendido'"
+            >
               <div class="form-grid">
                 <label
                   >Marca<input
@@ -410,7 +425,9 @@ import { AsyncPage } from './shared';
             <p role="status" class="alert success">{{ notice() }}</p>
           }
           <form (ngSubmit)="savePart()">
-            <fieldset [disabled]="busy()">
+            <fieldset
+              [disabled]="busy() || data()?.store.status === 'suspendido'"
+            >
               <div class="form-grid">
                 <label class="span-2"
                   >Nombre de la pieza<input
@@ -592,7 +609,9 @@ import { AsyncPage } from './shared';
             <p class="alert error" role="alert">{{ error() }}</p>
           }
           <form (ngSubmit)="saveBatch()">
-            <fieldset [disabled]="busy()">
+            <fieldset
+              [disabled]="busy() || data()?.store.status === 'suspendido'"
+            >
               @for (p of batch; track p.id; let i = $index) {
                 <article class="line-editor">
                   <div class="section-heading">
@@ -699,6 +718,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   batchAuto: any = null;
   batch: any[] = [];
   condition = conditionLabel;
+  statusLabel = storeStatusLabel;
   availability = availabilityLabel;
   makes() {
     return vehicleMakes(this.client.config());

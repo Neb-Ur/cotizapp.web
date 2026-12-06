@@ -24,7 +24,10 @@ import { AsyncPage } from './shared';
     </h1>
     @if (mode === 'terms') {
       <article class="prose">
-        <p>Versión auto-2026-12-04 · 4 de diciembre de 2026.</p>
+        <p>
+          Versión de cuenta auto-2026-12-04 · Registro de negocios actualizado
+          el 5 de diciembre de 2026.
+        </p>
         <h2>Quién opera Trovio</h2>
         <p>
           Trovio es operado por {{ identity.legalName }}. Puedes contactarnos
@@ -34,10 +37,9 @@ import { AsyncPage } from './shared';
         <h2>Buscar y consultar repuestos</h2>
         <p>
           La plataforma conecta personas con desarmadurías y tiendas de
-          repuestos verificadas de Santiago. Puedes explorar y contactar
-          públicamente sin cuenta. Para enviar solicitudes y recibir respuestas
-          en Trovio necesitas una cuenta, correo verificado y aceptar estas
-          condiciones.
+          repuestos de Santiago. Puedes explorar y contactar públicamente sin
+          cuenta. Para enviar solicitudes y recibir respuestas en Trovio
+          necesitas una cuenta, correo verificado y aceptar estas condiciones.
         </p>
         <p>
           Las cotizaciones son respuestas comerciales del negocio. Trovio no
@@ -54,19 +56,26 @@ import { AsyncPage } from './shared';
           una unidad una foto de otra pieza ni presentar imágenes generadas como
           fotos reales.
         </p>
-        <h2>Negocios verificados</h2>
+        <h2>Registro y responsabilidad de los negocios</h2>
         <p>
-          Antes de publicar verificamos la existencia, el contacto comercial y
-          la representación del responsable. La insignia no constituye
-          certificación mecánica ni de compatibilidad de cada publicación. El
-          responsable acepta mantener información comercial y disponibilidad
-          correctas y contar con autorización para publicar los textos y
-          fotografías que aporta.
+          Las desarmadurías y tiendas se registran directamente con nombre y RUT
+          del responsable, nombre del negocio, dirección, comuna y teléfono. Un
+          sitio web o perfil es opcional. El correo debe verificarse antes de
+          administrar y publicar; al verificarlo el negocio queda habilitado sin
+          aprobación previa.
         </p>
         <p>
-          Cada cuenta administra un negocio en el piloto. Las credenciales son
-          personales. La incorporación no tiene cobro ni suscripción durante el
-          piloto; cualquier cambio comercial se informará por separado.
+          La confirmación del correo y del formato del RUT no certifica
+          identidad, existencia física, condición mecánica ni compatibilidad. El
+          responsable debe proporcionar datos verdaderos y mantener sus
+          publicaciones correctas. Administración puede bloquear y desbloquear
+          negocios; un bloqueo retira sus publicaciones y contacto e impide
+          nuevas publicaciones y respuestas. Puede solicitar revisión por
+          soporte.
+        </p>
+        <p>
+          Cada cuenta administra un negocio. Las credenciales son personales. El
+          registro no tiene cobro ni suscripción durante el piloto.
         </p>
         <h2>Solicitudes y respuestas</h2>
         <p>
@@ -93,7 +102,10 @@ import { AsyncPage } from './shared';
       </article>
     } @else if (mode === 'privacy') {
       <article class="prose">
-        <p>Versión auto-2026-12-04 · 4 de diciembre de 2026.</p>
+        <p>
+          Versión de cuenta auto-2026-12-04 · Registro de negocios actualizado
+          el 5 de diciembre de 2026.
+        </p>
         <h2>Responsable y contacto</h2>
         <p>
           {{ identity.dataController }} es responsable del tratamiento de los
@@ -109,11 +121,12 @@ import { AsyncPage } from './shared';
           pedimos RUT, dirección, patente, VIN ni ubicación del comprador.
         </p>
         <p>
-          Para verificar negocios registramos contacto, identificación
-          comercial, dirección y evidencia mínima de revisión de forma privada.
-          El perfil público contiene nombre comercial, comuna, contacto
-          comercial confirmado y dirección solo si el responsable decide
-          publicarla.
+          Para registrar un negocio conservamos nombre y RUT del responsable de
+          forma privada, accesibles al titular y administración para operar y
+          moderar el negocio. La ficha pública muestra nombre comercial, comuna,
+          teléfono, enlace opcional y dirección solo si el responsable elige
+          publicarla. La contraseña se gestiona en Firebase; no se guarda en la
+          base comercial.
         </p>
         <h2>Quién ve una solicitud</h2>
         <p>
@@ -211,9 +224,7 @@ import { AsyncPage } from './shared';
           </button>
         </fieldset>
       </form>
-      <a routerLink="/publicar-mi-negocio"
-        >Solicitar incorporación de mi negocio</a
-      >
+      <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
     } @else {
       <article class="prose">
         <h2>¿Puedo buscar sin cuenta?</h2>
@@ -228,12 +239,12 @@ import { AsyncPage } from './shared';
           vehículo y selecciona negocios. Pueden responder aunque todavía no la
           tengan publicada.
         </p>
-        <h2>¿Cómo se incorpora mi negocio?</h2>
+        <h2>¿Cómo creo mi negocio?</h2>
         <p>
-          <a routerLink="/publicar-mi-negocio">Solicita la incorporación</a>.
-          Revisamos tu contacto y negocio, y enviamos una invitación al
-          responsable. Después podrás agregar autos y piezas sin esperar
-          aprobación por cada ficha.
+          <a routerLink="/publicar-mi-negocio">Crea tu negocio</a> con los datos
+          del responsable y del local. Verifica tu correo y empieza a publicar.
+          Administración puede bloquear o desbloquear la tienda ante problemas.
+          El RUT del responsable no es público.
         </p>
         <h2>¿Cómo cargo un auto rápido?</h2>
         <p>

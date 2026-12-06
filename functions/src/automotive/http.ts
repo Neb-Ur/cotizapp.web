@@ -211,19 +211,9 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     run((req) => service.store(req.params['id'])),
   );
   router.post(
-    '/applications',
-    limited('applications', 8),
-    run((req) => service.apply(req.body)),
-  );
-  router.post(
     '/support',
     limited('support', 8),
     run((req) => service.support(req.body)),
-  );
-  router.get(
-    '/invitation',
-    limited('invitation', 60),
-    run((req) => service.invitationInfo(text(req.query['token'], 300))),
   );
   router.get(
     '/account',
@@ -253,9 +243,26 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     }),
   );
   router.post(
-    '/invitation/accept',
+    '/business/register',
     auth(),
-    run((req, res) => service.acceptInvitation(actor(res), req.body)),
+    limited('business-register', 12),
+    run((req, res) => service.registerBusiness(actor(res), req.body)),
+  );
+  router.all(
+    [
+      '/applications',
+      '/invitation',
+      '/invitation/accept',
+      '/admin/applications/:id',
+      '/admin/stores/:id/verification',
+    ],
+    run(() =>
+      problem(
+        'ONBOARDING_RETIRED',
+        'El registro de negocios ahora es directo. Crea tu negocio desde Publicar mi negocio.',
+        410,
+      ),
+    ),
   );
   router.get(
     '/inventory',
@@ -362,23 +369,11 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     limited('reports', 20),
     run((req, res) => service.report(actor(res), req.body)),
   );
-  router.post(
-    '/admin/stores/:id/verification',
-    auth(),
-    admin,
-    run((req, res) => service.prepareExisting(actor(res), req.params['id'])),
-  );
   router.get(
     '/admin',
     auth(),
     admin,
     run((_req, res) => service.adminOverview(actor(res))),
-  );
-  router.put(
-    '/admin/applications/:id',
-    auth(),
-    admin,
-    run((req, res) => service.review(actor(res), req.params['id'], req.body)),
   );
   router.put(
     '/admin/stores/:id',
@@ -442,7 +437,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
       const schema = await service
         .one(
           `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_quotes' AND column_name='request_hash')
-             AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_parts' AND column_name='vehicle_year') AS ready`,
+             AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='stores' AND column_name='auto_responsible_rut') AS ready`,
         )
         .catch(() => null);
       if (!schema?.ready)

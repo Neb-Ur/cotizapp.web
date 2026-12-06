@@ -1,18 +1,18 @@
 # Trovio
 
-Trovio conecta a quienes buscan repuestos con desarmadurías y tiendas verificadas de Santiago. Se puede buscar, ver autos y piezas, llamar, abrir WhatsApp y preparar una lista sin cuenta. Enviar una solicitud a varios negocios requiere una cuenta con correo verificado.
+Trovio conecta a quienes buscan repuestos con desarmadurías y tiendas de Santiago con correo verificado. Se puede buscar, ver autos y piezas, llamar, abrir WhatsApp y preparar una lista sin cuenta. Enviar una solicitud a varios negocios requiere una cuenta con correo verificado.
 
 El [RFC 0001](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) define los flujos y el alcance. El [informe de validación](docs/qa/automotive-mvp-2026-12-04.md) documenta las pruebas y sus límites.
 
 ## Flujos implementados
 
 - Comprador: búsqueda por texto y referencia; filtros por marca, modelo, año exacto, condición, comuna y precio; lista local durante siete días; solicitudes de hasta diez piezas a cinco negocios; respuestas privadas, comparación de cobertura, contacto y cierre.
-- Negocio: solicitud pública, revisión de administración, invitación de un uso y activación con correo verificado. Inventario de autos donantes, piezas sueltas y carga de varias piezas, fotos, borradores, precio o «A cotizar», disponibilidad y respuestas por línea con versiones.
-- Administración: incorporación y reverificación, suspensión, invitaciones, reportes, soporte y consultas sin responder. Los permisos se comprueban en el servidor por propietario.
+- Negocio: registro directo con nombre y RUT privados del responsable, nombre comercial, dirección, comuna, teléfono y enlace opcional. El correo verificado activa el negocio sin aprobación previa. Administración puede bloquear y desbloquear tiendas. Inventario de autos donantes, piezas sueltas y carga de varias piezas, fotos, borradores, precio o «A cotizar», disponibilidad y respuestas por línea con versiones.
+- Administración: consulta de responsables, bloqueo/desbloqueo de negocios, reportes, soporte y consultas sin responder. Los permisos se comprueban en el servidor por propietario.
 
 No se calculan distancias ni se solicita ubicación. El MVP no procesa pagos, pedidos, reservas ni ventas del auto completo.
 
-**TODO aprobado por el propietario:** conectar el envío de correos transaccionales de incorporación y cotizaciones. La bandeja funciona y la cola conserva los eventos; no se muestra un correo como enviado si no se envió. Administración comparte manualmente las invitaciones. Firebase Auth sigue enviando verificación y recuperación de contraseña.
+**TODO aprobado por el propietario:** conectar el envío de avisos transaccionales de cotizaciones. La bandeja funciona y la cola conserva los eventos; no se muestra un correo como enviado si no se envió. Firebase Auth sigue enviando verificación y recuperación de contraseña.
 
 Una publicación representa una pieza física con su vehículo de referencia, condición (Buen estado / Con detalles / Para reparar o repuestos) y disponibilidad (Disponible / Vendida). No se requiere catálogo maestro ni matrices de compatibilidad. El precio puede quedar A cotizar; las fotos son reales de la pieza.
 
@@ -22,7 +22,7 @@ Angular 21 sirve la interfaz mediante Firebase Hosting. Cloud Functions de segun
 
 - Frontend: `src/app/automotive/`.
 - API y dominio: `functions/src/automotive/`.
-- Migraciones nuevas: `027`, `028` y `029`, sin modificar las históricas.
+- Migraciones nuevas: `027`, `028`, `029` y `030`, sin modificar las históricas.
 - Producción: [trovio.cl](https://trovio.cl).
 
 Operación: [PostgreSQL y Neon](docs/base-de-datos/neon.md), [fotografías en R2](docs/operacion/almacenamiento-r2.md), [Search Console](docs/operacion/search-console.md) y [privacidad y retención](docs/governance/README.md).
@@ -98,4 +98,4 @@ Para verificar producción sin crear datos:
 node scripts/smoke-production.mjs
 ```
 
-El piloto comienza incorporando negocios reales mediante la revisión administrativa. No se incluyen cuentas, contactos ni cotizaciones de demostración en producción.
+Los negocios se registran directamente desde Publicar mi negocio, verifican su correo y quedan activos. Los bloqueos administrativos se conservan al ingresar o repetir un registro. No se incluyen cuentas, contactos ni cotizaciones de demostración en producción.

@@ -25,6 +25,14 @@ const accepted: CanActivateFn = async (route, state) => {
     });
   if (route.data['admin'] && !client.profile()?.admin)
     return router.createUrlTree(['/cuenta']);
+  if (
+    route.data['seller'] &&
+    client.profile()?.store &&
+    !client.profile()?.verified
+  )
+    return router.createUrlTree(['/verificar-correo'], {
+      queryParams: { next: state.url },
+    });
   if (route.data['seller'] && !client.profile()?.store)
     return router.createUrlTree(['/publicar-mi-negocio']);
   return true;
@@ -99,12 +107,14 @@ export const routes: Routes = [
   {
     path: 'publicar-mi-negocio',
     loadComponent: () =>
-      import('./automotive/access').then((m) => m.ApplicationPage),
+      import('./automotive/business-registration').then(
+        (m) => m.BusinessRegistrationPage,
+      ),
   },
   {
     path: 'invitacion',
-    loadComponent: () =>
-      import('./automotive/access').then((m) => m.InvitationPage),
+    redirectTo: 'publicar-mi-negocio',
+    pathMatch: 'full',
   },
   {
     path: 'terminos-condiciones',

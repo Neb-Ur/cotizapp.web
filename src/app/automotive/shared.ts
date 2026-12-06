@@ -86,7 +86,7 @@ export class PrivatePhoto implements OnChanges, OnDestroy {
       <a
         class="store-link"
         [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
-        >{{ part.store.name }} <span>✓ Verificado</span></a
+        >{{ part.store.name }} <span>Correo verificado</span></a
       >
       <p class="muted">{{ part.store.commune }}, Santiago</p>
       <button

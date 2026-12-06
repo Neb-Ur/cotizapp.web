@@ -419,3 +419,82 @@ export function summarize(response: any, lines: any[], now = Date.now()) {
       valid && covered === lines.length && !response.data.extraCostsPending,
   };
 }
+
+export function rut(value: unknown) {
+  const raw = text(value, 30)
+    .replace(/[.\s-]/g, '')
+    .toUpperCase();
+  requireFields(
+    /^[0-9]{7,8}[0-9K]$/.test(raw),
+    'Indica un RUT válido del responsable.',
+  );
+  const digits = raw.slice(0, -1).replace(/^0+/, ''),
+    verifier = raw.slice(-1);
+  requireFields(digits.length >= 7, 'Indica un RUT válido del responsable.');
+  let sum = 0,
+    multiplier = 2;
+  for (const digit of [...digits].reverse()) {
+    sum += Number(digit) * multiplier;
+    multiplier = multiplier === 7 ? 2 : multiplier + 1;
+  }
+  const result = 11 - (sum % 11);
+  requireFields(
+    verifier === (result === 11 ? '0' : result === 10 ? 'K' : String(result)),
+    'El dígito verificador del RUT no es válido.',
+  );
+  return digits + '-' + verifier;
+}
+export function businessInput(input: any) {
+  requireFields(
+    input?.agreed === true && input?.authority === true,
+    'Acepta las condiciones y confirma que representas al negocio.',
+  );
+  const responsibleName = text(input.responsibleName, 100),
+    responsibleRut = rut(input.responsibleRut),
+    name = text(input.name, 160),
+    address = text(input.address, 300),
+    commune = text(input.commune, 80),
+    contactPhone = phone(input.phone);
+  requireFields(
+    responsibleName.length >= 3 &&
+      name.length >= 2 &&
+      address.length >= 5 &&
+      COMMUNES.includes(commune) &&
+      contactPhone,
+    'Completa el responsable, nombre, dirección, comuna y teléfono del negocio.',
+  );
+  requireFields(
+    ['desarmaduria', 'repuestera'].includes(input.type),
+    'Selecciona el tipo de negocio.',
+  );
+  let link = text(input.link, 300);
+  if (link) {
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(link)) link = 'https://' + link;
+    let parsed: URL;
+    try {
+      parsed = new URL(link);
+    } catch {
+      problem('LINK_INVALID', 'Indica un enlace web válido.');
+    }
+    requireFields(
+      ['http:', 'https:'].includes(parsed!.protocol) &&
+        !parsed!.username &&
+        !parsed!.password &&
+        parsed!.hostname.includes('.'),
+      'Indica un enlace http o https válido.',
+    );
+    link = parsed!.toString();
+  }
+  return {
+    responsibleName,
+    responsibleRut,
+    name,
+    address,
+    commune,
+    phone: contactPhone,
+    type: input.type as string,
+    link,
+    whatsapp: input.whatsapp === true,
+    publicAddress: input.publicAddress !== false,
+  };
+}

@@ -30,9 +30,13 @@ import { AsyncPage } from './shared';
       }
       @if (mode === 'verify') {
         <p>
-          Revisa el mensaje que enviamos a
-          <strong>{{ client.user()?.email }}</strong> y abre el enlace de
-          verificación. Tu lista de piezas sigue guardada.
+          Abre el enlace del correo de verificación para
+          <strong>{{ client.user()?.email }}</strong>.
+          @if (next.startsWith('/mi-negocio')) {
+            Tu negocio queda guardado mientras verificas el correo.
+          } @else {
+            Tu lista de piezas sigue guardada.
+          }
         </p>
         @if (client.user()) {
           <div class="stack">
@@ -164,7 +168,7 @@ import { AsyncPage } from './shared';
     </div>
     <p class="muted">
       ¿Quieres publicar un negocio?
-      <a routerLink="/publicar-mi-negocio">Solicita la incorporación</a>.
+      <a routerLink="/publicar-mi-negocio">Crea tu negocio</a>.
     </p>
   </section>`,
 })
@@ -209,6 +213,17 @@ export class AccessPage extends AsyncPage implements OnInit {
         });
       } else {
         await this.client.login(this.email, this.password, this.remember);
+        if (this.client.profile()?.store && !this.client.profile()?.verified) {
+          await this.router.navigate(['/verificar-correo'], {
+            queryParams: { next: '/mi-negocio' },
+          });
+          return;
+        }
+        if (
+          this.client.profile()?.store &&
+          !this.route.snapshot.queryParamMap.has('next')
+        )
+          this.next = '/mi-negocio';
         await this.router.navigateByUrl(
           this.client.profile()?.accepted
             ? this.next
@@ -259,307 +274,6 @@ export class AccessPage extends AsyncPage implements OnInit {
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
-  template: `<section class="container section auth-width">
-    <span class="eyebrow">Vende tus repuestos en Trovio</span>
-    <h1>Tu inventario, más fácil de encontrar</h1>
-    <p>
-      Cuéntanos sobre tu desarmaduría o tienda de repuestos de Santiago.
-      Verificamos el negocio y su contacto antes de habilitar las publicaciones.
-    </p>
-    @if (error()) {
-      <p class="alert error" role="alert">{{ error() }}</p>
-    }
-    @if (received()) {
-      <div class="panel">
-        <span class="pill">Solicitud recibida</span>
-        <h2>Vamos a conocernos</h2>
-        <p>
-          El equipo revisará tus datos y te contactará. Durante el piloto, el
-          primer contacto suele coordinarse dentro de dos días hábiles.
-        </p>
-        <p>
-          Referencia: <strong>{{ received() }}</strong>
-        </p>
-        <p>
-          La cuenta del negocio se activa después de la revisión y la
-          invitación.
-        </p>
-        <a routerLink="/">Volver a buscar repuestos</a>
-      </div>
-    } @else {
-      <form class="panel" (ngSubmit)="submit()" #form="ngForm">
-        <fieldset [disabled]="busy()">
-          <label
-            >Nombre comercial<input
-              name="name"
-              required
-              maxlength="160"
-              [(ngModel)]="value.name" /></label
-          ><label
-            >Tipo de negocio<select name="type" [(ngModel)]="value.type">
-              <option value="desarmaduria">Desarmaduría</option>
-              <option value="repuestera">Tienda de repuestos</option>
-            </select></label
-          ><label
-            >Comuna de operación<select
-              name="commune"
-              required
-              [(ngModel)]="value.commune"
-            >
-              <option value="">Selecciona una comuna</option>
-              @for (commune of client.config()?.communes || []; track commune) {
-                <option>{{ commune }}</option>
-              }
-            </select></label
-          ><label
-            >Nombre del contacto<input
-              name="contactName"
-              required
-              maxlength="100"
-              [(ngModel)]="value.contactName"
-              autocomplete="name" /></label
-          ><label
-            >Correo del responsable<input
-              name="email"
-              type="email"
-              email
-              required
-              maxlength="160"
-              [(ngModel)]="value.email"
-              autocomplete="email" /></label
-          ><label
-            >Teléfono comercial<input
-              name="phone"
-              type="tel"
-              required
-              [(ngModel)]="value.phone"
-              placeholder="+56 9…"
-              autocomplete="tel" /></label
-          ><label
-            >Marcas que atiendes <small>Opcional</small
-            ><input
-              name="brands"
-              maxlength="500"
-              [(ngModel)]="value.brands" /></label
-          ><label
-            >Sitio o perfil comercial <small>Opcional</small
-            ><input
-              name="link"
-              maxlength="300"
-              [(ngModel)]="value.link" /></label
-          ><label class="honeypot" aria-hidden="true"
-            >Sitio web<input
-              name="website"
-              tabindex="-1"
-              autocomplete="off"
-              [(ngModel)]="value.website"
-          /></label>
-          <p class="muted">
-            Usaremos estos datos para revisar tu incorporación y coordinar el
-            contacto. <a routerLink="/privacidad">Privacidad</a>.
-          </p>
-          <button class="button full" [disabled]="busy() || form.invalid">
-            {{ busy() ? 'Registrando…' : 'Solicitar incorporación' }}
-          </button>
-        </fieldset>
-      </form>
-    }
-  </section>`,
-})
-export class ApplicationPage extends AsyncPage implements OnInit {
-  client = inject(AutoClient);
-  received = signal('');
-  value: any = {
-    id: uid(),
-    name: '',
-    type: 'desarmaduria',
-    commune: '',
-    contactName: '',
-    email: '',
-    phone: '',
-    brands: '',
-    link: '',
-    website: '',
-  };
-  ngOnInit() {
-    if (typeof window !== 'undefined')
-      void this.task(async () => {
-        await this.client.loadConfig();
-      });
-  }
-  async submit() {
-    await this.task(async () => {
-      const result = await this.client.request(
-        '/applications',
-        'POST',
-        this.value,
-      );
-      this.received.set(result.reference || 'En revisión');
-    });
-  }
-}
-
-@Component({
-  standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
-  template: `<section class="container section narrow">
-    <h1>Activa tu negocio</h1>
-    @if (error()) {
-      <p role="alert" class="alert error">{{ error() }}</p>
-    }
-    @if (invitation(); as inv) {
-      <div class="panel">
-        <span class="pill">Negocio aprobado</span>
-        <h2>{{ inv.business }}</h2>
-        <p>Usa la cuenta del correo autorizado: {{ inv.emailHint }}</p>
-        @if (!client.user()) {
-          <a class="button" routerLink="/login" [queryParams]="{ next: next }"
-            >Ingresar</a
-          ><a
-            class="button secondary"
-            routerLink="/registro"
-            [queryParams]="{ next: next }"
-            >Crear cuenta</a
-          >
-        } @else if (!client.profile()?.accepted) {
-          <a class="button" routerLink="/cuenta" [queryParams]="{ next: next }"
-            >Aceptar condiciones de la cuenta</a
-          >
-        } @else if (!client.profile()?.verified) {
-          <a
-            class="button"
-            routerLink="/verificar-correo"
-            [queryParams]="{ next: next }"
-            >Verificar mi correo</a
-          >
-        } @else {
-          <form (ngSubmit)="accept()" #form="ngForm">
-            <fieldset [disabled]="busy()">
-              <label
-                >Dirección comercial para verificación<input
-                  name="address"
-                  required
-                  maxlength="300"
-                  [(ngModel)]="value.address" /></label
-              ><label class="check"
-                ><input
-                  name="publicAddress"
-                  type="checkbox"
-                  [(ngModel)]="value.publicAddress"
-                />Mostrar esta dirección públicamente</label
-              ><label
-                >Modalidad de retiro<input
-                  name="pickup"
-                  maxlength="400"
-                  [(ngModel)]="value.pickup"
-                  placeholder="Retiro coordinado en el local" /></label
-              ><label
-                >Teléfono comercial<input
-                  name="phone"
-                  type="tel"
-                  required
-                  [(ngModel)]="value.phone"
-                  placeholder="+56 9…" /></label
-              ><label class="check"
-                ><input
-                  name="whatsapp"
-                  type="checkbox"
-                  [(ngModel)]="value.whatsapp"
-                />Este número recibe WhatsApp comercial</label
-              ><label
-                >Horario<input
-                  name="hours"
-                  maxlength="300"
-                  [(ngModel)]="value.hours" /></label
-              ><label
-                >Marcas atendidas
-                <small>Separadas por coma; vacío si atiendes todas</small
-                ><input name="brands" [(ngModel)]="brands" /></label
-              ><label class="check"
-                ><input
-                  name="authority"
-                  type="checkbox"
-                  required
-                  [(ngModel)]="value.authority"
-                />Tengo autorización para representar a este negocio.</label
-              ><label class="check"
-                ><input
-                  name="agreed"
-                  type="checkbox"
-                  required
-                  [(ngModel)]="value.agreed"
-                />Acepto las
-                <a routerLink="/terminos-condiciones" target="_blank"
-                  >condiciones de publicación y respuesta a cotizaciones</a
-                >.</label
-              ><button class="button full" [disabled]="busy() || form.invalid">
-                Activar y agregar inventario
-              </button>
-            </fieldset>
-          </form>
-        }
-      </div>
-    } @else if (busy()) {
-      <p role="status">Revisando invitación…</p>
-    }
-    <a routerLink="/contacto">Solicitar ayuda o una nueva invitación</a>
-  </section>`,
-})
-export class InvitationPage extends AsyncPage implements OnInit {
-  client = inject(AutoClient);
-  route = inject(ActivatedRoute);
-  router = inject(Router);
-  invitation = signal<any>(null);
-  token = '';
-  next = '';
-  brands = '';
-  value: any = {
-    address: '',
-    publicAddress: false,
-    pickup: '',
-    phone: '',
-    whatsapp: false,
-    hours: '',
-    authority: false,
-    agreed: false,
-  };
-  ngOnInit() {
-    this.token = this.route.snapshot.queryParamMap.get('token') || '';
-    this.next = '/invitacion?token=' + encodeURIComponent(this.token);
-    if (typeof window !== 'undefined')
-      void this.task(async () => {
-        await this.client.ready();
-        this.invitation.set(
-          await this.client.request(
-            '/invitation?token=' + encodeURIComponent(this.token),
-          ),
-        );
-      });
-  }
-  async accept() {
-    await this.task(async () => {
-      await this.client.request(
-        '/invitation/accept',
-        'POST',
-        {
-          ...this.value,
-          token: this.token,
-          brands: this.brands
-            .split(',')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        },
-        true,
-      );
-      await this.client.refreshProfile();
-      await this.router.navigateByUrl('/mi-negocio');
-    });
-  }
-}
-
-@Component({
-  standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
   template: `<section class="container section narrow">
     <h1>Tu cuenta</h1>
     <p>{{ client.profile()?.email }}</p>
@@ -574,7 +288,7 @@ export class InvitationPage extends AsyncPage implements OnInit {
         <h2>Trovio ahora se enfoca en repuestos</h2>
         <p>
           Tu cuenta sigue siendo la misma. Revisa las condiciones para enviar
-          consultas a negocios verificados.
+          consultas a negocios con correo verificado.
         </p>
         <label
           >Nombre o alias<input

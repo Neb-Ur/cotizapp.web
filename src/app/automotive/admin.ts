@@ -1,3 +1,4 @@
+import { storeStatusLabel } from './piece-fields';
 import { A11yModule } from '@angular/cdk/a11y';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -13,7 +14,7 @@ import { AsyncPage } from './shared';
     <div class="section-heading">
       <div>
         <span class="eyebrow">Administración de Trovio</span>
-        <h1>Incorporación y operación</h1>
+        <h1>Negocios y moderación</h1>
       </div>
       <button class="button secondary" [disabled]="busy()" (click)="load()">
         Actualizar
@@ -27,12 +28,7 @@ import { AsyncPage } from './shared';
     }
     @if (data(); as d) {
       <nav class="tabs">
-        <button
-          [class.active]="tab === 'applications'"
-          (click)="tab = 'applications'"
-        >
-          Incorporaciones ({{ d.applications.length }})</button
-        ><button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
+        <button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
           Negocios ({{ d.stores.length }})</button
         ><button [class.active]="tab === 'quotes'" (click)="tab = 'quotes'">
           Solicitudes</button
@@ -42,65 +38,34 @@ import { AsyncPage } from './shared';
           Avisos
         </button>
       </nav>
-      @if (tab === 'applications') {
-        @for (application of d.applications; track application.id) {
-          <article class="panel">
-            <div class="section-heading">
-              <div>
-                <span class="pill">{{ application.state }}</span>
-                <h2>{{ application.data.name }}</h2>
-                <p>
-                  {{ application.data.type }} · {{ application.data.commune }}
-                </p>
-                <p>
-                  {{ application.data.contactName }} · {{ application.email }} ·
-                  {{ application.data.phone }}
-                </p>
-                <p>{{ application.data.link }} {{ application.data.brands }}</p>
-                <p class="muted">
-                  {{ application.created_at | date: 'dd/MM/yyyy HH:mm' }}
-                </p>
-              </div>
-              <button class="button secondary" (click)="open(application)">
-                Revisar solicitud
-              </button>
-            </div>
-            <p>{{ application.notes }}</p>
-            @if (application.invitationUrl) {
-              <label
-                >Invitación para el responsable verificado<input
-                  readonly
-                  [value]="application.invitationUrl" /></label
-              ><button
-                class="button secondary"
-                (click)="copyInvitation(application.invitationUrl)"
-              >
-                Copiar invitación</button
-              ><small
-                >Compártela solo con el contacto aprobado. Vence a los siete
-                días.</small
-              >
-            }
-          </article>
-        } @empty {
-          <p class="empty">No hay solicitudes de incorporación.</p>
-        }
-      }
       @if (tab === 'stores') {
         @for (s of d.stores; track s.id) {
           <article class="panel">
-            <span class="pill">{{ s.auto_status }}</span>
+            <span class="pill">{{ statusLabel(s.auto_status) }}</span>
             <h2>{{ s.business_name }}</h2>
             <p>
               {{ s.business_type }} · {{ s.commune }} · {{ s.public_phone }}
             </p>
-            @if (!s.auto_verified_at) {
+            <p>
+              Responsable: {{ s.auto_responsible_name || 'No informado' }} ·
+              RUT: {{ s.auto_responsible_rut || 'No informado' }}
+            </p>
+            <p>
+              Correo: {{ s.owner_email }} · Dirección:
+              {{ s.auto_private.address }}
+            </p>
+            @if (s.auto_profile.link) {
+              <a
+                [href]="s.auto_profile.link"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Sitio o perfil del negocio</a
+              >
+            }
+            @if (!s.auto_email_verified_at && !s.auto_verified_at) {
               <p class="alert">
-                Debe completar verificación y condiciones automotrices.
+                Pendiente de verificar correo. No está publicado.
               </p>
-              <button class="button secondary" (click)="verifyExisting(s)">
-                Preparar verificación del negocio existente
-              </button>
             }
             @if (s.auto_private.pendingPhone) {
               <p class="alert">
@@ -114,22 +79,34 @@ import { AsyncPage } from './shared';
               </button>
             }
             <div class="actions">
-              <button
-                class="button secondary"
-                (click)="changeStore(s, 'activo')"
-              >
-                Activar</button
-              ><button
-                class="button secondary"
-                (click)="changeStore(s, 'pausado')"
-              >
-                Pausar</button
-              ><button
-                class="button secondary danger"
-                (click)="changeStore(s, 'suspendido')"
-              >
-                Suspender</button
-              ><a routerLink="/contacto">Ayuda y cambio de responsable</a>
+              @if (s.auto_status === 'suspendido') {
+                <button
+                  class="button secondary"
+                  [disabled]="
+                    busy() || (!s.auto_email_verified_at && !s.auto_verified_at)
+                  "
+                  (click)="changeStore(s, 'activo')"
+                >
+                  Desbloquear tienda
+                </button>
+                @if (!s.auto_email_verified_at && !s.auto_verified_at) {
+                  <button
+                    class="button secondary"
+                    [disabled]="busy()"
+                    (click)="changeStore(s, 'pendiente_activacion')"
+                  >
+                    Desbloquear y esperar correo
+                  </button>
+                }
+              } @else {
+                <button
+                  class="button secondary danger"
+                  [disabled]="busy()"
+                  (click)="changeStore(s, 'suspendido')"
+                >
+                  Bloquear tienda
+                </button>
+              }
             </div>
           </article>
         } @empty {
@@ -214,82 +191,13 @@ import { AsyncPage } from './shared';
         }
       }
     }
-    @if (review; as r) {
-      <div class="editor-overlay">
-        <section
-          class="editor-dialog"
-          cdkTrapFocus
-          [cdkTrapFocusAutoCapture]="true"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="review-title"
-        >
-          <div class="section-heading">
-            <h2 id="review-title">Revisar {{ r.data.name }}</h2>
-            <button class="text-link" (click)="review = null">Cerrar</button>
-          </div>
-          @if (error()) {
-            <p class="alert error" role="alert">{{ error() }}</p>
-          }
-          <p>
-            Comprueba la existencia del negocio, su ubicación, contacto
-            comercial y representación.
-          </p>
-          <form (ngSubmit)="saveReview()">
-            <fieldset [disabled]="busy()">
-              <label
-                >Estado<select name="state" [(ngModel)]="reviewForm.state">
-                  <option value="en_revision">En revisión</option>
-                  <option value="informacion_pendiente">
-                    Solicitar información
-                  </option>
-                  <option value="aprobada">Aprobar e invitar</option>
-                  <option value="rechazada">Rechazar</option>
-                </select></label
-              ><label
-                >Identificación comercial o RUT <small>Privado</small
-                ><input
-                  name="taxId"
-                  maxlength="30"
-                  [(ngModel)]="reviewForm.taxId" /></label
-              ><label
-                >Evidencia mínima de verificación <small>Privada</small
-                ><textarea
-                  name="evidence"
-                  maxlength="1200"
-                  [(ngModel)]="reviewForm.evidence"
-                  placeholder="Canal comercial comprobado, dirección revisada y representación"
-                ></textarea></label
-              ><label
-                >Mensaje para el solicitante<textarea
-                  name="notes"
-                  maxlength="1200"
-                  [(ngModel)]="reviewForm.notes"
-                ></textarea>
-              </label>
-              @if (r.state === 'aprobada') {
-                <label class="check"
-                  ><input
-                    name="reinvite"
-                    type="checkbox"
-                    [(ngModel)]="reviewForm.reinvite"
-                  />Reemitir invitación y revocar la anterior</label
-                >
-              }
-              <button class="button full">Guardar revisión</button>
-            </fieldset>
-          </form>
-        </section>
-      </div>
-    }
   </section>`,
 })
 export class AdminPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   data = signal<any>(null);
-  tab = 'applications';
-  review: any = null;
-  reviewForm: any = {};
+  tab = 'stores';
+  statusLabel = storeStatusLabel;
   ngOnInit() {
     if (typeof window !== 'undefined') void this.load();
   }
@@ -299,41 +207,6 @@ export class AdminPage extends AsyncPage implements OnInit {
   }
   async load() {
     await this.task(() => this.refresh());
-  }
-  open(application: any) {
-    this.error.set('');
-    this.review = application;
-    this.reviewForm = {
-      state:
-        application.state === 'recibida' ? 'en_revision' : application.state,
-      taxId: application.tax_id || '',
-      evidence: application.evidence || '',
-      notes: application.notes || '',
-      reinvite: false,
-    };
-  }
-  async saveReview() {
-    await this.task(async () => {
-      await this.client.request(
-        '/admin/applications/' + this.review.id,
-        'PUT',
-        this.reviewForm,
-        true,
-      );
-      this.review = null;
-      await this.refresh();
-      this.notice.set(
-        'Revisión guardada. Puedes copiar la invitación y compartirla con el responsable verificado.',
-      );
-    });
-  }
-  async copyInvitation(url: string) {
-    await this.task(async () => {
-      await navigator.clipboard.writeText(url);
-      this.notice.set(
-        'Invitación copiada. Compártela solo con el contacto aprobado.',
-      );
-    });
   }
   async changeStore(s: any, state: string, approvePhone = false) {
     const reason = prompt(
@@ -351,21 +224,6 @@ export class AdminPage extends AsyncPage implements OnInit {
       );
       await this.refresh();
       this.notice.set('Negocio actualizado y acción registrada.');
-    });
-  }
-  async verifyExisting(s: any) {
-    await this.task(async () => {
-      await this.client.request(
-        '/admin/stores/' + s.id + '/verification',
-        'POST',
-        {},
-        true,
-      );
-      await this.refresh();
-      this.tab = 'applications';
-      this.notice.set(
-        'Solicitud preparada. Registra la verificación y emite la invitación para su responsable actual.',
-      );
     });
   }
   async resolve(id: string) {

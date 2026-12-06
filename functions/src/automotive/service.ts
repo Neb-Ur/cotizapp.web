@@ -2,6 +2,7 @@ import { randomUUID, createHmac } from 'node:crypto';
 import type pg from 'pg';
 import {
   TERMS_VERSION,
+  businessInput,
   SITE,
   COMMUNES,
   MAKES,
@@ -87,12 +88,13 @@ export class AutoService {
     return this.account(a);
   }
   async account(a: Actor) {
+    if (a.verified) await this.activateRegisteredStore(a);
     const profile = await this.one(
       'SELECT id,role,name,account_status,processing_blocked,auto_terms_version FROM findi.users WHERE id=$1',
       [a.uid],
     );
     const store = await this.one(
-      "SELECT id,business_name,business_type,auto_status FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera')",
+      "SELECT id,business_name,business_type,auto_status,auto_registration_method,auto_verified_at FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera')",
       [a.uid],
     );
     return {
@@ -106,8 +108,115 @@ export class AutoService {
       store: store || null,
     };
   }
+  async activateRegisteredStore(a: Actor) {
+    if (!a.verified) return;
+    await this.tx(async (c) => {
+      const updated = await c.query(
+        `UPDATE findi.stores s SET auto_status='activo',auto_email_verified_at=now(),auto_revision=auto_revision+1 WHERE s.owner_id=$1 AND s.auto_registration_method='self_service' AND s.auto_status='pendiente_activacion' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=s.owner_id AND u.account_status='activo' AND NOT u.processing_blocked AND u.auto_terms_version=$2) RETURNING s.id`,
+        [a.uid, TERMS_VERSION],
+      );
+      for (const row of updated.rows)
+        await this.audit(
+          a,
+          'verify_store_email',
+          row.id,
+          'Correo verificado por Firebase Auth',
+          c,
+        );
+    });
+  }
+  async registerBusiness(a: Actor, input: any) {
+    const data = businessInput(input),
+      fingerprint = hash(JSON.stringify(data));
+    const result = await this.tx(async (c) => {
+      const user = await this.one(
+        'SELECT * FROM findi.users WHERE id=$1 FOR UPDATE',
+        [a.uid],
+        c,
+      );
+      if (!user || user.account_status !== 'activo' || user.processing_blocked)
+        problem('ACCOUNT_BLOCKED', 'La cuenta no está habilitada.', 403);
+      requireFields(
+        user.auto_terms_version === TERMS_VERSION,
+        'Acepta los términos de la cuenta.',
+      );
+      const existing = await this.one(
+        "SELECT * FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera') FOR UPDATE",
+        [a.uid],
+        c,
+      );
+      const upgradingLegacy =
+        existing?.auto_registration_method === 'legacy' &&
+        existing.auto_status === 'pendiente_activacion' &&
+        !existing.auto_verified_at;
+      if (existing && !upgradingLegacy) {
+        if (
+          existing.auto_registration_method === 'self_service' &&
+          existing.auto_private.registrationHash === fingerprint
+        )
+          return { storeId: existing.id, status: existing.auto_status };
+        problem(
+          'OWNER_HAS_STORE',
+          'Tu cuenta ya tiene un negocio. Adminístralo desde Mi negocio.',
+          409,
+        );
+      }
+      const duplicate = await this.one(
+        "SELECT id FROM findi.stores WHERE auto_responsible_rut=$1 AND business_type IN ('desarmaduria','repuestera')",
+        [data.responsibleRut],
+        c,
+      );
+      if (duplicate && duplicate.id !== existing?.id)
+        problem(
+          'RESPONSIBLE_EXISTS',
+          'Este RUT ya está asociado a un negocio. Ingresa a su cuenta o contacta a soporte.',
+          409,
+        );
+      const storeId = existing?.id || randomUUID(),
+        status = a.verified ? 'activo' : 'pendiente_activacion';
+      const profile = {
+        address: data.publicAddress ? data.address : '',
+        pickup: 'Retiro coordinado en ' + data.commune,
+        link: data.link,
+        whatsapp: data.whatsapp,
+        brands: [],
+      };
+      await c.query(
+        `INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,city,public_phone,auto_status,auto_agreement_version,auto_profile,auto_private,auto_responsible_name,auto_responsible_rut,auto_email_verified_at,auto_registration_method) VALUES($1,$2,$3,$4,$5,'Santiago',$6,$7,$8,$9,$10,$11,$12,CASE WHEN $13 THEN now() ELSE NULL END,'self_service') ON CONFLICT(id) DO UPDATE SET business_name=EXCLUDED.business_name,business_type=EXCLUDED.business_type,commune=EXCLUDED.commune,public_phone=EXCLUDED.public_phone,auto_status=EXCLUDED.auto_status,auto_agreement_version=EXCLUDED.auto_agreement_version,auto_profile=EXCLUDED.auto_profile,auto_private=findi.stores.auto_private || EXCLUDED.auto_private,auto_responsible_name=EXCLUDED.auto_responsible_name,auto_responsible_rut=EXCLUDED.auto_responsible_rut,auto_email_verified_at=EXCLUDED.auto_email_verified_at,auto_registration_method='self_service',auto_revision=findi.stores.auto_revision+1`,
+        [
+          storeId,
+          a.uid,
+          data.name,
+          data.type,
+          data.commune,
+          data.phone,
+          status,
+          TERMS_VERSION,
+          profile,
+          {
+            address: data.address,
+            registrationHash: fingerprint,
+            businessTermsVersion: 'business-2026-12-05',
+          },
+          data.responsibleName,
+          data.responsibleRut,
+          a.verified,
+        ],
+      );
+      await this.audit(
+        a,
+        'register_business',
+        storeId,
+        'Registro directo del responsable',
+        c,
+      );
+      return { storeId, status };
+    });
+    await this.activateRegisteredStore(a);
+    return result;
+  }
   eligible(alias = 's') {
-    return `${alias}.business_type IN ('desarmaduria','repuestera') AND ${alias}.auto_status='activo' AND ${alias}.auto_verified_at IS NOT NULL AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
+    return `${alias}.business_type IN ('desarmaduria','repuestera') AND ${alias}.auto_status='activo' AND (${alias}.auto_email_verified_at IS NOT NULL OR ${alias}.auto_verified_at IS NOT NULL) AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
   }
   publicStore(s: any) {
     return {
@@ -116,7 +225,8 @@ export class AutoService {
       type: s.business_type,
       commune: s.commune,
       phone: s.public_phone,
-      verified: true,
+      verified: !!s.auto_verified_at,
+      emailVerified: !!(s.auto_email_verified_at || s.auto_verified_at),
       profile: s.auto_profile,
       revision: s.auto_revision,
     };
@@ -215,7 +325,7 @@ export class AutoService {
     };
   }
   partSelect() {
-    return `SELECT p.*,(SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_revision FROM findi.auto_parts p LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id JOIN findi.stores s ON s.id=p.store_id WHERE ${this.eligible()} AND p.state='publicado'`;
+    return `SELECT p.*,(SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at FROM findi.auto_parts p LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id JOIN findi.stores s ON s.id=p.store_id WHERE ${this.eligible()} AND p.state='publicado'`;
   }
   async catalog(q: any = {}) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
@@ -373,12 +483,19 @@ export class AutoService {
     const s = await this.one(
       'SELECT s.*,u.account_status,u.processing_blocked FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE ' +
         (storeId ? 's.id=$1' : 's.owner_id=$1') +
-        " AND s.business_type IN ('desarmaduria','repuestera')",
+        " AND s.business_type IN ('desarmaduria','repuestera')" +
+        (write ? ' FOR UPDATE OF s' : ''),
       [storeId || a.uid],
       c,
     );
     if (!s || (!a.admin && s.owner_id !== a.uid))
       problem('STORE_FORBIDDEN', 'No puedes acceder a este negocio.', 403);
+    if (write && !a.verified)
+      problem(
+        'EMAIL_UNVERIFIED',
+        'Verifica tu correo para administrar el negocio.',
+        403,
+      );
     if (
       write &&
       (s.auto_status === 'suspendido' ||
@@ -421,7 +538,11 @@ export class AutoService {
         ...this.publicStore(s),
         status: s.auto_status,
         verified: !!s.auto_verified_at,
-        private: s.auto_private,
+        private: {
+          ...s.auto_private,
+          responsibleName: s.auto_responsible_name,
+          responsibleRut: s.auto_responsible_rut,
+        },
       },
       donors: await Promise.all(
         donors.map(async (d) => ({
@@ -617,7 +738,8 @@ export class AutoService {
       );
       const status = input.status === 'pausado' ? 'pausado' : 'activo';
       requireFields(
-        s.auto_verified_at && s.auto_agreement_version === TERMS_VERSION,
+        (s.auto_email_verified_at || s.auto_verified_at) &&
+          s.auto_agreement_version === TERMS_VERSION,
         'Completa la verificación con Trovio.',
       );
       const profile = {
@@ -1240,28 +1362,10 @@ export class AutoService {
   }
   async adminOverview(a: Actor) {
     await this.audit(a, 'admin_overview', 'businesses');
-    const applications = (
-      await this.pool.query(
-        'SELECT * FROM findi.auto_applications ORDER BY created_at DESC LIMIT 200',
-      )
-    ).rows;
-    const invitations = (
-      await this.pool.query(
-        'SELECT id,application_id,email,expires_at FROM findi.auto_invitations WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at>now() ORDER BY created_at DESC',
-      )
-    ).rows;
-    for (const application of applications) {
-      const invitation = invitations.find(
-        (i) => i.application_id === application.id,
-      );
-      if (invitation && application.state === 'aprobada')
-        application.invitationUrl = `${SITE}/invitacion?token=${encodeURIComponent(this.inviteToken(invitation))}`;
-    }
     return {
-      applications,
       stores: (
         await this.pool.query(
-          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_private,s.auto_status,s.auto_verified_at,s.auto_agreement_version,s.auto_revision FROM findi.stores s WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
+          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
         )
       ).rows,
       quotes: (
@@ -1282,16 +1386,20 @@ export class AutoService {
     };
   }
   async adminStore(a: Actor, storeId: string, input: any) {
+    if (!a.admin)
+      problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
     return this.tx(async (c) => {
       const s = await this.owner(a, storeId, false, c);
       requireFields(
-        ['activo', 'pausado', 'suspendido'].includes(input.state) &&
-          text(input.reason, 600),
+        ['activo', 'pausado', 'suspendido', 'pendiente_activacion'].includes(
+          input.state,
+        ) && text(input.reason, 600),
         'Indica el estado y el motivo.',
       );
       if (input.state === 'activo')
         requireFields(
-          s.auto_verified_at && s.auto_agreement_version === TERMS_VERSION,
+          (s.auto_email_verified_at || s.auto_verified_at) &&
+            s.auto_agreement_version === TERMS_VERSION,
           'El negocio debe completar la verificación y aceptación vigentes.',
         );
       const profile = { ...s.auto_profile };

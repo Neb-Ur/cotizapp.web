@@ -4,7 +4,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/': 'Repuestos y desarmadurías en Santiago',
   '/buscar': 'Busca repuestos para tu auto',
   '/repuestos': 'Busca repuestos para tu auto',
-  '/negocios': 'Desarmadurías y tiendas de repuestos verificadas',
+  '/negocios': 'Desarmadurías y tiendas de repuestos con correo verificado',
   '/publicar-mi-negocio': 'Publica tu desarmaduría o tienda de repuestos',
   '/contacto': 'Contacto y soporte',
   '/ayuda': 'Cómo encontrar y cotizar repuestos',

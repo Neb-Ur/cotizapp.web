@@ -264,7 +264,13 @@ export class AutoClient {
     } catch {}
     this.expired.set(false);
   }
-  async register(email: string, password: string, name: string, next: string) {
+  async register(
+    email: string,
+    password: string,
+    name: string,
+    next: string,
+    sendMail = true,
+  ) {
     if (password.length < 10)
       throw new ClientError('Usa una contraseña de al menos diez caracteres.');
     const auth = await getFirebaseAuthInstance();
@@ -277,7 +283,7 @@ export class AutoClient {
     this.user.set(credential.user);
     await this.acceptTerms(name);
     try {
-      await this.sendVerification(next);
+      if (sendMail) await this.sendVerification(next);
     } catch {
       /* The account exists. The verification page offers retry. */
     }
