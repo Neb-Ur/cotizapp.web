@@ -94,14 +94,13 @@ test("production deploys require main and cannot cancel an in-progress release",
 test("automotive deploy migration keeps its baseline and prunes only after publishing the compatible backend", async () => {
   const { automotiveMigrationPlan, RETIRED_TABLES_MIGRATION } =
     await import("../functions/scripts/lib/automotive-migrations.mjs");
-  const { HISTORICAL_MIGRATIONS } =
-    await import("../functions/scripts/lib/schema-migrations.mjs");
-  const before = automotiveMigrationPlan(HISTORICAL_MIGRATIONS, []);
-  assert.ok(HISTORICAL_MIGRATIONS.every((version) => before.includes(version)));
+  const historical = Object.keys(readJson("sql/findi/historical-sha256.json"));
+  const before = automotiveMigrationPlan(historical, []);
+  assert.ok(historical.every((version) => before.includes(version)));
   assert.ok(before.includes("027-automotive-mvp.sql"));
   assert.ok(!before.includes(RETIRED_TABLES_MIGRATION));
   assert.ok(
-    automotiveMigrationPlan(HISTORICAL_MIGRATIONS, [], true).includes(
+    automotiveMigrationPlan(historical, [], true).includes(
       RETIRED_TABLES_MIGRATION,
     ),
   );
