@@ -10,7 +10,6 @@ import {
   AutoError,
   TERMS_VERSION,
   COMMUNES,
-  MAKES,
   SYSTEMS,
   SUGGESTIONS,
   requireFields,
@@ -178,17 +177,20 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
   router.use(limited('general', 1200));
   router.get(
     '/config',
-    run(async () => ({
-      version: 'automotive-mvp-v2',
-      makes: MAKES,
-      vehicles: await service.vehicleOptions(),
-      termsVersion: TERMS_VERSION,
-      communes: COMMUNES,
-      systems: SYSTEMS,
-      suggestions: SUGGESTIONS,
-      limits: { lines: 10, recipients: 5, photos: 3 },
-      mail: mailStatus(),
-    })),
+    run(async () => {
+      const vehicles = await service.vehicleOptions();
+      return {
+        version: 'automotive-mvp-v2',
+        makes: [...new Set(vehicles.map((v: any) => v.make))],
+        vehicles,
+        termsVersion: TERMS_VERSION,
+        communes: COMMUNES,
+        systems: SYSTEMS,
+        suggestions: SUGGESTIONS,
+        limits: { lines: 10, recipients: 5, photos: 3 },
+        mail: mailStatus(),
+      };
+    }),
   );
   router.get(
     '/catalog',

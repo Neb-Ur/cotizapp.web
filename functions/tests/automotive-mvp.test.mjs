@@ -45,6 +45,7 @@ async function fixture(t, simple = true, prune = true) {
             ...(prune ? ["031-remove-retired-tables.sql"] : []),
             "032-piece-conditions.sql",
             "033-vehicle-model-reference.sql",
+            "034-chile-vehicle-reference.sql",
           ]
         : []),
     ],
@@ -121,11 +122,11 @@ const quote = (stores = ["store", "store2"]) => ({
   storeIds: stores,
 });
 
-test("vehicle reference covers every offered brand and can be reapplied without changing inventory or custom models", async (t) => {
+test("Chilean vehicle reference excludes unverified global and seller-entered options without changing listings", async (t) => {
   const { db, query, service, actors } = await fixture(t);
   await service.saveParts(actors.vendor, [piece()]);
   const options = await service.vehicleOptions();
-  assert.ok(options.length >= 1886);
+  assert.equal(options.length, 2319);
   for (const make of MAKES)
     assert.ok(
       options.some((v) => v.make === make),
@@ -136,8 +137,41 @@ test("vehicle reference covers every offered brand and can be reapplied without 
     .map((v) => v.model);
   for (const model of ["KUV100", "Pik Up", "Scorpio", "XUV300", "XUV500"])
     assert.ok(mahindra.includes(model), model);
+  assert.equal(mahindra.length, 8);
+  for (const model of ["Bolero", "Thar", "XUV700", "XUV 7XO"])
+    assert.ok(!mahindra.includes(model), model);
+  assert.ok(!options.some((v) => v.make === "TOGG"));
+  assert.ok(options.some((v) => v.make === "MAXUS" && v.model === "T60"));
+  assert.ok(options.some((v) => v.make === "Toyota" && v.model === "Tercel"));
+  assert.equal(
+    (
+      await query(
+        "SELECT chile_source FROM findi.auto_vehicle_models WHERE make='Mahindra' AND model='Thar'",
+      )
+    ).rows[0].chile_source,
+    null,
+  );
+  await service.saveParts(actors.vendor, [
+    piece({
+      vehicle: {
+        make: "Marca sin verificación",
+        model: "Modelo importado",
+        year: 2020,
+      },
+    }),
+  ]);
+  assert.ok(
+    !(await service.vehicleOptions()).some(
+      (v) => v.make === "Marca sin verificación",
+    ),
+  );
   await query(
     "INSERT INTO findi.auto_vehicle_models(make,model) VALUES('Mahindra','Modelo ingresado por vendedor')",
+  );
+  assert.ok(
+    !(await service.vehicleOptions()).some(
+      (v) => v.model === "Modelo ingresado por vendedor",
+    ),
   );
   await query(
     "UPDATE findi.auto_vehicle_models SET model='Kuv100' WHERE make='Mahindra' AND model='KUV100'",
@@ -782,6 +816,12 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
+  const config = (await (await fetch(base + "/api/auto/config")).json()).data;
+  assert.deepEqual(config.makes, [
+    ...new Set(config.vehicles.map((v) => v.make)),
+  ]);
+  assert.ok(!config.makes.includes("TOGG"));
+  assert.equal(config.vehicles.filter((v) => v.make === "Mahindra").length, 8);
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await fetch(base + "/api/health")).status, 200);

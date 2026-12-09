@@ -261,7 +261,7 @@ export class AutoService {
   async vehicleOptions() {
     return (
       await this.pool.query(
-        'SELECT make,model FROM findi.auto_vehicle_models ORDER BY make,model',
+        'SELECT make,model FROM findi.auto_vehicle_models WHERE chile_source IS NOT NULL ORDER BY make,model',
       )
     ).rows;
   }

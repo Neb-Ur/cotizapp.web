@@ -22,6 +22,7 @@ export function automotiveMigrationPlan(
       : []),
     "032-piece-conditions.sql",
     "033-vehicle-model-reference.sql",
+    "034-chile-vehicle-reference.sql",
   ];
 }
 export function assertCleanupRelease(expected, health) {

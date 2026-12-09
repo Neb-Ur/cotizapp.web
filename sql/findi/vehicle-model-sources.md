@@ -1,5 +1,7 @@
 # Vehicle model reference catalog
 
+Superseded as a public selection list by migration 034 and [Chile-only evidence](chile-vehicle-model-sources.md). The global rows remain stored to preserve historical references, but are not exposed as selectable options without Chilean evidence.
+
 Migration 033 adds 1886 make/model pairs across 99 brands. This is a broad reference list of historical and current models, not a complete Chilean homologation list, inventory, model-year availability, or fitment guarantee. New seller-entered models continue to be registered normally.
 
 ## Sources and adaptations
