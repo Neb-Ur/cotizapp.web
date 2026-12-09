@@ -107,26 +107,22 @@ for (const path of [
   const r = await get(path);
   assert.equal(r.status, 404, path);
 }
-for (const path of [
-  "/mi-lista",
-  "/mis-solicitudes",
-  "/mi-negocio",
-  "/cuenta",
-  "/admin",
-]) {
+for (const path of ["/mi-negocio", "/cuenta", "/admin"]) {
   const r = await get(path);
   assert.equal(r.status, 200, path);
   assert.match(r.headers.get("x-robots-tag") || "", /noindex/);
 }
-for (const path of [
-  "/api/auto/inventory",
-  "/api/auto/quotes",
-  "/api/auto/admin",
-]) {
+for (const path of ["/api/auto/inventory", "/api/auto/admin"]) {
   const r = await get(path);
   assert.equal(r.status, 401, path);
 }
 for (const path of [
+  "/mi-lista",
+  "/mis-solicitudes",
+  "/mi-negocio/cotizaciones/retirada",
+  "/admin/solicitudes/retirada",
+  "/api/auto/quotes",
+  "/api/auto/inbox",
   "/api/maestros/qa/proyectos",
   "/api/productos-maestro",
   "/api/ferreterias",

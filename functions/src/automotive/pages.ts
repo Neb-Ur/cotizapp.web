@@ -84,9 +84,9 @@ export function publicPages(service: AutoService) {
       return res.status(404).end();
     let title = 'Repuestos y desarmadurías en Santiago',
       description =
-        'Encuentra piezas y autos donantes. Cotiza repuestos con negocios con correo verificado de Santiago.',
+        'Encuentra piezas y autos donantes de negocios de Santiago.',
       body =
-        '<h1>Repuestos para tu auto en Santiago</h1><p>Busca una pieza o cotiza varias con negocios con correo verificado.</p><a href="/buscar">Buscar repuestos</a> <a href="/mi-lista">Cotizar varias piezas</a>',
+        '<h1>Repuestos para tu auto en Santiago</h1><p>Busca repuestos y contacta directamente al negocio.</p><a href="/buscar">Buscar repuestos</a>',
       noindex = false,
       status = 200,
       schema: any;
@@ -102,7 +102,7 @@ export function publicPages(service: AutoService) {
           title = p.name;
           canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
           description = `${p.name}. ${p.condition}. ${p.store.name}, ${p.store.commune}. Confirma la aplicación con el negocio.`;
-          body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'A cotizar'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
+          body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'Consultar precio'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
           schema = p.store.demo
             ? undefined
             : {
@@ -130,7 +130,7 @@ export function publicPages(service: AutoService) {
           noindex = d.store.demo;
           title = `${d.make} ${d.model} ${d.year} para repuestos`;
           canonicalPath = `/autos/${d.id}/${slug(`${d.make} ${d.model} ${d.year}`)}`;
-          description = `Auto donante en ${d.store.name}. Consulta piezas publicadas y otras piezas por cotizar.`;
+          description = `Auto donante en ${d.store.name}. Consulta piezas publicadas y contacta al negocio.`;
           body = `<h1>${escape(title)}</h1><p>${escape(description)}</p><ul>${d.parts.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
         }
         if (match[1] === 'negocios') {
@@ -173,7 +173,17 @@ export function publicPages(service: AutoService) {
           )[req.path] || 'Ayuda y condiciones de Trovio';
         body = `<h1>${escape(title)}</h1><p>${escape(description)}</p>`;
       } else if (
-        /^\/(mi-lista|mis-solicitudes|mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)(\/|$)/.test(
+        /^\/(mi-lista|mis-solicitudes|mi-negocio\/cotizaciones|admin\/solicitudes)(\/|$)/.test(
+          req.path,
+        )
+      ) {
+        status = 410;
+        noindex = true;
+        title = 'Página retirada';
+        body =
+          '<h1>Página retirada</h1><p>Encuentra piezas y contacta directamente al negocio.</p><a href="/buscar">Buscar repuestos</a>';
+      } else if (
+        /^\/(mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)(\/|$)/.test(
           req.path,
         )
       ) {

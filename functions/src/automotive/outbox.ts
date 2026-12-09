@@ -1,19 +1,6 @@
 import { AutoService } from './service.js';
-import { SITE } from './domain.js';
 import { cleanupObjects } from './media.js';
 
-export interface MailTransport {
-  send(message: {
-    to: string;
-    subject: string;
-    text: string;
-    key: string;
-  }): Promise<string>;
-}
-/** TODO (owner decision, 2026-12-04): configure transactional email later.
- * Firebase Authentication already sends verification/recovery emails. Quote
- * notifications stay in the application's inbox; no fake email delivery occurs.
- */
 export function mailStatus() {
   return {
     configured: false,
@@ -21,21 +8,18 @@ export function mailStatus() {
     todo: 'transactional_email',
   };
 }
-export async function dispatchOutbox(
-  service: AutoService,
-  transport?: MailTransport,
-) {
-  // Retired invitation jobs must never consult removed tables or send old links.
+export async function dispatchOutbox(service: AutoService) {
+  // Stop pending notifications for retired flows.
   await service.pool.query(
-    "UPDATE findi.auto_outbox SET state='cancelado' WHERE payload->>'kind'='invitation' AND state IN ('pendiente','fallido','enviando')",
+    "UPDATE findi.auto_outbox SET state='cancelado' WHERE (payload->>'kind'='invitation' OR payload ? 'quoteId') AND state IN ('pendiente','fallido','enviando')",
   );
   let sent = 0,
     failed = 0;
   for (let i = 0; i < 30; i++) {
     const item = await service.tx(async (c) => {
       const row = await service.one(
-        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND ($1::boolean OR payload->>'kind'='cleanup') ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
-        [!!transport],
+        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND payload->>'kind'='cleanup' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        [],
         c,
       );
       if (!row) return null;
@@ -47,35 +31,10 @@ export async function dispatchOutbox(
     });
     if (!item) break;
     try {
-      if (item.payload.quoteId && item.payload.kind === 'reminder') {
-        const q = await service.one(
-          "SELECT id FROM findi.auto_quotes WHERE id=$1 AND state='abierta' AND expires_at>now()",
-          [item.payload.quoteId],
-        );
-        if (!q) {
-          await service.pool.query(
-            "UPDATE findi.auto_outbox SET state='cancelado' WHERE id=$1",
-            [item.id],
-          );
-          continue;
-        }
-      }
-      let providerId = '';
-      if (item.payload.kind === 'cleanup')
-        await cleanupObjects(item.payload.paths);
-      else {
-        const path = item.payload.path || '/mis-solicitudes';
-        const message = `${item.payload.message || 'Hay una actualización en tu cuenta de Trovio.'}\n\n${SITE}${path}\n\nIngresa para consultar los detalles. Trovio nunca solicita tu contraseña por correo.\nAyuda: ${SITE}/contacto`;
-        providerId = await transport!.send({
-          to: item.email,
-          subject: item.subject,
-          text: message,
-          key: item.event_key,
-        });
-      }
+      await cleanupObjects(item.payload.paths);
       await service.pool.query(
-        "UPDATE findi.auto_outbox SET state='enviado',sent_at=now(),provider_id=$2,last_error=NULL WHERE id=$1",
-        [item.id, providerId],
+        "UPDATE findi.auto_outbox SET state='enviado',sent_at=now(),last_error=NULL WHERE id=$1",
+        [item.id],
       );
       sent++;
     } catch (e) {
@@ -97,29 +56,6 @@ export async function maintenance(service: AutoService) {
   await service.pool.query(
     "UPDATE findi.auto_quotes SET state='vencida' WHERE state='abierta' AND expires_at<=now()",
   );
-  await service.pool.query(
-    "UPDATE findi.auto_outbox o SET state='cancelado' WHERE o.state IN ('pendiente','fallido') AND o.payload ? 'quoteId' AND NOT EXISTS(SELECT 1 FROM findi.auto_quotes q WHERE q.id::text=o.payload->>'quoteId' AND q.state='abierta' AND q.expires_at>now())",
-  );
-  await service.pool.query(
-    "UPDATE findi.auto_outbox SET state='cancelado' WHERE state IN ('pendiente','fallido','enviando') AND payload->>'kind'='invitation'",
-  );
-  const pending = (
-    await service.pool.query(
-      "SELECT r.id,r.store_id,q.id AS quote_id,u.email FROM findi.auto_recipients r JOIN findi.auto_quotes q ON q.id=r.quote_id JOIN findi.stores s ON s.id=r.store_id JOIN findi.users u ON u.id=s.owner_id WHERE r.state='pendiente' AND q.state='abierta' AND q.expires_at>now() AND q.created_at<now()-interval '24 hours' AND s.auto_status='activo'",
-    )
-  ).rows;
-  for (const r of pending)
-    await service.notice(
-      service.pool,
-      `reminder:${r.id}`,
-      r.email,
-      'Recuerda responder tu consulta de repuestos en Trovio',
-      {
-        kind: 'reminder',
-        quoteId: r.quote_id,
-        path: `/mi-negocio/cotizaciones/${r.id}`,
-      },
-    );
   await service.pool.query(
     "DELETE FROM findi.auto_media m WHERE private AND target_type='solicitud' AND created_at<now()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM findi.auto_quotes q WHERE q.id=m.target_id)",
   );

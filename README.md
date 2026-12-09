@@ -1,20 +1,20 @@
 # Trovio
 
-Trovio conecta a quienes buscan repuestos con desarmadurías y tiendas de Santiago con correo verificado. Se puede buscar, ver autos y piezas, llamar, abrir WhatsApp y preparar una lista sin cuenta. Enviar una solicitud a varios negocios requiere una cuenta con correo verificado.
+Trovio conecta a quienes buscan repuestos con desarmadurías y tiendas de Santiago con correo verificado. Se puede buscar, ver autos y piezas, llamar y abrir WhatsApp sin cuenta.
 
 El [RFC 0001](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) define los flujos y el alcance. El [informe de validación](docs/qa/automotive-mvp-2026-12-04.md) documenta las pruebas y sus límites.
 
 ## Flujos implementados
 
-- Comprador: búsqueda por texto y referencia; filtros por marca, modelo, año exacto, condición, comuna y precio; lista local durante siete días; solicitudes de hasta diez piezas a cinco negocios; respuestas privadas, comparación de cobertura, contacto y cierre.
-- Negocio: registro directo con nombre y RUT privados del responsable, nombre comercial, dirección, comuna, teléfono y enlace opcional. El correo verificado activa el negocio sin aprobación previa. Administración puede bloquear y desbloquear tiendas. Inventario de autos donantes, piezas sueltas y carga de varias piezas, fotos, borradores, precio o «A cotizar», disponibilidad y respuestas por línea con versiones.
-- Administración: consulta de responsables, bloqueo/desbloqueo de negocios, reportes, soporte y consultas sin responder. Los permisos se comprueban en el servidor por propietario.
+- Comprador: búsqueda por texto y referencia; filtros por marca, modelo, año exacto, condición, comuna y precio y contacto directo con el negocio.
+- Negocio: registro directo con nombre y RUT privados del responsable, nombre comercial, dirección, comuna, teléfono y enlace opcional. El correo verificado activa el negocio sin aprobación previa. Administración puede bloquear y desbloquear tiendas. Inventario de autos donantes, piezas sueltas y carga de varias piezas, tablas con previsualización de fotos, borradores, precio opcional y disponibilidad.
+- Administración: consulta de responsables, bloqueo/desbloqueo de negocios, reportes, y soporte. Los permisos se comprueban en el servidor por propietario.
 
 No se calculan distancias ni se solicita ubicación. El MVP no procesa pagos, pedidos, reservas ni ventas del auto completo.
 
-**TODO aprobado por el propietario:** conectar el envío de avisos transaccionales de cotizaciones. La bandeja funciona y la cola conserva los eventos; no se muestra un correo como enviado si no se envió. Firebase Auth sigue enviando verificación y recuperación de contraseña.
+La cotización interna queda fuera del MVP. Los datos históricos conservan la retención y el acceso mediante exportación de cuenta o soporte. Firebase Auth sigue enviando verificación y recuperación de contraseña.
 
-Una publicación representa una pieza física con su vehículo de referencia, condición (Nuevo / Buen estado / Con detalles / En desarme / Para reparar o repuestos) y disponibilidad (Disponible / Vendida). No se requiere catálogo maestro ni matrices de compatibilidad. El precio puede quedar A cotizar; las fotos son reales de la pieza.
+Una publicación representa una pieza física con su vehículo de referencia, condición (Nuevo / Buen estado / Con detalles / En desarme / Para reparar o repuestos) y disponibilidad (Disponible / Vendida). No se requiere catálogo maestro ni matrices de compatibilidad. El precio puede quedar sin publicar; las fotos son reales de la pieza.
 
 ## Arquitectura
 
@@ -70,7 +70,7 @@ La API de QA utiliza únicamente esa rama y Auth en `127.0.0.1:9099`. El almacen
 
 La [demo pública](https://trovio.cl/demo-repuestos) contiene 30 ejemplos en el navegador y permite probar la búsqueda sin modificar inventario. La carga de QA descrita abajo usa la base aislada y los flujos reales de la aplicación. Son conjuntos independientes.
 
-La carga demo agrega 15 piezas y cuatro autos a los dos negocios de QA: 13 piezas publicadas disponibles, una vendida y un borrador. Incluye los tres estados de condición, A cotizar, distintos vehículos, años y comunas. Los negocios y descripciones indican que son ficticios; no tienen teléfonos comerciales de personas reales.
+La carga demo agrega 15 piezas y cuatro autos a los dos negocios de QA: 13 piezas publicadas disponibles, una vendida y un borrador. Incluye los tres estados de condición, sin precio publicado, distintos vehículos, años y comunas. Los negocios y descripciones indican que son ficticios; no tienen teléfonos comerciales de personas reales.
 
 Crear una rama aislada con nombre `rfc-auto-validation-demo-*` y preparar su archivo de validación con el procedimiento anterior. Con Auth Emulator activo, ejecutar:
 
@@ -94,7 +94,7 @@ Las pruebas `e2e/mobile-demo.spec.ts` cubren Chrome móvil y Safari/WebKit con v
 
 ### Ampliación de inventario con fotografías generadas
 
-`functions/scripts/expand-production-demo.mjs` agrega doce piezas nuevas, seis por negocio DEMO existente, sin restaurar ni sobrescribir el inventario anterior, los contactos o las contraseñas. Incluye climatización, dirección, frenos, llantas, alimentación, iluminación, embrague e interior; usa distintos vehículos, las cinco condiciones y un precio A cotizar. Las fotos son sintéticas y llevan la marca «DEMO · IMAGEN GENERADA»; no acreditan compatibilidad ni representan piezas a la venta.
+`functions/scripts/expand-production-demo.mjs` agrega doce piezas nuevas, seis por negocio DEMO existente, sin restaurar ni sobrescribir el inventario anterior, los contactos o las contraseñas. Incluye climatización, dirección, frenos, llantas, alimentación, iluminación, embrague e interior; usa distintos vehículos, las cinco condiciones y un precio sin precio publicado. Las fotos son sintéticas y llevan la marca «DEMO · IMAGEN GENERADA»; no acreditan compatibilidad ni representan piezas a la venta.
 
 Los originales optimizados están en `functions/scripts/assets/demo-expansion/`. Los sujetos y el prompt de generación están documentados en `functions/scripts/lib/generated-demo-inventory.mjs`. La carga utiliza el procesamiento de fotos y R2 de producción; PostgreSQL conserva los productos y las referencias a las imágenes principal y miniatura en `auto_media`.
 
@@ -111,7 +111,7 @@ Se admiten las credenciales ADC existentes o `--firebase-cli-auth` después de r
 
 ### Pruebas de Mahindra KUV100 con fotos del vehículo completo
 
-La opción `--kuv100` de `demo:expand:production` agrega 24 publicaciones en los dos negocios DEMO existentes: foco delantero izquierdo, espejo derecho, puerta delantera izquierda y parachoques delantero para los años de referencia 2017, 2019 y 2021. Cada año tiene las mismas cuatro piezas en ambos negocios, con condiciones y precios diferentes; se cubren Nuevo, Buen estado, Con detalles, En desarme, Para reparar y A cotizar. El año es exacto: no expresa compatibilidad entre años o versiones.
+La opción `--kuv100` de `demo:expand:production` agrega 24 publicaciones en los dos negocios DEMO existentes: foco delantero izquierdo, espejo derecho, puerta delantera izquierda y parachoques delantero para los años de referencia 2017, 2019 y 2021. Cada año tiene las mismas cuatro piezas en ambos negocios, con condiciones y precios diferentes; se cubren Nuevo, Buen estado, Con detalles, En desarme, Para reparar y sin precio publicado. El año es exacto: no expresa compatibilidad entre años o versiones.
 
 Cuatro publicaciones En desarme usan una imagen del auto completo chocado y explican que la pieza aún está montada y necesita revisión; no ofrecen el auto a la venta. Las demás muestran piezas separadas nuevas o usadas. Las once imágenes son sintéticas para pruebas y se conservan, junto con sus prompts y hashes, en `functions/scripts/assets/kuv100-demo/`. Los registros y las imágenes anteriores permanecen intactos; no se crean cuentas ni solicitudes.
 
@@ -122,7 +122,7 @@ CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production
 
 Se puede agregar `--firebase-cli-auth` cuando corresponda. La carga utiliza las mismas comprobaciones de identidad y conexiones desplegadas de las otras ampliaciones. Para probar el caso: `https://trovio.cl/buscar?make=Mahindra&model=KUV100`; agregar `q=foco` y `year=2017` permite comparar la foto del auto completo con la de un foco nuevo para ese año. El año 2019 incluye focos desmontados nuevo y usado, mientras que espejo y puerta En desarme muestran el auto chocado.
 
-Para comparar la misma pieza entre negocios, la ampliación acepta `--comparison`. Agrega dieciocho compresores de referencia Toyota Yaris 2014 con el código común `DEMO-COMP-2014`, nueve por cada negocio DEMO existente: cinco condiciones disponibles (Nuevo, Buen estado, Con detalles, En desarme y Para reparar), uno vendido, un borrador, uno pausado y uno archivado. Los precios varían entre negocios y una opción queda A cotizar. La búsqueda pública muestra diez unidades; las vendidas se consultan por enlace y las demás solo desde el inventario del propietario. Las variantes comparten la foto sintética del compresor, identificada como ilustrativa en la descripción; no representan unidades reales.
+Para comparar la misma pieza entre negocios, la ampliación acepta `--comparison`. Agrega dieciocho compresores de referencia Toyota Yaris 2014 con el código común `DEMO-COMP-2014`, nueve por cada negocio DEMO existente: cinco condiciones disponibles (Nuevo, Buen estado, Con detalles, En desarme y Para reparar), uno vendido, un borrador, uno pausado y uno archivado. Los precios varían entre negocios y una opción queda sin precio publicado. La búsqueda pública muestra diez unidades; las vendidas se consultan por enlace y las demás solo desde el inventario del propietario. Las variantes comparten la foto sintética del compresor, identificada como ilustrativa en la descripción; no representan unidades reales.
 
 ```bash
 CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo --comparison
@@ -135,7 +135,7 @@ Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, 
 
 Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara el secreto de migración y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
 
-El mantenimiento vence solicitudes y ofertas, limpia adjuntos temporales y aplica la retención de noventa días tras cerrar una solicitud. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos se recuperan del respaldo mediante soporte.
+El mantenimiento limpia adjuntos y conserva la política de retención de noventa días para las solicitudes históricas cerradas. La eliminación de cuenta se solicita desde la cuenta, restringe el procesamiento y queda registrada para atención de soporte. Los datos históricos se recuperan del respaldo mediante soporte.
 
 Para verificar producción sin crear datos:
 

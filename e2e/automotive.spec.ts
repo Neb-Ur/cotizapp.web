@@ -31,54 +31,6 @@ async function login(page: Page, who: string, next: string) {
     new RegExp(next.split('?')[0].replaceAll('/', '\\/') + '(?:\\?|$)'),
   );
 }
-async function responseFrom(page: Page, path: string) {
-  const response = await page.waitForResponse(
-    (r) =>
-      r.url().includes('/api/auto') &&
-      r.url().includes(path) &&
-      r.request().method() === 'POST',
-  );
-  const data = await response.json();
-  expect(response.status(), JSON.stringify(data)).toBe(200);
-  return data.data;
-}
-
-test('anonymous discovery and manual list survive reload without requiring account', async ({
-  page,
-}, info) => {
-  await open(page, '/buscar?q=no-existe-esta-pieza-qa');
-  await expect(
-    page.getByText('Todavía no encontramos esa pieza'),
-  ).toBeVisible();
-  await page.getByRole('link', { name: 'Cotizar lo que necesito' }).click();
-  await page.getByLabel('Marca', { exact: true }).fill('Toyota');
-  await page.getByLabel('Modelo', { exact: true }).fill('Yaris');
-  await page
-    .getByLabel('Nombre de la pieza', { exact: true })
-    .fill('Foco izquierdo');
-  await page.getByLabel('Cantidad', { exact: true }).fill('2');
-  await page.reload();
-  await expect(
-    page.getByLabel('Nombre de la pieza', { exact: true }),
-  ).toHaveValue('Foco izquierdo');
-  await expect(page.getByLabel('Cantidad', { exact: true })).toHaveValue('2');
-  await expect(
-    page.getByRole('link', { name: 'Ingresar y continuar' }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Enviar solicitud a los negocios' }),
-  ).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth + 1,
-    ),
-  ).toBe(true);
-  await page.screenshot({
-    path: `tmp/automotive/screenshots/${info.project.name}-list.png`,
-    fullPage: true,
-  });
-});
-
 test('seller creates a donor, batch with incomplete draft, standalone piece, real image and sold status', async ({
   page,
 }, info) => {
@@ -90,40 +42,43 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
     }),
   ).toBeVisible();
   await page
-    .getByRole('button', { name: '+ Agregar auto', exact: true })
+    .getByRole('button', { name: 'Agregar auto donante', exact: true })
     .click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Marca', { exact: true }).fill('Toyota');
   await dialog.getByLabel('Modelo', { exact: true }).fill('Yaris');
   await dialog.getByLabel('Año', { exact: true }).fill('2014');
-  await dialog
-    .getByLabel('Código interno', { exact: true })
-    .fill('QA-' + info.project.name + '-' + Date.now());
+  const donorCode = 'QA-' + info.project.name + '-' + Date.now();
+  await dialog.getByLabel('Código interno', { exact: true }).fill(donorCode);
   await dialog
     .getByRole('combobox', { name: 'Publicación', exact: true })
     .selectOption('publicado');
   await dialog
-    .getByRole('button', { name: 'Guardar auto', exact: true })
-    .click();
-  await expect(
-    dialog.getByText('Auto guardado. Puedes continuar cargando sus piezas.'),
-  ).toBeVisible();
-  await dialog
-    .getByRole('button', { name: 'Continuar y cargar sus piezas' })
+    .getByRole('button', { name: 'Guardar y cargar piezas', exact: true })
     .click();
   const batch = page.getByRole('dialog');
   await batch
-    .getByRole('button', { name: '+ Alternador', exact: true })
-    .click();
+    .getByRole('checkbox', { name: 'Alternador', exact: true })
+    .check();
   await batch
-    .getByRole('button', { name: '+ Otra pieza', exact: true })
+    .getByRole('button', { name: 'Agregar otra pieza', exact: true })
     .click();
   await batch.getByRole('button', { name: 'Guardar 2 piezas' }).click();
   await expect(
     page.getByText('1 piezas publicadas y 1 borradores guardados.'),
   ).toBeVisible();
+  const donorRow = page.getByRole('row').filter({ hasText: donorCode });
+  await donorRow
+    .getByRole('button', { name: 'Ver piezas de Toyota Yaris 2014' })
+    .click();
+  const parts = page.getByRole('table', { name: 'Piezas', exact: true });
+  await expect(parts.getByRole('row')).toHaveCount(3);
+  await expect(
+    parts.getByRole('row').filter({ hasText: 'Alternador' }),
+  ).toBeVisible();
+  await page.getByLabel('Origen').selectOption('');
   await page
-    .getByRole('button', { name: '+ Agregar pieza suelta', exact: true })
+    .getByRole('button', { name: 'Agregar pieza suelta', exact: true })
     .click();
   const part = page.getByRole('dialog');
   const name = 'Radiador QA ' + info.project.name + ' ' + Date.now();
@@ -161,9 +116,21 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
   page.once('dialog', (dialog) => dialog.accept());
   await part.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await page.getByLabel('Buscar en mi inventario').fill(name);
-  const row = page.locator('.inventory-row').filter({ hasText: name });
+  const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: 'Marcar vendida' }).click();
+  await page.getByLabel('Origen').selectOption('loose');
+  await expect(
+    row.getByText('Pieza suelta').filter({ visible: true }),
+  ).toBeVisible();
+  await row.getByRole('button', { name: 'Ampliar foto de ' + name }).click();
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Vista ampliada de la foto' })
+      .getByRole('img'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar foto' }).click();
+  await row.getByRole('button', { name: 'Acciones para ' + name }).click();
+  await page.getByRole('button', { name: 'Marcar vendida' }).click();
   await expect(
     page.getByText('Pieza marcada como vendida y retirada de los resultados.'),
   ).toBeVisible();
@@ -183,115 +150,6 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
     path: `tmp/automotive/screenshots/${info.project.name}-inventory.png`,
     fullPage: true,
   });
-});
-
-test('one buyer request reaches two sellers and presents partial versus complete coverage', async ({
-  browser,
-  page,
-}, info) => {
-  await login(page, 'mvp-buyer', '/mi-lista');
-  await page.getByLabel('Marca', { exact: true }).fill('Toyota');
-  await page.getByLabel('Modelo', { exact: true }).fill('Yaris');
-  await page.getByLabel('Año Opcional').fill('2014');
-  await page.getByRole('button', { name: '+ Agregar otra pieza' }).click();
-  await page
-    .getByLabel('Nombre de la pieza', { exact: true })
-    .fill('Foco izquierdo ' + info.project.name);
-  await page.getByRole('button', { name: '+ Agregar otra pieza' }).click();
-  await page
-    .getByLabel('Nombre de la pieza', { exact: true })
-    .nth(1)
-    .fill('Radiador');
-  await page.getByText('Desarmaduría de validación', { exact: true }).click();
-  await page.getByText('Repuestos de validación', { exact: true }).click();
-  await page.getByLabel('Tu nombre o alias').fill('Comprador de validación');
-  const sent = responseFrom(page, '/quotes');
-  await page
-    .getByRole('button', {
-      name: 'Enviar solicitud a los negocios',
-      exact: true,
-    })
-    .click();
-  const result = await sent;
-  await expect(page).toHaveURL(new RegExp(result.id));
-  await expect(page.getByText('Esperando respuesta')).toHaveCount(2);
-  for (const [who, full] of [
-    ['mvp-vendor', false],
-    ['mvp-other', true],
-  ] as const) {
-    const context = await browser.newContext({
-      viewport: info.project.use.viewport,
-    });
-    const vendor = await context.newPage();
-    await login(vendor, who, '/mi-negocio?tab=inbox');
-    const link = vendor.locator('.request-row').first();
-    await link.click();
-    await expect(
-      vendor.getByRole('heading', { name: 'Responde la consulta por piezas' }),
-    ).toBeVisible();
-    const responses = vendor.getByRole('combobox', {
-      name: 'Tu respuesta',
-      exact: true,
-    });
-    for (let i = 0; i < 2; i++) {
-      await responses
-        .nth(i)
-        .selectOption(i === 0 || full ? 'disponible' : 'no_disponible');
-    }
-    const qty = vendor.getByLabel('Cantidad ofrecida', { exact: true });
-    for (let i = 0; i < (full ? 2 : 1); i++) {
-      await qty.nth(i).fill('1');
-      await vendor
-        .getByLabel('Precio final por unidad en CLP', { exact: true })
-        .nth(i)
-        .fill(String(20000 + i * 10000));
-      await vendor
-        .getByRole('combobox', { name: 'Aplicación a este auto', exact: true })
-        .nth(i)
-        .selectOption('confirmada');
-      await vendor
-        .getByLabel('Plazo de entrega o desmontaje', { exact: true })
-        .nth(i)
-        .fill('Lista para retirar hoy');
-    }
-    const received = responseFrom(vendor, '/response');
-    await vendor
-      .getByRole('button', { name: 'Enviar respuesta', exact: true })
-      .click();
-    await received;
-    await expect(
-      vendor.getByText(
-        'Respuesta enviada. El comprador puede verla en su bandeja.',
-      ),
-    ).toBeVisible();
-    await context.close();
-  }
-  await page
-    .getByRole('button', { name: 'Actualizar respuestas', exact: true })
-    .click();
-  await expect(page.getByText('1 de 2 piezas confirmadas')).toBeVisible();
-  await expect(page.getByText('2 de 2 piezas confirmadas')).toBeVisible();
-  await expect(
-    page.getByText('Total por todas las piezas', { exact: true }),
-  ).toHaveCount(1);
-  await expect(
-    page.getByText('Total por las piezas confirmadas', { exact: true }),
-  ).toHaveCount(1);
-  await page.screenshot({
-    path: `tmp/automotive/screenshots/${info.project.name}-comparison.png`,
-    fullPage: true,
-  });
-  page.once('dialog', (d) => d.accept());
-  await page
-    .getByRole('button', { name: 'Encontré las piezas', exact: true })
-    .click();
-  await expect(
-    page.locator('.pill').filter({ hasText: 'Cerrada' }),
-  ).toBeVisible();
-  await page.reload();
-  await expect(
-    page.getByRole('heading', { name: 'Respuestas a tu cotización' }),
-  ).toBeVisible();
 });
 
 test('direct business signup verifies email and admin blocks and unblocks without losing inventory', async ({
@@ -378,7 +236,7 @@ test('direct business signup verifies email and admin blocks and unblocks withou
   expect(JSON.stringify(store)).not.toContain('Responsable de validación');
   expect(JSON.stringify(store)).not.toContain(email);
   await page
-    .getByRole('button', { name: '+ Agregar pieza suelta', exact: true })
+    .getByRole('button', { name: 'Agregar pieza suelta', exact: true })
     .click();
   const dialog = page.getByRole('dialog');
   await dialog

@@ -240,7 +240,7 @@ export function partInput(input: any) {
     input.price == null || input.price === '' ? null : Number(input.price);
   requireFields(
     price === null || integer(price, 1, 2000000000),
-    'Indica un precio positivo o deja A cotizar.',
+    'Indica un precio positivo o deja el campo vacío.',
   );
   requireFields(
     ['disponible', 'vendida'].includes(input.availability),

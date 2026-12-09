@@ -822,7 +822,7 @@ test("one multi-piece request supports private recipients, partial answers, immu
   );
 });
 
-test("private attachment authorization and retryable mail keep the request independent of delivery", async (t) => {
+test("historical private attachments stay restricted and retired quote notifications are canceled", async (t) => {
   const { service, actors, query } = await fixture(t);
   const q = quote(["store"]);
   const photoId = randomUUID();
@@ -840,28 +840,14 @@ test("private attachment authorization and retryable mail keep the request indep
   await assert.rejects(media.privateImage(actors.other, photoId), {
     code: "MEDIA_FORBIDDEN",
   });
-  let attempts = 0;
-  const fail = {
-    send: async () => {
-      attempts++;
-      throw new Error("temporary");
-    },
-  };
-  assert.equal((await dispatchOutbox(service, fail)).failed, 1);
-  assert.equal((await service.listQuotes(actors.buyer)).length, 1);
-  await query(
-    "UPDATE findi.auto_outbox SET available_at=now() WHERE state='fallido'",
+  assert.deepEqual(await dispatchOutbox(service), { sent: 0, failed: 0 });
+  const pending = await query(
+    "SELECT state FROM findi.auto_outbox WHERE payload ? 'quoteId'",
   );
-  const keys = [];
-  const transport = {
-    send: async (message) => {
-      keys.push(message.key);
-      return "provider-fixture";
-    },
-  };
-  assert.equal((await dispatchOutbox(service, transport)).sent, 1);
-  assert.equal((await dispatchOutbox(service, transport)).sent, 0);
-  assert.equal(keys.length, 1);
+  assert.deepEqual(
+    pending.rows.map((row) => row.state),
+    ["cancelado"],
+  );
   await query(
     "UPDATE findi.auto_quotes SET expires_at=now()-interval '1 day' WHERE id=$1",
     [q.id],
@@ -895,6 +881,11 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
   }
   for (const [method, path, token, status] of [
     ["PUT", "/api/auto/inventory/parts", "", 401],
+    ["GET", "/api/auto/quotes", "buyer", 410],
+    ["POST", "/api/auto/quotes", "buyer", 410],
+    ["POST", "/api/auto/inbox/example/response", "vendor", 410],
+    ["GET", "/api/auto/admin/quotes/example", "admin", 410],
+    ["PUT", "/api/auto/media/solicitud/example/example", "buyer", 410],
     ["GET", "/api/auto/admin", "buyer", 403],
     ["GET", "/api/auto/account", "forged", 401],
     ["POST", "/api/maestros/buyer/proyectos", "buyer", 410],

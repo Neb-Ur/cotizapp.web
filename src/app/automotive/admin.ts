@@ -1,15 +1,12 @@
 import { storeStatusLabel } from './piece-fields';
-import { A11yModule } from '@angular/cdk/a11y';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, A11yModule],
+  imports: [CommonModule],
   template: `<section class="container section">
     <div class="section-heading">
       <div>
@@ -30,12 +27,8 @@ import { AsyncPage } from './shared';
       <nav class="tabs">
         <button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
           Negocios ({{ d.stores.length }})</button
-        ><button [class.active]="tab === 'quotes'" (click)="tab = 'quotes'">
-          Solicitudes</button
         ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'">
-          Reportes y soporte</button
-        ><button [class.active]="tab === 'outbox'" (click)="tab = 'outbox'">
-          Avisos
+          Reportes y soporte
         </button>
       </nav>
       @if (tab === 'stores') {
@@ -113,33 +106,6 @@ import { AsyncPage } from './shared';
           <p class="empty">Todavía no hay negocios incorporados.</p>
         }
       }
-      @if (tab === 'quotes') {
-        <p>
-          Se destacan consultas abiertas sin respuesta después de veinticuatro
-          horas. El acceso de soporte a una solicitud queda registrado.
-        </p>
-        @for (q of d.quotes; track q.id) {
-          <article
-            class="panel request-row"
-            [class.warning-border]="overdue(q)"
-          >
-            <div>
-              <span class="pill"
-                >{{ q.state }} · {{ q.responses }} respuestas</span
-              >
-              <h3>
-                {{ q.vehicle.make }} {{ q.vehicle.model }}
-                {{ q.vehicle.year || '' }}
-              </h3>
-              <p>{{ q.created_at | date: 'dd/MM/yyyy HH:mm' }}</p>
-              @if (overdue(q)) {
-                <strong>Sin respuestas después de 24 horas</strong>
-              }
-            </div>
-            <a [routerLink]="['/admin/solicitudes', q.id]">Ver en soporte →</a>
-          </article>
-        }
-      }
       @if (tab === 'reports') {
         @for (report of d.reports; track report.id) {
           <article class="panel">
@@ -160,36 +126,6 @@ import { AsyncPage } from './shared';
           <p class="empty">Sin reportes pendientes.</p>
         }
       }
-      @if (tab === 'outbox') {
-        <section class="panel">
-          <h2>Entrega de avisos</h2>
-          <p>
-            Las solicitudes se conservan aunque el proveedor de correo falle.
-            Los reintentos no duplican la operación.
-          </p>
-          <p>
-            Proveedor configurado:
-            {{
-              client.config()?.mail.configured
-                ? 'Sí'
-                : 'TODO: correos transaccionales diferidos por el propietario'
-            }}
-          </p>
-          <button
-            class="button secondary"
-            [disabled]="busy() || !client.config()?.mail.configured"
-            (click)="retry()"
-          >
-            Reintentar avisos fallidos
-          </button>
-        </section>
-        @for (n of d.outbox; track n.id) {
-          <article class="inventory-row">
-            <strong>{{ n.state }}</strong><span>{{ n.event_key }}</span
-            ><span>{{ n.attempts }} intentos · {{ n.last_error }}</span>
-          </article>
-        }
-      }
     }
   </section>`,
 })
@@ -202,7 +138,6 @@ export class AdminPage extends AsyncPage implements OnInit {
     if (typeof window !== 'undefined') void this.load();
   }
   async refresh() {
-    await this.client.loadConfig();
     this.data.set(await this.client.request('/admin', 'GET', undefined, true));
   }
   async load() {
@@ -230,27 +165,6 @@ export class AdminPage extends AsyncPage implements OnInit {
     await this.task(async () => {
       await this.client.request('/admin/reports/' + id, 'PATCH', {}, true);
       await this.refresh();
-    });
-  }
-  overdue(q: any) {
-    return (
-      q.state === 'abierta' &&
-      q.responses === 0 &&
-      Date.now() - new Date(q.created_at).getTime() > 86400000
-    );
-  }
-  async retry() {
-    await this.task(async () => {
-      const result = await this.client.request(
-        '/admin/outbox/retry',
-        'POST',
-        {},
-        true,
-      );
-      await this.refresh();
-      this.notice.set(
-        `${result.sent} avisos entregados; ${result.failed} pendientes de reintento.`,
-      );
     });
   }
 }

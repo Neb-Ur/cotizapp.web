@@ -39,7 +39,6 @@ const accepted: CanActivateFn = async (route, state) => {
 };
 const catalog = () => import('./automotive/catalog').then((m) => m.CatalogPage);
 const detail = () => import('./automotive/detail').then((m) => m.DetailPage);
-const quotes = () => import('./automotive/quotes').then((m) => m.QuotesPage);
 const access = () => import('./automotive/access').then((m) => m.AccessPage);
 const info = () => import('./automotive/info').then((m) => m.InfoPage);
 export const routes: Routes = [
@@ -56,16 +55,6 @@ export const routes: Routes = [
       import('./automotive/detail').then((m) => m.DirectoryPage),
   },
   {
-    path: 'mi-lista',
-    loadComponent: () => import('./automotive/list').then((m) => m.ListPage),
-  },
-  { path: 'mis-solicitudes', loadComponent: quotes, canActivate: [accepted] },
-  {
-    path: 'mis-solicitudes/:id',
-    loadComponent: quotes,
-    canActivate: [accepted],
-  },
-  {
     path: 'mi-negocio',
     loadComponent: () =>
       import('./automotive/inventory').then((m) => m.InventoryPage),
@@ -76,22 +65,10 @@ export const routes: Routes = [
     ],
   },
   {
-    path: 'mi-negocio/cotizaciones/:id',
-    loadComponent: () => import('./automotive/quotes').then((m) => m.ReplyPage),
-    canActivate: [accepted],
-    data: { seller: true },
-  },
-  {
     path: 'admin',
     loadComponent: () => import('./automotive/admin').then((m) => m.AdminPage),
     canActivate: [accepted],
     data: { admin: true },
-  },
-  {
-    path: 'admin/solicitudes/:id',
-    loadComponent: quotes,
-    canActivate: [accepted],
-    data: { admin: true, support: true },
   },
   { path: 'login', loadComponent: access, data: { mode: 'login' } },
   { path: 'registro', loadComponent: access, data: { mode: 'register' } },

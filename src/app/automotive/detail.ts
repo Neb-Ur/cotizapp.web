@@ -4,7 +4,7 @@ import { CommonModule, DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { setPageMeta } from './seo';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AutoClient, QuoteDraft, slug } from './client';
+import { AutoClient, slug } from './client';
 import { AsyncPage, PartCard } from './shared';
 
 @Component({
@@ -48,7 +48,7 @@ import { AsyncPage, PartCard } from './shared';
               {{
                 value.price
                   ? (value.price | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
-                  : 'A cotizar'
+                  : 'Consultar precio'
               }}
             </p>
             <p>{{ availability(value.availability) }} · Una pieza física</p>
@@ -95,17 +95,6 @@ import { AsyncPage, PartCard } from './shared';
                 Confirma con el negocio que esta pieza sirve para tu vehículo.
               </p>
             </div>
-            <div class="actions">
-              <button
-                class="button"
-                [disabled]="value.availability === 'vendida'"
-                (click)="add()"
-              >
-                Agregar a mi cotización</button
-              ><a class="button secondary" routerLink="/mi-lista"
-                >Ver mi lista</a
-              >
-            </div>
           </article>
         </div>
       } @else if (kind === 'autos') {
@@ -121,9 +110,6 @@ import { AsyncPage, PartCard } from './shared';
           }
         </div>
         <p>{{ value.details.notes }}</p>
-        <button class="button" (click)="consultAuto()">
-          Preguntar por piezas de este auto
-        </button>
         <h2 class="space-top">Piezas publicadas</h2>
         <a [routerLink]="['/buscar']" [queryParams]="{ donorId: value.id }"
           >Ver todas las piezas publicadas de este auto →</a
@@ -167,9 +153,6 @@ import { AsyncPage, PartCard } from './shared';
         @if (value.profile.brands?.length) {
           <p>Marcas que atiende: {{ value.profile.brands.join(', ') }}</p>
         }
-        <button class="button" (click)="consultStore(value)">
-          Cotizar con este negocio
-        </button>
         <h2 class="space-top">Inventario publicado</h2>
         <a [routerLink]="['/buscar']" [queryParams]="{ storeId: value.id }"
           >Ver todo el catálogo →</a
@@ -242,7 +225,6 @@ export class DetailPage extends AsyncPage implements OnInit {
   document = inject(DOCUMENT);
   meta = inject(Meta);
   title = inject(Title);
-  draft = inject(QuoteDraft);
   route = inject(ActivatedRoute);
   router = inject(Router);
   item = signal<any>(null);
@@ -287,35 +269,6 @@ export class DetailPage extends AsyncPage implements OnInit {
   }
   condition = conditionLabel;
   availability = availabilityLabel;
-  add() {
-    void this.task(async () => {
-      this.draft.add(this.item());
-      this.notice.set(
-        'Pieza agregada a tu lista. Puedes seguir buscando o enviar tu solicitud.',
-      );
-    });
-  }
-  consultStore(s: any) {
-    if (
-      !this.draft.value().storeIds.includes(s.id) &&
-      this.draft.value().storeIds.length < 5
-    )
-      this.draft.value().storeIds.push(s.id);
-    if (!this.draft.value().lines.length) this.draft.add();
-    this.draft.persist();
-    void this.router.navigateByUrl('/mi-lista');
-  }
-  consultAuto() {
-    const d = this.item();
-    this.draft.value().vehicle = {
-      make: d.make,
-      model: d.model,
-      year: d.year,
-      engine: d.engine,
-      transmission: d.details.transmission,
-    };
-    this.consultStore(d.store);
-  }
   message() {
     const value = this.item();
     return `Hola, consulto por ${value.name || [value.make, value.model, value.year].filter(Boolean).join(' ')}${value.partNumber ? ' · Referencia ' + value.partNumber : ''}. ¿Me confirman precio, disponibilidad y aplicación? ${location.origin}${location.pathname}`;

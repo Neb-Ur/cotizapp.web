@@ -574,6 +574,9 @@ export class AutoService {
         parts.map(async (p) => ({
           ...p,
           media: images('pieza', p.id),
+          legacyPhoto: p.photo?.url
+            ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
+            : null,
           effectiveAvailability: effectiveAvailability(p),
         })),
       ),
@@ -1116,19 +1119,9 @@ export class AutoService {
           "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
         )
       ).rows,
-      quotes: (
-        await this.pool.query(
-          "SELECT q.id,q.vehicle,q.state,q.created_at,q.expires_at,(SELECT count(*)::int FROM findi.auto_recipients r WHERE r.quote_id=q.id AND r.state<>'pendiente') AS responses FROM findi.auto_quotes q ORDER BY q.created_at DESC LIMIT 200",
-        )
-      ).rows,
       reports: (
         await this.pool.query(
           'SELECT * FROM findi.auto_reports ORDER BY created_at DESC LIMIT 100',
-        )
-      ).rows,
-      outbox: (
-        await this.pool.query(
-          'SELECT id,event_key,state,attempts,last_error,created_at FROM findi.auto_outbox ORDER BY created_at DESC LIMIT 100',
         )
       ).rows,
     };
@@ -1164,26 +1157,6 @@ export class AutoService {
         [s.id, input.state, nextPhone, profile, privateData],
       );
       await this.audit(a, 'admin_store', s.id, input.reason, c);
-      if (input.state === 'suspendido') {
-        const quotes = (
-          await c.query(
-            "SELECT DISTINCT q.id,q.contact FROM findi.auto_quotes q JOIN findi.auto_recipients r ON r.quote_id=q.id WHERE r.store_id=$1 AND q.state='abierta'",
-            [s.id],
-          )
-        ).rows;
-        for (const q of quotes)
-          await this.notice(
-            c,
-            `suspend:${s.id}:${q.id}:${randomUUID()}`,
-            q.contact.email,
-            'Cambió el estado de un negocio consultado en Trovio',
-            {
-              kind: 'suspension',
-              quoteId: q.id,
-              path: `/mis-solicitudes/${q.id}`,
-            },
-          );
-      }
       return { saved: true };
     });
   }

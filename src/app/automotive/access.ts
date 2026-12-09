@@ -34,8 +34,6 @@ import { AsyncPage } from './shared';
           <strong>{{ client.user()?.email }}</strong>.
           @if (next.startsWith('/mi-negocio')) {
             Tu negocio queda guardado mientras verificas el correo.
-          } @else {
-            Tu lista de piezas sigue guardada.
           }
         </p>
         @if (client.user()) {
@@ -109,7 +107,7 @@ import { AsyncPage } from './shared';
             @if (mode === 'register') {
               <p class="muted">
                 Usa al menos diez caracteres. Puedes buscar sin cuenta; tu
-                cuenta te permite enviar solicitudes y recibir respuestas.
+                cuenta te permite administrar tus datos y tu negocio.
               </p>
               <label class="check"
                 ><input
@@ -177,7 +175,7 @@ export class AccessPage extends AsyncPage implements OnInit {
   router = inject(Router);
   route = inject(ActivatedRoute);
   mode = 'login';
-  next = '/mis-solicitudes';
+  next = '/cuenta';
   email = '';
   password = '';
   name = '';

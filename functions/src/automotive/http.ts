@@ -16,7 +16,7 @@ import {
   problem,
   text,
 } from './domain.js';
-import { maintenance, mailStatus } from './outbox.js';
+import { mailStatus } from './outbox.js';
 import {
   IMAGE_CONTENT_TYPES,
   MAX_IMAGE_BYTES,
@@ -293,49 +293,28 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     auth(),
     run((req, res) => service.saveProfile(actor(res), req.body)),
   );
-  router.get(
-    '/quotes',
-    auth(),
-    run((_req, res) => service.listQuotes(actor(res))),
-  );
-  router.post(
-    '/quotes',
-    auth(),
-    run((req, res) => service.sendQuote(actor(res), req.body)),
-  );
-  router.get(
-    '/quotes/:id',
-    auth(),
-    run((req, res) => service.quote(actor(res), req.params['id'])),
-  );
-  router.patch(
-    '/quotes/:id',
-    auth(),
-    run((req, res) =>
-      service.closeQuote(actor(res), req.params['id'], req.body),
-    ),
-  );
-  router.get(
-    '/inbox',
-    auth(),
-    run((_req, res) => service.inbox(actor(res))),
-  );
-  router.get(
-    '/inbox/:id',
-    auth(),
-    run((req, res) => service.received(actor(res), req.params['id'])),
-  );
-  router.post(
-    '/inbox/:id/response',
-    auth(),
-    run((req, res) =>
-      service.respond(
-        actor(res),
-        req.params['id'],
-        req.body,
-        req.body.draft === true,
-      ),
-    ),
+  router.all(
+    [
+      '/quotes',
+      '/quotes/*',
+      '/inbox',
+      '/inbox/*',
+      '/admin/quotes/*',
+      '/admin/outbox/retry',
+      '/media/solicitud/*',
+      '/media/respuesta/*',
+    ],
+    (_req, res) => {
+      res
+        .status(410)
+        .json({
+          ok: false,
+          error: {
+            code: 'FEATURE_RETIRED',
+            message: 'Esta función no está disponible.',
+          },
+        });
+    },
   );
   router.put(
     '/media/:type/:target/:id',
@@ -385,15 +364,6 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
       service.adminStore(actor(res), req.params['id'], req.body),
     ),
   );
-  router.get(
-    '/admin/quotes/:id',
-    auth(),
-    admin,
-    run(async (req, res) => {
-      await service.audit(actor(res), 'support_quote', req.params['id']);
-      return service.quote(actor(res), req.params['id'], true);
-    }),
-  );
   router.patch(
     '/admin/reports/:id',
     auth(),
@@ -408,24 +378,10 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     }),
   );
   router.post(
-    '/admin/outbox/retry',
-    auth(),
-    admin,
-    run(async (_req, res) => {
-      await service.audit(actor(res), 'retry_notices', 'outbox');
-      await service.pool.query(
-        "UPDATE findi.auto_outbox SET state='pendiente',attempts=0,available_at=now() WHERE state='fallido'",
-      );
-      return maintenance(service);
-    }),
-  );
-  router.post(
     '/events',
     limited('events', 300),
     run(async (req) => {
-      requireFields(
-        ['search', 'view', 'list_started', 'contact'].includes(req.body.name),
-      );
+      requireFields(['search', 'view', 'contact'].includes(req.body.name));
       await service.pool.query(
         'INSERT INTO findi.auto_events(name,resource) VALUES($1,$2)',
         [req.body.name, text(req.body.resource, 160) || null],
@@ -438,7 +394,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     run(async () => {
       const schema = await service
         .one(
-          `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_quotes' AND column_name='request_hash')
+          `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='auto_parts' AND column_name='donor_id')
              AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='findi' AND table_name='stores' AND column_name='auto_responsible_rut') AS ready`,
         )
         .catch(() => null);

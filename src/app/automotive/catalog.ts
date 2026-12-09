@@ -3,7 +3,7 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AutoClient, QuoteDraft, slug, errorText } from './client';
+import { AutoClient, slug, errorText } from './client';
 import { AsyncPage, PartCard } from './shared';
 
 @Component({
@@ -19,11 +19,8 @@ import { AsyncPage, PartCard } from './shared';
           </h1>
           <p>
             Encuentra repuestos de desarmadurías y tiendas de repuestos. O
-            consulta varias piezas con una sola solicitud.
+            contacta directamente al negocio.
           </p>
-          <a class="text-link light" routerLink="/mi-lista"
-            >¿Necesitas varias piezas? Arma tu cotización →</a
-          >
         </div>
         <div class="hero-note">
           <span class="hero-symbol">T.</span
@@ -135,7 +132,8 @@ import { AsyncPage, PartCard } from './shared';
           </div>
           <p class="muted">
             El año corresponde al vehículo informado; no garantiza
-            compatibilidad. El rango de precios excluye piezas «A cotizar».
+            compatibilidad. El rango de precios excluye piezas «Consultar
+            precio».
           </p>
         </details>
         @if (filters.storeId || filters.donorId) {
@@ -185,9 +183,6 @@ import { AsyncPage, PartCard } from './shared';
               </button>
             }
           </div>
-          <a class="button" routerLink="/mi-lista" (click)="prepare()"
-            >Cotizar lo que necesito</a
-          >
           <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
         </div>
       } @else {
@@ -273,7 +268,6 @@ import { AsyncPage, PartCard } from './shared';
 })
 export class CatalogPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
-  draft = inject(QuoteDraft);
   route = inject(ActivatedRoute);
   router = inject(Router);
   items = signal<any[]>([]);
@@ -363,13 +357,5 @@ export class CatalogPage extends AsyncPage implements OnInit {
   clear() {
     this.filters = {};
     this.search(1);
-  }
-  prepare() {
-    if (!this.draft.value().lines.length) this.draft.add();
-    if (this.filters.q) this.draft.value().lines.at(-1).name = this.filters.q;
-    for (const key of ['make', 'model', 'year'])
-      if (this.filters[key])
-        this.draft.value().vehicle[key] = this.filters[key];
-    this.draft.persist();
   }
 }

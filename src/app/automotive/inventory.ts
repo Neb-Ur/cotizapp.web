@@ -1,17 +1,24 @@
 import {
   conditionLabel,
+  normalized,
   publicationLabel,
   storeStatusLabel,
-  availabilityLabel,
   vehicleMakes,
   vehicleModels,
 } from './piece-fields';
 import { A11yModule } from '@angular/cdk/a11y';
-import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  inject,
+  signal,
+  OnInit,
+  HostListener,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AutoClient, uid, ClientError } from './client';
+import { AutoClient, uid } from './client';
 import { AsyncPage } from './shared';
 
 @Component({
@@ -26,12 +33,20 @@ import { AsyncPage } from './shared';
           <span class="pill">{{ statusLabel(data().store.status) }}</span>
         }
       </div>
-      <div class="actions">
-        <button class="button" (click)="openDonor()">+ Agregar auto</button
-        ><button class="button secondary" (click)="openPart()">
-          + Agregar pieza suelta
-        </button>
-      </div>
+      @if (tab === 'inventory' && data()) {
+        <div class="actions inventory-add">
+          <button class="button" [disabled]="!canEdit()" (click)="openDonor()">
+            Agregar auto donante
+          </button>
+          <button
+            class="button secondary"
+            [disabled]="!canEdit()"
+            (click)="openPart()"
+          >
+            Agregar pieza suelta
+          </button>
+        </div>
+      }
     </div>
     <nav class="tabs" aria-label="Secciones del negocio">
       <a
@@ -39,11 +54,6 @@ import { AsyncPage } from './shared';
         [queryParams]="{ tab: 'inventory' }"
         [class.active]="tab === 'inventory'"
         >Inventario</a
-      ><a
-        routerLink="/mi-negocio"
-        [queryParams]="{ tab: 'inbox' }"
-        [class.active]="tab === 'inbox'"
-        >Cotizaciones recibidas</a
       ><a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'profile' }"
@@ -70,133 +80,197 @@ import { AsyncPage } from './shared';
       @if (d.store.status === 'suspendido') {
         <p class="alert error">
           El negocio fue bloqueado por administración. Puedes consultar tu
-          inventario y
-          <a routerLink="/contacto">contactar a soporte</a>; las publicaciones y
-          respuestas están suspendidas.
+          inventario y <a routerLink="/contacto">contactar a soporte</a>. Las
+          publicaciones están suspendidas.
         </p>
       }
       @if (tab === 'inventory') {
-        <label class="inventory-search"
-          >Buscar en mi inventario<input
+        <label class="inventory-search">
+          Buscar en mi inventario
+          <input
             type="search"
             [(ngModel)]="query"
             placeholder="Pieza, referencia, código o vehículo"
-        /></label>
-        <div class="section-heading">
-          <h2>Autos donantes</h2>
-          <span>{{ d.donors.length }} registrados</span>
+          />
+        </label>
+        <div class="section-heading inventory-heading">
+          <h2 id="donors-title">Autos donantes</h2>
+          <span>{{ filteredDonors().length }} de {{ d.donors.length }}</span>
         </div>
-        <div class="card-grid">
-          @for (auto of filteredDonors(); track auto.id) {
-            <article class="donor-card">
-              <span class="pill muted">{{ auto.state }}</span>
-              <h3>
-                {{ auto.make || 'Auto sin marca' }} {{ auto.model }}
-                {{ auto.year }}
-              </h3>
-              <p>{{ auto.internal_code }} · {{ auto.engine }}</p>
-              <p>{{ piecesFor(auto.id) }} piezas registradas</p>
-              <div class="actions">
-                <button class="button secondary" (click)="openDonor(auto)">
-                  Editar auto</button
-                ><button class="button" (click)="openBatch(auto)">
-                  Cargar piezas
-                </button>
-              </div>
-            </article>
-          } @empty {
-            <div class="empty">
-              <h3>Registra el primer auto</h3>
-              <p>Sus datos se copiarán como origen al agregar sus piezas.</p>
-              <button class="button secondary" (click)="openDonor()">
-                Agregar auto donante
-              </button>
-            </div>
-          }
+        <div class="stock-table">
+          <table aria-labelledby="donors-title">
+            <thead>
+              <tr>
+                <th scope="col">Foto</th>
+                <th scope="col">Auto</th>
+                <th scope="col" class="desktop-column">Estado</th>
+                <th scope="col">Piezas</th>
+                <th scope="col" class="row-actions-heading">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (auto of filteredDonors(); track auto.id) {
+                <tr>
+                  <td class="stock-photo">
+                    <ng-container
+                      *ngTemplateOutlet="
+                        thumbnail;
+                        context: {
+                          $implicit: auto.media[0],
+                          label: vehicleName(auto),
+                        }
+                      "
+                    />
+                  </td>
+                  <th scope="row">
+                    <strong>{{ vehicleName(auto) }}</strong>
+                    <small>{{
+                      reference(auto.internal_code, auto.engine)
+                    }}</small>
+                    <small class="mobile-column">{{
+                      donorState(auto.state)
+                    }}</small>
+                  </th>
+                  <td class="desktop-column">{{ donorState(auto.state) }}</td>
+                  <td>
+                    <button
+                      type="button"
+                      class="text-link stock-hit"
+                      [attr.aria-label]="'Ver piezas de ' + vehicleName(auto)"
+                      (click)="showDonorParts(auto, partsTitle)"
+                    >
+                      {{ piecesFor(auto.id) }}
+                    </button>
+                  </td>
+                  <td class="stock-actions">
+                    <button
+                      type="button"
+                      class="stock-more"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Acciones para ' + vehicleName(auto)"
+                      (click)="openActions(actionsDialog, 'auto', auto)"
+                    >
+                      ⋯
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="stock-empty">
+                    {{
+                      d.donors.length
+                        ? 'No hay autos que coincidan con la búsqueda.'
+                        : 'Todavía no hay autos donantes.'
+                    }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
-        <div class="section-heading space-top">
-          <h2>Piezas de mi negocio</h2>
+        <div class="section-heading inventory-heading space-top">
+          <h2 id="parts-title" #partsTitle tabindex="-1">Piezas</h2>
+          <span>{{ filteredParts().length }} de {{ d.parts.length }}</span>
         </div>
-        <div class="inventory-list">
-          @for (p of filteredParts(); track p.id) {
-            <article class="inventory-row">
-              <div>
-                <h3>{{ p.name || 'Borrador sin nombre' }}</h3>
-                <p>
-                  {{ p.details.internalCode }} · {{ p.part_number }} ·
-                  {{ p.vehicle_make }} {{ p.vehicle_model }}
-                  {{ p.vehicle_year }}
-                </p>
-                <span class="pill muted"
-                  >{{ publication(p.state) }} · {{ condition(p.condition) }} ·
-                  {{ availability(p.availability) }}</span
-                >
-                <p>
-                  {{
-                    p.price
-                      ? (p.price | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
-                      : 'A cotizar'
-                  }}
-                </p>
-              </div>
-              <div class="actions">
-                <button
-                  class="button secondary"
-                  [disabled]="busy()"
-                  (click)="openPart(p)"
-                >
-                  Editar</button
-                ><button
-                  class="text-link"
-                  [disabled]="busy()"
-                  (click)="
-                    quick(p, p.state === 'publicado' ? 'pausado' : 'publicado')
-                  "
-                >
-                  {{ p.state === 'publicado' ? 'Pausar' : 'Publicar' }}</button
-                ><button
-                  class="text-link"
-                  [disabled]="busy() || p.availability === 'vendida'"
-                  (click)="sold(p)"
-                >
-                  Marcar vendida</button
-                ><button
-                  class="text-link"
-                  [disabled]="busy()"
-                  (click)="duplicate(p)"
-                >
-                  Duplicar
-                </button>
-              </div>
-            </article>
-          } @empty {
-            <p class="empty">
-              Agrega una pieza suelta o carga varias desde un auto donante.
-            </p>
-          }
+        <div class="stock-filter">
+          <label
+            >Origen
+            <select [(ngModel)]="origin">
+              <option value="">Todas las piezas</option>
+              <option value="loose">Piezas sueltas</option>
+              @for (auto of d.donors; track auto.id) {
+                <option [value]="auto.id">
+                  {{ vehicleName(auto) }} · {{ auto.internal_code }}
+                </option>
+              }
+            </select>
+          </label>
         </div>
-      } @else if (tab === 'inbox') {
-        <h2>Consultas recibidas</h2>
-        <div class="request-list">
-          @for (r of inbox(); track r.id) {
-            <a
-              class="panel request-row"
-              [routerLink]="['/mi-negocio/cotizaciones', r.id]"
-              ><div>
-                <span class="pill">{{ r.state }} · {{ r.quote_state }}</span>
-                <h3>
-                  {{ r.vehicle.make }} {{ r.vehicle.model }}
-                  {{ r.vehicle.year || '' }}
-                </h3>
-                <p>{{ r.quote_created_at | date: 'dd/MM/yyyy HH:mm' }}</p>
-              </div>
-              <span>Ver y responder →</span></a
-            >
-          } @empty {
-            <p class="empty">
-              Aquí aparecerán las solicitudes dirigidas a tu negocio.
-            </p>
-          }
+        <div class="stock-table">
+          <table aria-labelledby="parts-title">
+            <thead>
+              <tr>
+                <th scope="col">Foto</th>
+                <th scope="col">Pieza</th>
+                <th scope="col" class="desktop-column">Origen</th>
+                <th scope="col" class="desktop-column">Estado</th>
+                <th scope="col">Precio</th>
+                <th scope="col" class="row-actions-heading">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of filteredParts(); track p.id) {
+                <tr>
+                  <td class="stock-photo">
+                    <ng-container
+                      *ngTemplateOutlet="
+                        thumbnail;
+                        context: {
+                          $implicit: p.media[0] || p.legacyPhoto,
+                          label: p.name || 'Pieza',
+                        }
+                      "
+                    />
+                  </td>
+                  <th scope="row">
+                    <strong>{{ p.name || 'Borrador sin nombre' }}</strong>
+                    <small class="desktop-column">{{
+                      reference(p.details.internalCode, p.part_number)
+                    }}</small>
+                    <small class="mobile-column">{{
+                      p.donor_id ? donorName(p.donor_id) : 'Pieza suelta'
+                    }}</small>
+                    <small class="mobile-column">{{ partStatus(p) }}</small>
+                  </th>
+                  <td class="desktop-column">
+                    {{ p.donor_id ? donorName(p.donor_id) : 'Pieza suelta' }}
+                    @if (!p.donor_id) {
+                      <small
+                        >{{ p.vehicle_make }} {{ p.vehicle_model }}
+                        {{ p.vehicle_year }}</small
+                      >
+                    }
+                  </td>
+                  <td class="desktop-column">
+                    <span class="pill muted">{{ partStatus(p) }}</span><small>{{
+                      condition(p.condition)
+                    }}</small>
+                  </td>
+                  <td class="stock-price">
+                    {{
+                      p.price
+                        ? (p.price
+                          | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
+                        : 'Sin precio'
+                    }}
+                  </td>
+                  <td class="stock-actions">
+                    <button
+                      type="button"
+                      class="stock-more"
+                      [disabled]="busy()"
+                      [attr.aria-label]="
+                        'Acciones para ' + (p.name || 'borrador')
+                      "
+                      (click)="openActions(actionsDialog, 'pieza', p)"
+                    >
+                      ⋯
+                    </button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="stock-empty">
+                    {{
+                      d.parts.length
+                        ? 'No hay piezas que coincidan con los filtros.'
+                        : 'Agrega una pieza suelta o carga piezas desde un auto donante.'
+                    }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
         </div>
       } @else {
         <form class="panel narrow" (ngSubmit)="saveProfile()">
@@ -260,6 +334,123 @@ import { AsyncPage } from './shared';
         </form>
       }
     }
+    <ng-template #thumbnail let-photo let-label="label">
+      @if (photo?.url || photo?.thumbnail_url) {
+        <button
+          type="button"
+          class="stock-thumbnail"
+          [attr.aria-label]="'Ampliar foto de ' + label"
+          (click)="
+            openPreview(imageDialog, photo.url || photo.thumbnail_url, label)
+          "
+        >
+          <img [src]="photo.thumbnail_url || photo.url" alt="" loading="lazy" />
+        </button>
+      } @else {
+        <span class="stock-no-photo" title="Sin foto"
+          ><span aria-hidden="true">—</span
+          ><span class="cdk-visually-hidden">Sin foto</span></span
+        >
+      }
+    </ng-template>
+    <dialog
+      #imageDialog
+      class="stock-dialog stock-preview"
+      aria-label="Vista ampliada de la foto"
+      (click)="$event.target === imageDialog && imageDialog.close()"
+      (close)="preview = null"
+    >
+      <button
+        type="button"
+        class="stock-more preview-close"
+        aria-label="Cerrar foto"
+        (click)="imageDialog.close()"
+        autofocus
+      >
+        ×
+      </button>
+      @if (preview) {
+        <img [src]="preview.url" [alt]="preview.label" />
+      }
+    </dialog>
+    <dialog
+      #actionsDialog
+      class="stock-dialog stock-menu"
+      aria-labelledby="stock-menu-title"
+      (close)="clearActions(actionsDialog)"
+    >
+      @if (rowAction; as action) {
+        <div class="section-heading">
+          <h2 id="stock-menu-title">
+            {{
+              action.type === 'auto'
+                ? vehicleName(action.row)
+                : action.row.name || 'Borrador sin nombre'
+            }}
+          </h2>
+          <button
+            type="button"
+            class="stock-more"
+            aria-label="Cerrar acciones"
+            (click)="actionsDialog.close()"
+            autofocus
+          >
+            ×
+          </button>
+        </div>
+        @if (action.type === 'auto') {
+          <button
+            class="button"
+            [disabled]="!canEdit()"
+            (click)="actionsDialog.close(); openBatch(action.row)"
+          >
+            Cargar piezas
+          </button>
+          <button
+            class="button secondary"
+            (click)="actionsDialog.close(); openDonor(action.row)"
+          >
+            Editar auto
+          </button>
+        } @else {
+          <button
+            class="button secondary"
+            (click)="actionsDialog.close(); openPart(action.row)"
+          >
+            Editar pieza
+          </button>
+          <button
+            class="button secondary"
+            [disabled]="!canEdit()"
+            (click)="
+              actionsDialog.close();
+              quick(
+                action.row,
+                action.row.state === 'publicado' ? 'pausado' : 'publicado'
+              )
+            "
+          >
+            {{ action.row.state === 'publicado' ? 'Pausar' : 'Publicar' }}
+          </button>
+          @if (action.row.availability !== 'vendida') {
+            <button
+              class="button secondary"
+              [disabled]="!canEdit()"
+              (click)="actionsDialog.close(); sold(action.row)"
+            >
+              Marcar vendida
+            </button>
+          }
+          <button
+            class="button secondary"
+            [disabled]="!canEdit()"
+            (click)="actionsDialog.close(); duplicate(action.row)"
+          >
+            Duplicar
+          </button>
+        }
+      }
+    </dialog>
     @if (donorDraft; as auto) {
       <div class="editor-overlay">
         <section
@@ -284,7 +475,7 @@ import { AsyncPage } from './shared';
           @if (notice()) {
             <p role="status" class="alert success">{{ notice() }}</p>
           }
-          <form (ngSubmit)="saveDonor()">
+          <form (ngSubmit)="saveDonor(false)">
             <fieldset
               [disabled]="busy() || data()?.store.status === 'suspendido'"
             >
@@ -385,19 +576,21 @@ import { AsyncPage } from './shared';
                 ><input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
-                  (change)="photo('auto', $event)" /></label
-              ><button class="button full" [disabled]="busy()">
-                Guardar auto
-              </button>
-              @if (auto.revision) {
-                <button
-                  class="button secondary full"
-                  type="button"
-                  (click)="batchFromDraft()"
-                >
-                  Continuar y cargar sus piezas
+                  (change)="photo('auto', $event)"
+              /></label>
+              <div class="actions editor-actions">
+                <button class="button secondary" [disabled]="busy()">
+                  Guardar auto
                 </button>
-              }
+                <button
+                  class="button"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="saveDonor(true)"
+                >
+                  Guardar y cargar piezas
+                </button>
+              </div>
             </fieldset>
           </form>
         </section>
@@ -415,7 +608,13 @@ import { AsyncPage } from './shared';
         >
           <div class="section-heading">
             <h2 id="part-title">
-              {{ p.revision ? 'Editar pieza' : 'Agregar pieza' }}
+              {{
+                p.revision
+                  ? 'Editar pieza'
+                  : p.donorId
+                    ? 'Agregar pieza'
+                    : 'Agregar pieza suelta'
+              }}
             </h2>
             <button class="text-link" (click)="closeEditor()">Cerrar</button>
           </div>
@@ -435,25 +634,28 @@ import { AsyncPage } from './shared';
                     name="partName"
                     list="piece-suggestions"
                     maxlength="120"
-                    [(ngModel)]="p.name" /></label
-                ><label
-                  >Auto de origen <small>Opcional</small
-                  ><select
-                    name="donorId"
-                    [(ngModel)]="p.donorId"
-                    (ngModelChange)="changeDonor()"
-                  >
-                    <option [ngValue]="null">
-                      Pieza suelta, sin auto donante
-                    </option>
-                    @for (d of data()?.donors || []; track d.id) {
-                      <option [value]="d.id">
-                        {{ d.make }} {{ d.model }} {{ d.year }} ·
-                        {{ d.internal_code }}
+                    [(ngModel)]="p.name"
+                /></label>
+                @if (p.revision || p.donorId) {
+                  <label
+                    >Auto de origen <small>Opcional</small
+                    ><select
+                      name="donorId"
+                      [(ngModel)]="p.donorId"
+                      (ngModelChange)="changeDonor()"
+                    >
+                      <option [ngValue]="null">
+                        Pieza suelta, sin auto donante
                       </option>
-                    }
-                  </select></label
-                >
+                      @for (d of data()?.donors || []; track d.id) {
+                        <option [value]="d.id">
+                          {{ d.make }} {{ d.model }} {{ d.year }} ·
+                          {{ d.internal_code }}
+                        </option>
+                      }
+                    </select></label
+                  >
+                }
                 @if (!p.donorId) {
                   <label
                     >Marca del vehículo<input
@@ -501,7 +703,7 @@ import { AsyncPage } from './shared';
                     min="1"
                     max="2000000000"
                     [(ngModel)]="p.price"
-                    placeholder="Vacío: A cotizar" /></label
+                    placeholder="Vacío: Sin precio" /></label
                 ><label
                   >Disponibilidad<select
                     name="availability"
@@ -600,14 +802,29 @@ import { AsyncPage } from './shared';
             Selecciona solo las piezas que tienes. Marca, modelo y año ya se
             conservan como origen.
           </p>
-          <div class="suggestion-buttons">
-            @for (name of suggestions(); track name) {
-              <button class="button secondary" (click)="addBatch(name)">
-                + {{ name }}
-              </button>
-            }
-            <button class="button" (click)="addBatch('')">+ Otra pieza</button>
-          </div>
+          <details class="batch-picker" open>
+            <summary>Elegir piezas sugeridas</summary>
+            <div class="batch-options">
+              @for (name of suggestions(); track name) {
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(name)"
+                    [disabled]="!canEdit()"
+                    (change)="toggleBatch(name, $event)"
+                  />{{ name }}
+                </label>
+              }
+            </div>
+          </details>
+          <button
+            type="button"
+            class="button secondary"
+            [disabled]="!canEdit()"
+            (click)="addBatch('')"
+          >
+            Agregar otra pieza
+          </button>
           @if (error()) {
             <p class="alert error" role="alert">{{ error() }}</p>
           }
@@ -622,7 +839,7 @@ import { AsyncPage } from './shared';
                     <button
                       class="text-link danger"
                       type="button"
-                      (click)="batch.splice(i, 1)"
+                      (click)="removeBatch(i)"
                     >
                       Quitar
                     </button>
@@ -639,7 +856,7 @@ import { AsyncPage } from './shared';
                         type="number"
                         min="1"
                         [(ngModel)]="p.price"
-                        placeholder="A cotizar" /></label
+                        placeholder="Sin precio" /></label
                     ><label
                       >Disponibilidad<select
                         [name]="p.id + 'availability'"
@@ -682,7 +899,8 @@ import { AsyncPage } from './shared';
                 borrador. Después puedes agregar fotos desde cada pieza.
               </p>
               <button class="button full" [disabled]="busy() || !batch.length">
-                Guardar {{ batch.length }} piezas
+                Guardar {{ batch.length }}
+                {{ batch.length === 1 ? 'pieza' : 'piezas' }}
               </button>
             </fieldset>
           </form>
@@ -713,11 +931,14 @@ import { AsyncPage } from './shared';
 })
 export class InventoryPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
+  private changeDetector = inject(ChangeDetectorRef);
   route = inject(ActivatedRoute);
   data = signal<any>(null);
-  inbox = signal<any[]>([]);
   tab = 'inventory';
   query = '';
+  origin = '';
+  preview: { url: string; label: string } | null = null;
+  rowAction: { type: 'auto' | 'pieza'; row: any } | null = null;
   donorDraft: any = null;
   partDraft: any = null;
   batchAuto: any = null;
@@ -725,7 +946,6 @@ export class InventoryPage extends AsyncPage implements OnInit {
   condition = conditionLabel;
   publication = publicationLabel;
   statusLabel = storeStatusLabel;
-  availability = availabilityLabel;
   makes() {
     return vehicleMakes(this.client.config());
   }
@@ -755,7 +975,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   ngOnInit() {
     if (typeof window === 'undefined') return;
     this.route.queryParams.subscribe((params) => {
-      this.tab = params['tab'] || 'inventory';
+      this.tab = params['tab'] === 'profile' ? 'profile' : 'inventory';
     });
     void this.load();
   }
@@ -768,7 +988,6 @@ export class InventoryPage extends AsyncPage implements OnInit {
       true,
     );
     this.data.set(result);
-    this.inbox.set(await this.client.request('/inbox', 'GET', undefined, true));
     this.profile = {
       ...result.store.profile,
       phone: result.store.phone,
@@ -780,20 +999,75 @@ export class InventoryPage extends AsyncPage implements OnInit {
   async load() {
     await this.task(() => this.refresh());
   }
+  canEdit() {
+    return (
+      !this.busy() &&
+      !['suspendido', 'pendiente_activacion'].includes(
+        this.data()?.store.status,
+      )
+    );
+  }
+  vehicleName(auto: any) {
+    return (
+      [auto.make, auto.model, auto.year].filter(Boolean).join(' ') ||
+      'Auto sin identificar'
+    );
+  }
+  reference(...values: string[]) {
+    return values.filter(Boolean).join(' · ');
+  }
+  donorState(state: string) {
+    return (
+      (
+        {
+          borrador: 'Borrador',
+          publicado: 'Publicado',
+          archivado: 'Archivado',
+        } as Record<string, string>
+      )[state] || state
+    );
+  }
+  partStatus(p: any) {
+    return p.availability === 'vendida' ? 'Vendida' : this.publication(p.state);
+  }
+  openPreview(dialog: HTMLDialogElement, url: string, label: string) {
+    this.preview = { url, label };
+    this.changeDetector.detectChanges();
+    dialog.showModal();
+  }
+  openActions(dialog: HTMLDialogElement, type: 'auto' | 'pieza', row: any) {
+    this.rowAction = { type, row };
+    this.changeDetector.detectChanges();
+    dialog.showModal();
+  }
+  clearActions(dialog: HTMLDialogElement) {
+    if (!dialog.open) this.rowAction = null;
+  }
+  showDonorParts(auto: any, heading: HTMLElement) {
+    this.origin = auto.id;
+    this.query = '';
+    heading.focus();
+    heading.scrollIntoView({ block: 'start' });
+  }
   filteredDonors() {
-    const query = this.query.toLowerCase();
+    const query = normalized(this.query);
     return (this.data()?.donors || []).filter((d: any) =>
-      `${d.make} ${d.model} ${d.year} ${d.internal_code}`
-        .toLowerCase()
-        .includes(query),
+      normalized(`${d.make} ${d.model} ${d.year} ${d.internal_code}`).includes(
+        query,
+      ),
     );
   }
   filteredParts() {
-    const query = this.query.toLowerCase();
-    return (this.data()?.parts || []).filter((p: any) =>
-      `${p.name} ${p.part_number} ${p.details.internalCode} ${p.vehicle_make} ${p.vehicle_model} ${p.vehicle_year}`
-        .toLowerCase()
-        .includes(query),
+    const query = normalized(this.query);
+    return (this.data()?.parts || []).filter(
+      (p: any) =>
+        (!this.origin ||
+          (this.origin === 'loose'
+            ? !p.donor_id
+            : p.donor_id === this.origin)) &&
+        normalized(
+          `${p.name} ${p.part_number} ${p.details.internalCode} ${p.vehicle_make} ${p.vehicle_model} ${p.vehicle_year}`,
+        ).includes(query),
     );
   }
   piecesFor(id: string) {
@@ -886,6 +1160,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     );
   }
   closeEditor(ask = true) {
+    if (ask && this.busy()) return;
     if (
       ask &&
       (this.donorDraft || this.partDraft || this.batch.length) &&
@@ -915,9 +1190,22 @@ export class InventoryPage extends AsyncPage implements OnInit {
       )
     );
   }
-  async saveDonor() {
+  async saveDonor(loadPieces: boolean) {
     await this.task(async () => {
       const draft = this.donorDraft;
+      if (
+        loadPieces &&
+        (!draft.make.trim() ||
+          !draft.model.trim() ||
+          !Number.isInteger(draft.year) ||
+          draft.year < 1886 ||
+          draft.year > this.maxYear)
+      ) {
+        this.error.set(
+          'Completa la marca, el modelo y un año válido para cargar las piezas.',
+        );
+        return;
+      }
       await this.client.request(
         '/inventory/donors/' + draft.id,
         'PUT',
@@ -926,9 +1214,9 @@ export class InventoryPage extends AsyncPage implements OnInit {
       );
       await this.refresh();
       const saved = this.data().donors.find((d: any) => d.id === draft.id);
-      draft.revision = saved.revision;
-      draft.media = saved.media;
-      this.notice.set('Auto guardado. Puedes continuar cargando sus piezas.');
+      if (loadPieces) this.openBatch(saved);
+      else this.closeEditor(false);
+      this.notice.set('Auto guardado.');
     });
   }
   async savePart() {
@@ -985,11 +1273,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
     this.closeEditor(false);
     this.batchAuto = structuredClone(auto);
   }
-  batchFromDraft() {
-    const auto = this.data().donors.find(
-      (d: any) => d.id === this.donorDraft.id,
-    );
-    this.openBatch(auto);
+  isSelected(name: string) {
+    return this.batch.some((p) => p.suggestion === name);
+  }
+  toggleBatch(name: string, event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (input.checked) {
+      this.addBatch(name);
+      input.checked = this.isSelected(name);
+    } else {
+      this.removeBatch(this.batch.findIndex((p) => p.suggestion === name));
+    }
+  }
+  removeBatch(index: number) {
+    if (index >= 0) this.batch.splice(index, 1);
   }
   addBatch(name: string) {
     if (this.batch.length >= 100) {
@@ -999,7 +1296,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     const p = this.newPart();
     Object.assign(p, {
       name,
-
+      suggestion: name,
       donorId: this.batchAuto.id,
       confirmAvailability: true,
     });
@@ -1007,7 +1304,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   async saveBatch() {
     await this.task(async () => {
-      const parts = this.batch.map((p) => ({
+      const parts = this.batch.map(({ suggestion, ...p }) => ({
         ...p,
         state:
           p.name.trim() &&
@@ -1061,6 +1358,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       }
       const photo = await this.client.upload(type, draft.id, file);
       draft.media.push(photo);
+      this.updateInventoryMedia(type, draft);
       this.notice.set('Foto guardada.');
     });
     input.value = '';
@@ -1070,7 +1368,17 @@ export class InventoryPage extends AsyncPage implements OnInit {
       await this.client.request('/media/' + id, 'DELETE', undefined, true);
       const draft = type === 'auto' ? this.donorDraft : this.partDraft;
       draft.media = draft.media.filter((p: any) => p.id !== id);
+      this.updateInventoryMedia(type, draft);
     });
+  }
+  updateInventoryMedia(type: string, draft: any) {
+    const key = type === 'auto' ? 'donors' : 'parts';
+    this.data.update((current) => ({
+      ...current,
+      [key]: current[key].map((row: any) =>
+        row.id === draft.id ? { ...row, media: [...draft.media] } : row,
+      ),
+    }));
   }
   async saveProfile() {
     await this.task(async () => {

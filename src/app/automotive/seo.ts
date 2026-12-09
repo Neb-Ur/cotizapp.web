@@ -7,7 +7,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/negocios': 'Desarmadurías y tiendas de repuestos con correo verificado',
   '/publicar-mi-negocio': 'Publica tu desarmaduría o tienda de repuestos',
   '/contacto': 'Contacto y soporte',
-  '/ayuda': 'Cómo encontrar y cotizar repuestos',
+  '/ayuda': 'Cómo encontrar repuestos',
   '/terminos-condiciones': 'Términos y condiciones',
   '/privacidad': 'Privacidad y datos personales',
   '/preguntas-frecuentes': 'Preguntas frecuentes',

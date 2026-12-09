@@ -58,14 +58,17 @@ export function safeNext(path: string | null) {
     path.startsWith('//') ||
     /[\\\u0000-\u0020]/.test(path)
   )
-    return '/mis-solicitudes';
+    return '/cuenta';
   try {
     const url = new URL(path, 'https://trovio.local');
-    return url.origin === 'https://trovio.local'
+    return url.origin === 'https://trovio.local' &&
+      !/^\/(mi-lista|mis-solicitudes|mi-negocio\/cotizaciones|admin\/solicitudes)(\/|$)/.test(
+        url.pathname,
+      )
       ? url.pathname + url.search + url.hash
-      : '/mis-solicitudes';
+      : '/cuenta';
   } catch {
-    return '/mis-solicitudes';
+    return '/cuenta';
   }
 }
 @Injectable({ providedIn: 'root' })
@@ -299,7 +302,7 @@ export class AutoClient {
     this.profile.set(result);
     this.authError.set('');
   }
-  async sendVerification(next = '/mis-solicitudes') {
+  async sendVerification(next = '/cuenta') {
     const user = this.user();
     if (user)
       await sendEmailVerification(user, {
@@ -383,120 +386,11 @@ export class AutoClient {
       );
     return result.data;
   }
-  async privatePhoto(id: string) {
-    const user = this.user();
-    if (!user) return '';
-    const response = await fetch(`${API_BASE_URL}/auto/media/${id}`, {
-      headers: { Authorization: `Bearer ${await user.getIdToken()}` },
-      cache: 'no-store',
-    });
-    if (!response.ok) return '';
-    return URL.createObjectURL(await response.blob());
-  }
   event(name: string, resource = '') {
     if (
       typeof localStorage !== 'undefined' &&
       localStorage.getItem('trovio.analytics') === 'yes'
     )
       void this.request('/events', 'POST', { name, resource }).catch(() => {});
-  }
-}
-@Injectable({ providedIn: 'root' })
-export class QuoteDraft {
-  readonly value = signal<any>(this.restore());
-  readonly warning = signal('');
-  private empty() {
-    return {
-      id: uid(),
-      vehicle: {
-        make: '',
-        model: '',
-        year: null,
-        engine: '',
-        version: '',
-        transmission: '',
-      },
-      lines: [],
-      storeIds: [],
-      updatedAt: Date.now(),
-    };
-  }
-  private restore() {
-    if (typeof localStorage === 'undefined') return this.empty();
-    try {
-      const value = JSON.parse(
-        localStorage.getItem('trovio.auto.quote.v1') || 'null',
-      );
-      if (
-        value &&
-        Array.isArray(value.lines) &&
-        value.lines.length <= 10 &&
-        Date.now() - value.updatedAt < 7 * 86400000
-      )
-        return value;
-    } catch {}
-    return this.empty();
-  }
-  persist() {
-    const value = this.value();
-    value.updatedAt = Date.now();
-    this.value.set({ ...value });
-    if (typeof localStorage === 'undefined') return;
-    try {
-      localStorage.setItem('trovio.auto.quote.v1', JSON.stringify(value));
-    } catch {
-      this.warning.set(
-        'La lista se conserva durante esta sesión. Tu navegador no permite guardarla al cerrar.',
-      );
-    }
-  }
-  add(part?: any) {
-    const v = this.value();
-    if (v.lines.length >= 10)
-      throw new ClientError('La lista admite hasta diez piezas.');
-    const existing =
-      part && v.lines.find((l: any) => l.preferredPartId === part.id);
-    if (existing) {
-      existing.quantity++;
-    } else
-      v.lines.push({
-        id: uid(),
-        name: part?.name || '',
-        quantity: 1,
-        position: part?.details?.position || '',
-        partNumber: part?.partNumber || '',
-        notes: '',
-        preferredPartId: part?.id || null,
-        photoIds: [],
-      });
-    if (!v.vehicle.make && part) {
-      const car = part.vehicle || part.donor;
-      if (car) v.vehicle = { ...v.vehicle, ...car };
-    }
-    if (
-      part?.store?.id &&
-      !v.storeIds.includes(part.store.id) &&
-      v.storeIds.length < 5
-    )
-      v.storeIds.push(part.store.id);
-    this.persist();
-  }
-  remove(index: number) {
-    this.value().lines.splice(index, 1);
-    this.persist();
-  }
-  reset() {
-    this.value.set(this.empty());
-    this.persist();
-  }
-  copy(q: any) {
-    this.value.set({
-      id: uid(),
-      vehicle: q.vehicle,
-      lines: q.lines.map((l: any) => ({ ...l.data, id: uid(), photoIds: [] })),
-      storeIds: q.recipients.map((r: any) => r.store_id),
-      updatedAt: Date.now(),
-    });
-    this.persist();
   }
 }

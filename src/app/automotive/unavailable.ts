@@ -25,9 +25,13 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
   </section>`,
 })
 export class UnavailablePage {
+  private route = inject(ActivatedRoute);
   retired =
+    /^(mi-lista|mis-solicitudes|mi-negocio\/cotizaciones|admin\/solicitudes)(\/|$)/.test(
+      this.route.snapshot.url.map((segment) => segment.path).join('/'),
+    ) ||
     /^(maestros|ferreterias|dashboard|productos|categorias|familias|marcas|cotizaciones)$/.test(
-      inject(ActivatedRoute).snapshot.url[0]?.path || '',
+      this.route.snapshot.url[0]?.path || '',
     );
   constructor() {
     const response = inject(RESPONSE_INIT, { optional: true });

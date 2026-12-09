@@ -19,7 +19,7 @@ h1{font-size:clamp(1.9rem,6vw,3.25rem);line-height:1.12;margin:.4rem 0 .7rem;let
 <section class="panel" aria-labelledby="titulo">
 <span class="badge">DEMOSTRACIÓN</span>
 <h1 id="titulo">Prueba el buscador de repuestos</h1>
-<p>Estas piezas, precios y estados son ficticios. No se pueden comprar ni cotizar.</p>
+<p>Estas piezas, precios y estados son ficticios. Esta muestra es solo para explorar el catálogo.</p>
 <form id="filtros" role="search" aria-label="Buscar repuestos de ejemplo">
 <label class="query">Pieza o vehículo<input id="q" placeholder="Ej.: radiador, Toyota Yaris" type="search"></label>
 <div class="fields">
@@ -86,7 +86,7 @@ h1{font-size:clamp(1.9rem,6vw,3.25rem);line-height:1.12;margin:.4rem 0 .7rem;let
     count.textContent=shown.length ? `${shown.length} de ${parts.length} piezas de ejemplo` : 'No hay piezas de ejemplo con esos filtros. Prueba otra búsqueda o limpia los filtros.';
     const cards=shown.map(p=>{
       const card=node('li','','card');
-      card.append(node('span','EJEMPLO','badge'),node('h2',p.name),node('p',`${p.make} ${p.model} ${p.year} · ${p.commune}`,'muted'),node('p',p.condition),node('p',p.price===null?'A cotizar (simulado)':clp.format(p.price),'price'));
+      card.append(node('span','EJEMPLO','badge'),node('h2',p.name),node('p',`${p.make} ${p.model} ${p.year} · ${p.commune}`,'muted'),node('p',p.condition),node('p',p.price===null?'Consultar precio (simulado)':clp.format(p.price),'price'));
       return card;
     });
     results.replaceChildren(...cards);
