@@ -46,6 +46,7 @@ async function fixture(t, simple = true, prune = true) {
             "032-piece-conditions.sql",
             "033-vehicle-model-reference.sql",
             "034-chile-vehicle-reference.sql",
+            "035-curated-chile-models.sql",
           ]
         : []),
     ],
@@ -126,7 +127,7 @@ test("Chilean vehicle reference excludes unverified global and seller-entered op
   const { db, query, service, actors } = await fixture(t);
   await service.saveParts(actors.vendor, [piece()]);
   const options = await service.vehicleOptions();
-  assert.equal(options.length, 2319);
+  assert.equal(options.length, 661);
   for (const make of MAKES)
     assert.ok(
       options.some((v) => v.make === make),
@@ -135,13 +136,22 @@ test("Chilean vehicle reference excludes unverified global and seller-entered op
   const mahindra = options
     .filter((v) => v.make === "Mahindra")
     .map((v) => v.model);
-  for (const model of ["KUV100", "Pik Up", "Scorpio", "XUV300", "XUV500"])
+  for (const model of ["KUV100", "Scorpio", "XUV300", "XUV500"])
     assert.ok(mahindra.includes(model), model);
-  assert.equal(mahindra.length, 8);
-  for (const model of ["Bolero", "Thar", "XUV700", "XUV 7XO"])
+  assert.equal(mahindra.length, 4);
+  for (const model of [
+    "Bolero",
+    "Thar",
+    "XUV700",
+    "XUV 7XO",
+    "GENIO",
+    "QUANTO",
+    "Pik Up",
+    "XUV 3XO",
+  ])
     assert.ok(!mahindra.includes(model), model);
   assert.ok(!options.some((v) => v.make === "TOGG"));
-  assert.ok(options.some((v) => v.make === "MAXUS" && v.model === "T60"));
+  assert.ok(options.some((v) => v.make === "Maxus" && v.model === "T60"));
   assert.ok(options.some((v) => v.make === "Toyota" && v.model === "Tercel"));
   assert.equal(
     (
@@ -193,6 +203,61 @@ test("Chilean vehicle reference excludes unverified global and seller-entered op
     (await query("SELECT * FROM findi.auto_parts ORDER BY id")).rows,
     inventory,
   );
+});
+
+test("curated model aliases find saved parts and donor cars while keeping brands, model families and exact years separate", async (t) => {
+  const { service, actors } = await fixture(t);
+  const donorId = randomUUID();
+  await service.saveDonor(actors.vendor, {
+    id: donorId,
+    revision: 0,
+    make: "Subaru",
+    model: "FORESTER 7300",
+    year: 2015,
+    state: "publicado",
+  });
+  await service.saveParts(actors.vendor, [
+    piece({
+      donorId,
+      vehicle: { make: "Subaru", model: "FORESTER 7300", year: 2015 },
+    }),
+    piece({ vehicle: { make: "Subaru", model: "OUTBACK 0585", year: 2015 } }),
+    piece({ vehicle: { make: "Toyota", model: "FORESTER 7300", year: 2015 } }),
+  ]);
+  await service.saveParts(actors.other, [
+    piece({ vehicle: { make: "Subaru", model: "FORESTER 7310", year: 2016 } }),
+  ]);
+  const family = await service.catalog({ make: "Subaru", model: "Forester" });
+  assert.equal(family.items.length, 2);
+  assert.equal(family.donors.length, 1);
+  assert.equal(
+    (await service.catalog({ make: "Subaru", model: "Forester", year: 2015 }))
+      .items.length,
+    1,
+  );
+  assert.equal(
+    (await service.catalog({ make: "Subaru", model: "Outback" })).items.length,
+    1,
+  );
+  assert.equal(
+    (await service.donors({ make: "Subaru", model: "Forester", year: 2016 }))
+      .length,
+    0,
+  );
+  assert.ok(
+    !(await service.vehicleModelAliases("Mahindra", "XUV300")).includes(
+      "xuv500",
+    ),
+  );
+  assert.ok(
+    (await service.vehicleModelAliases("Mazda", "3")).includes("mazda3"),
+  );
+  assert.ok(
+    (await service.vehicleModelAliases("BMW", "Serie 3")).includes("320i"),
+  );
+  assert.deepEqual(await service.vehicleModelAliases("", "Serie 3"), [
+    "serie 3",
+  ]);
 });
 
 test("generated demo expansion appends only flagged inventory and resumes without resetting edits or store settings", async (t) => {
@@ -821,7 +886,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     ...new Set(config.vehicles.map((v) => v.make)),
   ]);
   assert.ok(!config.makes.includes("TOGG"));
-  assert.equal(config.vehicles.filter((v) => v.make === "Mahindra").length, 8);
+  assert.equal(config.vehicles.filter((v) => v.make === "Mahindra").length, 4);
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await fetch(base + "/api/health")).status, 200);

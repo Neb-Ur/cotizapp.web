@@ -1,5 +1,7 @@
 # Chilean vehicle selection catalog
 
+Superseded for selectors by migration 035 and the [curated commercial selection report](../../docs/catalogo-vehiculos-chile.md). SII remains supporting historical evidence; it is no longer copied wholesale into the selection list.
+
 Migration 034 replaces the effective global selection list with 2,319 make/model pairs in 147 brands supported by Chilean sources. Of the 1,886 previous global pairs, 863 are verified locally and 1,023 are excluded from the selectors. Historical reference rows and all seller listings remain intact.
 
 ## Scope and verification

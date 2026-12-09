@@ -265,6 +265,23 @@ export class AutoService {
       )
     ).rows;
   }
+  async vehicleModelAliases(make: string, model: string): Promise<string[]> {
+    if (!text(make, 80)) return [normalize(model)];
+    const rows = (
+      await this.pool.query(
+        `SELECT model,chile_aliases FROM findi.auto_vehicle_models
+       WHERE chile_source IS NOT NULL AND make_key=findi.auto_normalize($1)
+       AND (model_key=findi.auto_normalize($2) OR findi.auto_normalize($2)=ANY(chile_aliases))`,
+        [text(make, 80), text(model, 80)],
+      )
+    ).rows;
+    return [
+      ...new Set<string>([
+        normalize(model),
+        ...rows.flatMap((r) => [normalize(r.model), ...r.chile_aliases]),
+      ]),
+    ];
+  }
   async rememberVehicle(car: any, c: Connection) {
     if (!car.make || !car.model) return car;
     const make =
@@ -331,6 +348,9 @@ export class AutoService {
   async catalog(q: any = {}) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
     requireFields(Number.isInteger(page), 'Revisa la página.');
+    const modelAliases = q.model
+      ? await this.vehicleModelAliases(q.make, q.model)
+      : [];
     const params: any[] = [];
     let sql =
       this.partSelect() + " AND p.stock>0 AND p.availability='disponible'";
@@ -362,9 +382,9 @@ export class AutoService {
         `(strpos(replace(${combined},'farol','foco'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=regexp_replace(?::text,'[^a-z0-9]','','g'))`,
         term,
       );
-    for (const key of ['make', 'model'])
-      if (q[key])
-        add(`${normalizeSql(`p.vehicle_${key}`)}=?`, normalize(q[key]));
+    if (q.make) add(`${normalizeSql('p.vehicle_make')}=?`, normalize(q.make));
+    if (q.model)
+      add(`${normalizeSql('p.vehicle_model')}=ANY(?::text[])`, modelAliases);
     if (q.year) {
       const year = Number(q.year);
       requireFields(
@@ -407,10 +427,13 @@ export class AutoService {
         })),
       ),
     );
-    const donors = await this.donors(q);
+    const donors = await this.donors(q, modelAliases);
     return { items: parts, hasMore: rows.length > 24, page, donors };
   }
-  async donors(q: any = {}) {
+  async donors(q: any = {}, resolvedModelAliases?: string[]) {
+    const modelAliases =
+      resolvedModelAliases ??
+      (q.model ? await this.vehicleModelAliases(q.make, q.model) : []);
     const rows = (
       await this.pool.query(
         `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.commune,
@@ -418,18 +441,14 @@ export class AutoService {
         (SELECT count(*)::int FROM findi.auto_parts p WHERE p.donor_id=d.id AND p.state='publicado' AND p.stock>0) AS part_count FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.state='publicado' AND ${this.eligible()} ORDER BY d.updated_at DESC,d.id LIMIT 500`,
       )
     ).rows;
-    const terms = normalize(
-      [q.make, q.model, q.year, q.q].filter(Boolean).join(' '),
-    )
-      .split(' ')
-      .filter(Boolean);
+    const terms = normalize(q.q).split(' ').filter(Boolean);
     return rows
       .filter(
         (d) =>
           (!q.storeId || d.store_id === q.storeId) &&
           (!q.commune || d.commune === q.commune) &&
           (!q.make || normalize(d.make) === normalize(q.make)) &&
-          (!q.model || normalize(d.model) === normalize(q.model)) &&
+          (!q.model || modelAliases.includes(normalize(d.model))) &&
           (!q.year || d.year === Number(q.year)) &&
           terms.every((t) =>
             normalize(`${d.make} ${d.model} ${d.year} ${d.engine}`).includes(t),
