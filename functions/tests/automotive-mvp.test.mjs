@@ -354,6 +354,108 @@ test("same demo product compares across both stores, all five conditions and pub
   );
 });
 
+test("KUV100 demo compares the same four pieces across stores and exact years with whole-car and detached-part photos", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const { seedGeneratedDemoInventory, generatedDemoId } =
+    await import("../scripts/lib/generated-demo-inventory.mjs");
+  const { KUV100_DEMO_PARTS: parts, KUV100_DEMO_YEARS: years } =
+    await import("../scripts/lib/kuv100-demo-inventory.mjs");
+  for (const actor of [actors.vendor, actors.other])
+    await query("UPDATE findi.users SET api_extra=$2 WHERE id=$1", [
+      actor.uid,
+      { demo: true },
+    ]);
+  await query(
+    "UPDATE findi.stores SET auto_profile=auto_profile||'{\"demo\":true}',auto_private='{\"demo\":true}'",
+  );
+  const upload = async (actor, item) => {
+    const store = await service.owner(actor);
+    await query(
+      "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url,thumbnail_url) VALUES($1,$2,$3,'pieza',$4,false,$5,$5)",
+      [
+        item.mediaId,
+        actor.uid,
+        store.id,
+        item.id,
+        `https://images.example.test/${item.file}`,
+      ],
+    );
+  };
+  const result = await seedGeneratedDemoInventory(service, actors, upload, {
+    apply: true,
+    parts,
+  });
+  assert.equal(result.created, 24);
+  assert.equal(result.photosUploaded, 24);
+  assert.equal(new Set(parts.map((p) => p.condition)).size, 5);
+  assert.equal(parts.filter((p) => p.imageKind === "donor-car").length, 4);
+  for (const year of years) {
+    const listed = (
+      await service.catalog({ make: "Mahindra", model: "KUV100", year })
+    ).items;
+    assert.equal(listed.length, 8);
+    assert.ok(listed.every((p) => p.vehicle.year === year));
+    assert.equal(new Set(listed.map((p) => p.store.id)).size, 2);
+    assert.equal(new Set(listed.map((p) => p.name)).size, 4);
+    for (const name of new Set(listed.map((p) => p.name))) {
+      const pair = listed.filter((p) => p.name === name);
+      assert.equal(pair.length, 2);
+      assert.equal(pair[0].partNumber, pair[1].partNumber);
+      assert.notEqual(pair[0].store.id, pair[1].store.id);
+    }
+    const headlights = (
+      await service.catalog({
+        q: "foco",
+        make: "Mahindra",
+        model: "KUV100",
+        year,
+      })
+    ).items;
+    assert.equal(headlights.length, 2);
+    assert.equal(
+      headlights.filter((p) => p.media[0].url.includes(`donor-${year}`)).length,
+      year === 2019 ? 0 : 1,
+    );
+    assert.equal(headlights.filter((p) => p.condition === "nuevo").length, 1);
+  }
+  for (const item of parts.filter((p) => p.imageKind === "donor-car")) {
+    const saved = await service.part(generatedDemoId(item.key));
+    assert.equal(saved.condition, "en_desarme");
+    assert.ok(
+      saved.details.description.includes(
+        "La foto muestra el auto completo chocado",
+      ),
+    );
+    assert.ok(
+      saved.details.description.includes("No se vende el auto completo"),
+    );
+  }
+  assert.equal(
+    (await service.catalog({ make: "Mahindra", model: "KUV100", year: 2018 }))
+      .items.length,
+    0,
+  );
+  const priced = (
+    await service.catalog({
+      make: "Mahindra",
+      model: "KUV100",
+      minPrice: 1,
+      maxPrice: 2000000,
+    })
+  ).items;
+  assert.ok(priced.every((p) => p.price > 0));
+  const retry = await seedGeneratedDemoInventory(service, actors, upload, {
+    apply: true,
+    parts,
+  });
+  assert.equal(retry.created, 0);
+  assert.equal(retry.photosUploaded, 0);
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    24,
+  );
+});
+
 test("inventory, standalone parts, drafts, fitment and ownership are enforced by SQL-backed services", async (t) => {
   const { service, actors, query } = await fixture(t);
   const donorId = randomUUID();

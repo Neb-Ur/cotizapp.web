@@ -109,6 +109,19 @@ Se admiten las credenciales ADC existentes o `--firebase-cli-auth` después de r
 
 ## Publicación y operación
 
+### Pruebas de Mahindra KUV100 con fotos del vehículo completo
+
+La opción `--kuv100` de `demo:expand:production` agrega 24 publicaciones en los dos negocios DEMO existentes: foco delantero izquierdo, espejo derecho, puerta delantera izquierda y parachoques delantero para los años de referencia 2017, 2019 y 2021. Cada año tiene las mismas cuatro piezas en ambos negocios, con condiciones y precios diferentes; se cubren Nuevo, Buen estado, Con detalles, En desarme, Para reparar y A cotizar. El año es exacto: no expresa compatibilidad entre años o versiones.
+
+Cuatro publicaciones En desarme usan una imagen del auto completo chocado y explican que la pieza aún está montada y necesita revisión; no ofrecen el auto a la venta. Las demás muestran piezas separadas nuevas o usadas. Las once imágenes son sintéticas para pruebas y se conservan, junto con sus prompts y hashes, en `functions/scripts/assets/kuv100-demo/`. Los registros y las imágenes anteriores permanecen intactos; no se crean cuentas ni solicitudes.
+
+```bash
+CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo --kuv100
+CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo --kuv100 --apply
+```
+
+Se puede agregar `--firebase-cli-auth` cuando corresponda. La carga utiliza las mismas comprobaciones de identidad y conexiones desplegadas de las otras ampliaciones. Para probar el caso: `https://trovio.cl/buscar?make=Mahindra&model=KUV100`; agregar `q=foco` y `year=2017` permite comparar la foto del auto completo con la de un foco nuevo para ese año. El año 2019 incluye focos desmontados nuevo y usado, mientras que espejo y puerta En desarme muestran el auto chocado.
+
 Para comparar la misma pieza entre negocios, la ampliación acepta `--comparison`. Agrega dieciocho compresores de referencia Toyota Yaris 2014 con el código común `DEMO-COMP-2014`, nueve por cada negocio DEMO existente: cinco condiciones disponibles (Nuevo, Buen estado, Con detalles, En desarme y Para reparar), uno vendido, un borrador, uno pausado y uno archivado. Los precios varían entre negocios y una opción queda A cotizar. La búsqueda pública muestra diez unidades; las vendidas se consultan por enlace y las demás solo desde el inventario del propietario. Las variantes comparten la foto sintética del compresor, identificada como ilustrativa en la descripción; no representan unidades reales.
 
 ```bash

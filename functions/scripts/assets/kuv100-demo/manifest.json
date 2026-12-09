@@ -1,0 +1,82 @@
+{
+  "generator": "built-in image_gen",
+  "synthetic": true,
+  "vehicleReference": "https://www.mahindra.cl/content/uploads/2020/07/3.01-Ficha-Te%CC%81cnica-KUV100-Web.pdf",
+  "notice": "Demonstration images only. Every listing carries a DEMO badge and a synthetic-image disclosure. Images do not establish compatibility across model years.",
+  "images": [
+    {
+      "file": "kuv100-donor-2017.webp",
+      "kind": "donor-car",
+      "sha256": "c4917c94918b0c4e8e03e21b4712bba359163d9fb6dabfa4c68f3dc13a83f353",
+      "prompt": "Use case: product-mockup. Asset: synthetic demo photograph for the Chilean Trovio auto-parts marketplace. Landscape 3:2, realistic photography, entire subject visible with enough margin for marketplace crops. No people, injuries, fluids, fake sales claims or identifiable license plates. A clearly legible small card in the lower right says exactly \"DEMO · IMAGEN GENERADA\".\nSubject: A complete silver Mahindra KUV100 compact five-door micro SUV from around 2017, at an orderly outdoor dismantling yard in Chile, three-quarter FRONT LEFT view. Distinctive short tall KUV100 body, black wheel arch cladding and angular elongated headlights. Collision damage limited to rear quarter visible along the side; front left headlamp and front fascia remain intact. Some rear trim removed, safely supported on wheels. This is the entire wrecked donor car, NOT a separate headlight photo. Show the whole car.\nNatural overcast daylight. No dramatic accident scene. Mark clearly as a demo image."
+    },
+    {
+      "file": "kuv100-donor-2019.webp",
+      "kind": "donor-car",
+      "sha256": "8dde3e1bc92b195b9a6b59bf563ba7b686fc7a14a41b17888f612e1b65521d82",
+      "prompt": "Use case: product-mockup. Asset: synthetic demo photograph for the Chilean Trovio auto-parts marketplace. Landscape 3:2, realistic photography, entire subject visible with enough margin for marketplace crops. No people, injuries, fluids, fake sales claims or identifiable license plates. A clearly legible small card in the lower right says exactly \"DEMO · IMAGEN GENERADA\".\nSubject: A complete white Mahindra KUV100 compact five-door micro SUV from around 2019, three-quarter FRONT RIGHT view at an orderly outdoor dismantling yard. Recognizable KUV100 short tall body and angular elongated headlamps. Front bumper and hood are crumpled from a collision; passenger-side exterior mirror and front doors remain intact. Wheels still attached, safely parked. This is a photo of the entire damaged donor car, NOT a separate mirror product shot.\nNatural overcast daylight. No dramatic accident scene. Mark clearly as a demo image."
+    },
+    {
+      "file": "kuv100-donor-2021.webp",
+      "kind": "donor-car",
+      "sha256": "9c335e939c2673bf8e73079706190033a56125654c0e3d2ed092bbfc44744428",
+      "prompt": "Use case: product-mockup. Asset: synthetic demo photograph for the Chilean Trovio auto-parts marketplace. Landscape 3:2, realistic photography, entire subject visible with enough margin for marketplace crops. No people, injuries, fluids, fake sales claims or identifiable license plates. A clearly legible small card in the lower right says exactly \"DEMO · IMAGEN GENERADA\".\nSubject: A complete red Mahindra KUV100 compact five-door micro SUV from around 2021, three-quarter FRONT LEFT view at an orderly outdoor dismantling yard in Chile. Recognizable KUV100 short tall body, black lower cladding, angular elongated headlights. Collision damage on the rear right quarter, rear bumper partly removed, front left headlight and front left door intact, safely parked on its wheels. This must show the entire donor car pending dismantling, NOT a cropped headlight or door.\nNatural overcast daylight. No dramatic accident scene. Mark clearly as a demo image."
+    },
+    {
+      "file": "kuv100-headlamp-new.webp",
+      "kind": "detached-part",
+      "sha256": "ca2794f19baf59b9ff955fb446d4a529bc118d49653de7eb212f0c77ba5c4937",
+      "prompt": "Subject: One NEW left front headlamp assembly styled for the Mahindra KUV100, elongated swept-back angular clear lens, chrome reflector chambers and black rear housing. Pristine clean lens, unbroken mounting tabs, no scratches, fully visible three-quarter angle. Single detached headlamp only.\nNeutral light gray workshop tabletop, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-headlamp-used.webp",
+      "kind": "detached-part",
+      "sha256": "d83a299bdbea15bcd8e2db3a7d21484173e50c5f6cf5593fa524314642d7fb90",
+      "prompt": "Subject: One USED left front headlamp assembly styled for the Mahindra KUV100, elongated swept-back angular lens with faint haze and small surface scuffs, chrome reflectors and black rear housing, mounting tabs intact. Fully visible three-quarter angle. Single detached headlamp only; gently used, not shattered.\nNeutral light gray workshop tabletop, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-mirror-new.webp",
+      "kind": "detached-part",
+      "sha256": "d57872c32da1782b34f57ecfb33a89f2c233d121f3fcd3523b4887cfd7cc9e1f",
+      "prompt": "Subject: One NEW right exterior door mirror styled for Mahindra KUV100, black textured plastic triangular mounting base and black sculpted housing, flawless mirror glass, clean unmarked surfaces, fully visible three-quarter angle. Single detached automotive mirror only.\nNeutral light gray workshop tabletop, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-mirror-used.webp",
+      "kind": "detached-part",
+      "sha256": "52a121285adc497b2b5b513bd34e23a08390098d8afb98d70945a3d910ce70c3",
+      "prompt": "Subject: One USED right exterior door mirror styled for Mahindra KUV100, black textured plastic mounting base and black housing with realistic light scuffs, intact mirror glass, fully visible three-quarter angle. Single detached automotive mirror only.\nNeutral light gray workshop tabletop, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-door-new.webp",
+      "kind": "detached-part",
+      "sha256": "6a23a0d2d773bc807865e6c0532df50642e28b31a59c1d373c7853a9d090fd87",
+      "prompt": "Subject: One NEW left front car door outer shell styled for Mahindra KUV100, compact tall five-door hatchback proportions, finished in clean dark gray primer, window aperture empty, no glass or trim, straight edges without dents, fully visible three-quarter angle. Single detached door only.\nNeutral light gray workshop floor, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-door-used.webp",
+      "kind": "detached-part",
+      "sha256": "5b6dcfdb7b8f61ff0f2c5fe26f5c80d46c0afab9d84c45a472039f4813066d4e",
+      "prompt": "Subject: One USED left front car door assembly styled for Mahindra KUV100, compact tall hatchback proportions, silver paint with visible minor scratches and small shallow dent near bottom, intact window glass and handle, fully visible three-quarter angle. Single detached door only.\nNeutral light gray workshop floor, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-bumper-new.webp",
+      "kind": "detached-part",
+      "sha256": "9449298a121c7562d27b91aebaa26f8f88186559e34e43bd9575f11c3e7f0122",
+      "prompt": "Subject: One NEW front bumper cover styled for Mahindra KUV100, compact short-wide micro-SUV bumper, black textured lower grille area and fog lamp recesses, clean unpainted gray upper cover, unbroken mounting points and smooth clean finish, fully visible three-quarter angle. Single detached bumper cover only.\nNeutral light gray workshop floor, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    },
+    {
+      "file": "kuv100-bumper-damaged.webp",
+      "kind": "detached-part",
+      "sha256": "a6c26cfff6945afbb9b626705c014841cc975cff4df361916418260795768776",
+      "prompt": "Subject: One USED DAMAGED front bumper cover styled for Mahindra KUV100, compact short-wide micro-SUV bumper with black lower grille area, silver upper paint, visible crack along one corner and scratched mounting edge. Fully visible, detached on tabletop; clearly a part for repair, no car in frame.\nNeutral light gray workshop floor, soft diffused daylight, realistic materials. No brand logos or OEM certification labels.",
+      "promptNormalization": "Unused scaffold placeholder omitted; subject and scene instructions preserved."
+    }
+  ]
+}

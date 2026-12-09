@@ -16,6 +16,7 @@ import {
   seedGeneratedDemoInventory,
 } from "./lib/generated-demo-inventory.mjs";
 import { COMPARISON_DEMO_PARTS } from "./lib/comparison-demo-inventory.mjs";
+import { KUV100_DEMO_PARTS } from "./lib/kuv100-demo-inventory.mjs";
 
 async function main() {
   if (
@@ -28,9 +29,16 @@ async function main() {
     throw new Error("DEMO_REAL_AUTH_REQUIRED");
   const apply = process.argv.includes("--apply"),
     auth = await cloudAuth();
-  const parts = process.argv.includes("--comparison")
-    ? COMPARISON_DEMO_PARTS
-    : GENERATED_DEMO_PARTS;
+  if (
+    process.argv.includes("--comparison") &&
+    process.argv.includes("--kuv100")
+  )
+    throw new Error("DEMO_SELECT_ONE_SCENARIO");
+  const parts = process.argv.includes("--kuv100")
+    ? KUV100_DEMO_PARTS
+    : process.argv.includes("--comparison")
+      ? COMPARISON_DEMO_PARTS
+      : GENERATED_DEMO_PARTS;
   const deployed = (
     await auth.request({
       url: `https://cloudfunctions.googleapis.com/v2/projects/${projectId}/locations/southamerica-west1/functions/api`,
@@ -53,15 +61,17 @@ async function main() {
   if (!imageStorageConfig().configured)
     throw new Error("DEMO_DEPLOYED_STORAGE_REQUIRED");
   const images = new Map();
+  const directory =
+    parts === KUV100_DEMO_PARTS ? "kuv100-demo" : "demo-expansion";
   const manifest = JSON.parse(
     await readFile(
-      new URL("./assets/demo-expansion/manifest.json", import.meta.url),
+      new URL(`./assets/${directory}/manifest.json`, import.meta.url),
       "utf8",
     ),
   );
   for (const item of parts) {
     const bytes = await readFile(
-      new URL(`./assets/demo-expansion/${item.file}`, import.meta.url),
+      new URL(`./assets/${directory}/${item.file}`, import.meta.url),
     );
     if (
       manifest.images.find((image) => image.file === item.file)?.sha256 !==
