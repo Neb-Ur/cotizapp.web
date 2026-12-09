@@ -218,6 +218,56 @@ it('offers a manual quotation when a search has no inventory', async () => {
   );
 });
 
+it('loads models on brand selection and clears the previous model when switching brands', async () => {
+  const api = client();
+  api.config.set({
+    systems: [],
+    makes: ['Toyota', 'Mahindra'],
+    vehicles: [
+      { make: 'Toyota', model: 'Yaris' },
+      { make: 'Mahindra', model: 'KUV100' },
+      { make: 'Mahindra', model: 'Scorpio' },
+    ],
+  } as any);
+  api.request.mockResolvedValue({ items: [], donors: [], hasMore: false });
+  TestBed.configureTestingModule({
+    imports: [CatalogPage],
+    providers: [
+      provideRouter([]),
+      { provide: AutoClient, useValue: api },
+      {
+        provide: ActivatedRoute,
+        useValue: { queryParams: of({ make: 'Toyota', model: 'Yaris' }) },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(CatalogPage);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const make = fixture.nativeElement.querySelector(
+    'select[name=make]',
+  ) as HTMLSelectElement;
+  const model = fixture.nativeElement.querySelector(
+    'select[name=model]',
+  ) as HTMLSelectElement;
+  make.value = 'Mahindra';
+  make.dispatchEvent(new Event('change'));
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(model.disabled).toBe(false);
+  expect(Array.from(model.options, (o) => o.value)).toEqual([
+    '',
+    'KUV100',
+    'Scorpio',
+  ]);
+  expect(fixture.componentInstance.filters.model).toBe('');
+  make.value = '';
+  make.dispatchEvent(new Event('change'));
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(model.disabled).toBe(true);
+});
+
 it('keeps a saved business registration and offers email verification when sending verification fails', async () => {
   const { BusinessRegistrationPage } = await import('./business-registration');
   const api: any = client();

@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { AutoService } from "../lib/automotive/service.js";
 import { createAutoApp } from "../lib/automotive/http.js";
 import {
   TERMS_VERSION,
+  MAKES,
   partInput,
   quoteInput,
   responseInput,
@@ -42,6 +44,7 @@ async function fixture(t, simple = true, prune = true) {
             "030-self-service-stores.sql",
             ...(prune ? ["031-remove-retired-tables.sql"] : []),
             "032-piece-conditions.sql",
+            "033-vehicle-model-reference.sql",
           ]
         : []),
     ],
@@ -116,6 +119,46 @@ const quote = (stores = ["store", "store2"]) => ({
     { id: randomUUID(), name: "Radiador", quantity: 2, photoIds: [] },
   ],
   storeIds: stores,
+});
+
+test("vehicle reference covers every offered brand and can be reapplied without changing inventory or custom models", async (t) => {
+  const { db, query, service, actors } = await fixture(t);
+  await service.saveParts(actors.vendor, [piece()]);
+  const options = await service.vehicleOptions();
+  assert.ok(options.length >= 1886);
+  for (const make of MAKES)
+    assert.ok(
+      options.some((v) => v.make === make),
+      make,
+    );
+  const mahindra = options
+    .filter((v) => v.make === "Mahindra")
+    .map((v) => v.model);
+  for (const model of ["KUV100", "Pik Up", "Scorpio", "XUV300", "XUV500"])
+    assert.ok(mahindra.includes(model), model);
+  await query(
+    "INSERT INTO findi.auto_vehicle_models(make,model) VALUES('Mahindra','Modelo ingresado por vendedor')",
+  );
+  await query(
+    "UPDATE findi.auto_vehicle_models SET model='Kuv100' WHERE make='Mahindra' AND model='KUV100'",
+  );
+  const before = await service.vehicleOptions();
+  const inventory = (await query("SELECT * FROM findi.auto_parts ORDER BY id"))
+    .rows;
+  await db.exec(
+    await readFile(
+      new URL(
+        "../../sql/findi/033-vehicle-model-reference.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(await service.vehicleOptions(), before);
+  assert.deepEqual(
+    (await query("SELECT * FROM findi.auto_parts ORDER BY id")).rows,
+    inventory,
+  );
 });
 
 test("generated demo expansion appends only flagged inventory and resumes without resetting edits or store settings", async (t) => {

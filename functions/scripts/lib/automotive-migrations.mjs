@@ -21,6 +21,7 @@ export function automotiveMigrationPlan(
       ? [RETIRED_TABLES_MIGRATION]
       : []),
     "032-piece-conditions.sql",
+    "033-vehicle-model-reference.sql",
   ];
 }
 export function assertCleanupRelease(expected, health) {
