@@ -18,6 +18,7 @@
     "deploy:functions": "npm --prefix functions run build && firebase deploy --only functions,firestore:rules",
     "serve:ssr:cotizacion-web": "node dist/cotizacion-web/server/server.mjs",
     "demo:seed": "node functions/scripts/seed-auto-demo.mjs",
+    "demo:expand:production": "node functions/scripts/expand-production-demo.mjs",
     "dev:api": "node functions/scripts/dev-automotive.mjs",
     "test:e2e": "playwright test"
   },

@@ -1,0 +1,66 @@
+{
+  "generator": "built-in image_gen",
+  "synthetic": true,
+  "images": [
+    {
+      "file": "compresor-ac.webp",
+      "sha256": "010876acf7ee55334711575ebd7c62c2c68bbf8404c21d9dd5c21366769578ed",
+      "prompt": "Use case: product-mockup. Create a single landscape 3:2 synthetic catalog photograph for a Chilean demo auto-parts marketplace. Subject: one used automotive air conditioning compressor, silver aluminum body, dark grooved pulley, slight wear, fully visible at a three-quarter angle on a neutral pale gray workshop tabletop. Soft diffused daylight, realistic material details, uncluttered background, no people, no car, no brand logos or OEM claims. A clearly legible small card in the lower right says exactly \"DEMO · IMAGEN GENERADA\". It must be evident this is illustrative demonstration inventory. This image is for the standalone listing Compresor de aire acondicionado; show only that part."
+    },
+    {
+      "file": "cremallera-direccion.webp",
+      "sha256": "a25c778ee33e6b45e8cc5dfbd82d79edf109ca014d48a5d1d1ce069e03d317c2",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one used automotive steering rack assembly, long horizontal metal rack, black rubber bellows at both ends, silver cast housing, realistic moderate wear. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "caliper-freno.webp",
+      "sha256": "84a60e4d4a87cde83c587eee37c3aa3bb11d7ce52aa675c82d47095b4a17c1ba",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one used automotive brake caliper, silver cast metal housing with subtle patina, dark rubber piston boot and mounting ears. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "llanta-aleacion.webp",
+      "sha256": "157403b019bbb2edcb622df739fe4c5596bcd4340f7e03aaa388ed34f88738a2",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one used silver 15-inch five-spoke alloy car wheel rim, no tire, subtle curb scratches, no badge or brand. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "cuerpo-aceleracion.webp",
+      "sha256": "7286e8feb871d222001a6fea34d7d6dd3308e84c8ccd9235b21c66b1b7a25259",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one clean automotive throttle body, circular open air bore with brass butterfly valve inside, silver aluminum housing and black electrical actuator, used with mild wear. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "bomba-agua.webp",
+      "sha256": "f3a73a2bcdd993d7458023b2b1f462e8245147a60c7c5b7c02bcb27b4065515c",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one new automotive water pump, clean silver cast aluminum housing, visible impeller and small hub, no packaging. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "foco-trasero.webp",
+      "sha256": "fae43523a3b3340c0156399952e5284e05f18ae4264ef3009331026c75771bdb",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one used right rear automotive tail lamp assembly, red and clear plastic lenses and black backing, minor surface scratches. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "filtro-aire.webp",
+      "sha256": "bc30d0b5e83be97cd0ed75261e93e8944c19ade077cf0a49e60d527bd11f05a5",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one new rectangular automotive engine air filter, orange polyurethane border and ivory pleated paper element. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "disco-embrague.webp",
+      "sha256": "149a2aca9911538e7d921c59e935b31e07ea58bb2ed397685f93704f909f5dad",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one new automotive clutch friction disc, dark textured friction ring, silver central splined hub and visible coil springs, product alone. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "alzavidrio-electrico.webp",
+      "sha256": "739fadffb2c10c11bc8685568c35e81b0b8318279a23764f13d59f43e63befc9",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one used automotive power window regulator with black electric motor and silver scissor mechanism, visible cables and mounting rails, light wear. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "tablero-instrumentos.webp",
+      "sha256": "6dc0b0be34598931c83e30c5c5e6a26f40eccf4a29a11f6e285d31499fcc403c",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one used automotive instrument cluster dashboard assembly, black housing with two round analog gauges, speedometer and tachometer needles at rest, unlit screens, no logos. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    },
+    {
+      "file": "bomba-combustible.webp",
+      "sha256": "656a9ecb1fdb305b813973059a11fd76818174dbfb2fd2d9d69eac8ac1be364c",
+      "prompt": "Use case: product-mockup. Create one landscape 3:2 synthetic catalog photograph for a Chilean demonstration auto-parts marketplace. Subject: one automotive in-tank fuel pump module, off-white plastic cylindrical basket, metal support rods and black top flange with connectors, visibly used, no fuel or fluids. Entire part visible, three-quarter angle on pale gray workshop tabletop, soft diffused daylight, detailed realistic materials, neutral uncluttered background. No people, brands, decorative extra parts, or OEM authenticity claims. Clearly legible small card in the lower right reading exactly \"DEMO · IMAGEN GENERADA\". Single distinct product, central composition suitable for marketplace cards."
+    }
+  ]
+}

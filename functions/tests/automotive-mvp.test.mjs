@@ -118,6 +118,150 @@ const quote = (stores = ["store", "store2"]) => ({
   storeIds: stores,
 });
 
+test("generated demo expansion appends only flagged inventory and resumes without resetting edits or store settings", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const { GENERATED_DEMO_PARTS, generatedDemoId, seedGeneratedDemoInventory } =
+    await import("../scripts/lib/generated-demo-inventory.mjs");
+  let uploads = 0;
+  const upload = async (actor, item) => {
+    uploads++;
+    const store = await service.owner(actor);
+    await query(
+      "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url,thumbnail_url) VALUES($1,$2,$3,'pieza',$4,false,$5,$5)",
+      [
+        item.mediaId,
+        actor.uid,
+        store.id,
+        item.id,
+        `https://images.example.test/${item.file}`,
+      ],
+    );
+  };
+  await assert.rejects(
+    seedGeneratedDemoInventory(service, actors, upload, { apply: true }),
+    /DEMO_FLAGGED_ACCOUNT_REQUIRED/,
+  );
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    0,
+  );
+  for (const actor of [actors.vendor, actors.other])
+    await query("UPDATE findi.users SET api_extra=$2 WHERE id=$1", [
+      actor.uid,
+      { demo: true },
+    ]);
+  await query(
+    "UPDATE findi.stores SET auto_profile=auto_profile||'{\"demo\":true}',auto_private='{\"demo\":true}'",
+  );
+  const baseline = piece();
+  await service.saveParts(actors.vendor, [baseline]);
+  const storesBefore = (await query("SELECT * FROM findi.stores ORDER BY id"))
+    .rows;
+  const usersBefore = (await query("SELECT * FROM findi.users ORDER BY id"))
+    .rows;
+  const dry = await seedGeneratedDemoInventory(service, actors, upload);
+  assert.equal(dry.pendingPieces, 12);
+  assert.equal(uploads, 0);
+  const first = await seedGeneratedDemoInventory(service, actors, upload, {
+    apply: true,
+  });
+  assert.equal(first.created, 12);
+  assert.equal(first.photosUploaded, 12);
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    13,
+  );
+  assert.deepEqual(
+    (await query("SELECT * FROM findi.stores ORDER BY id")).rows,
+    storesBefore,
+  );
+  assert.deepEqual(
+    (await query("SELECT * FROM findi.users ORDER BY id")).rows,
+    usersBefore,
+  );
+  assert.equal((await service.part(baseline.id)).name, baseline.name);
+  for (const item of GENERATED_DEMO_PARTS) {
+    const saved = await service.part(generatedDemoId(item.key));
+    assert.ok(saved.details.description.startsWith("DEMO:"));
+    assert.ok(saved.store.demo);
+    assert.equal(saved.media.length, 1);
+    assert.ok(saved.media[0].url.endsWith(item.file));
+  }
+  // Seller edits survive a rerun; missing images resume after a partial upload failure.
+  await query("UPDATE findi.auto_parts SET price=12345 WHERE id=$1", [
+    generatedDemoId(GENERATED_DEMO_PARTS[0].key),
+  ]);
+  await query("DELETE FROM findi.auto_media WHERE id=$1", [
+    generatedDemoId(`photo:${GENERATED_DEMO_PARTS[1].key}`),
+  ]);
+  const retry = await seedGeneratedDemoInventory(service, actors, upload, {
+    apply: true,
+  });
+  assert.equal(retry.created, 0);
+  assert.equal(retry.photosUploaded, 1);
+  assert.equal(
+    (await service.part(generatedDemoId(GENERATED_DEMO_PARTS[0].key))).price,
+    12345,
+  );
+  assert.equal(
+    (await seedGeneratedDemoInventory(service, actors)).pendingPhotos,
+    0,
+  );
+  assert.equal(new Set(GENERATED_DEMO_PARTS.map((p) => p.file)).size, 12);
+});
+
+test("generated demo expansion prevalidates all owners and media before creating any rows", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const { GENERATED_DEMO_PARTS, generatedDemoId, seedGeneratedDemoInventory } =
+    await import("../scripts/lib/generated-demo-inventory.mjs");
+  for (const actor of [actors.vendor, actors.other])
+    await query("UPDATE findi.users SET api_extra=$2 WHERE id=$1", [
+      actor.uid,
+      { demo: true },
+    ]);
+  await query(
+    "UPDATE findi.stores SET auto_profile=auto_profile||'{\"demo\":true}',auto_private='{\"demo\":true}'",
+  );
+  const item = GENERATED_DEMO_PARTS.at(-1);
+  const collision = piece({ id: generatedDemoId(item.key) });
+  await service.saveParts(actors.vendor, [collision]);
+  await assert.rejects(
+    seedGeneratedDemoInventory(service, actors, async () => {}, {
+      apply: true,
+    }),
+    /DEMO_RECORD_OWNER_MISMATCH/,
+  );
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    1,
+  );
+  await query("DELETE FROM findi.auto_parts WHERE id=$1", [collision.id]);
+  await query(
+    "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url) VALUES($1,'vendor','store','pieza',$2,false,'https://images.example.test/foreign.webp')",
+    [generatedDemoId(`photo:${item.key}`), collision.id],
+  );
+  await assert.rejects(
+    seedGeneratedDemoInventory(service, actors, async () => {}, {
+      apply: true,
+    }),
+    /DEMO_MEDIA_OWNER_MISMATCH/,
+  );
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    0,
+  );
+  await query("DELETE FROM findi.auto_media");
+  await query(
+    "UPDATE findi.stores SET auto_status='suspendido' WHERE id='store2'",
+  );
+  await assert.rejects(
+    seedGeneratedDemoInventory(service, actors, async () => {}, {
+      apply: true,
+    }),
+    { code: "STORE_SUSPENDED" },
+  );
+});
+
 test("inventory, standalone parts, drafts, fitment and ownership are enforced by SQL-backed services", async (t) => {
   const { service, actors, query } = await fixture(t);
   const donorId = randomUUID();

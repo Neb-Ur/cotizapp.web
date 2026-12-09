@@ -92,6 +92,21 @@ La carga exige `--apply --production-demo`, `CONFIRM_PROJECT_ID=cotizapp-d71c8`,
 
 Las pruebas `e2e/mobile-demo.spec.ts` cubren Chrome móvil y Safari/WebKit con vistas de 320–430 px: filtros, paginación, ilustraciones, detalle, lista e inventario. El circuito de solicitud y respuesta se verifica en una rama QA con Firebase Auth Emulator. El servidor local de validación se sirve en 5012 para conservar el frontend del usuario en 5010.
 
+### Ampliación de inventario con fotografías generadas
+
+`functions/scripts/expand-production-demo.mjs` agrega doce piezas nuevas, seis por negocio DEMO existente, sin restaurar ni sobrescribir el inventario anterior, los contactos o las contraseñas. Incluye climatización, dirección, frenos, llantas, alimentación, iluminación, embrague e interior; usa distintos vehículos, las cinco condiciones y un precio A cotizar. Las fotos son sintéticas y llevan la marca «DEMO · IMAGEN GENERADA»; no acreditan compatibilidad ni representan piezas a la venta.
+
+Los originales optimizados están en `functions/scripts/assets/demo-expansion/`. Los sujetos y el prompt de generación están documentados en `functions/scripts/lib/generated-demo-inventory.mjs`. La carga utiliza el procesamiento de fotos y R2 de producción; PostgreSQL conserva los productos y las referencias a las imágenes principal y miniatura en `auto_media`.
+
+Primero ejecutar sin `--apply` para validar el destino, las identidades y los negocios marcados DEMO. Agregar `--apply` para escribir, por instrucción explícita del propietario:
+
+```bash
+CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo
+CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo --apply
+```
+
+Se admiten las credenciales ADC existentes o `--firebase-cli-auth` después de renovar la sesión de Firebase CLI. El script lee las conexiones y los secretos actualmente desplegados, sin cargar archivos `.env`. Verifica las dos identidades existentes en Firebase Auth, sus perfiles SQL y ambas marcas DEMO de las tiendas antes de escribir; no crea cuentas ni solicitudes. Repetirlo conserva las ediciones del vendedor y solo completa piezas o fotos que falten. Tras aplicar, comprueba los registros y la disponibilidad HTTP de las dos variantes de cada foto. La ampliación se ejecuta manualmente, nunca durante el despliegue.
+
 ## Publicación y operación
 
 Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue, limpieza de tablas retiradas y smoke de producción. La migración destructiva `031` se difiere hasta comprobar que la API publicada corresponde al commit del despliegue. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
