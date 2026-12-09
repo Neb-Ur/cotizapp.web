@@ -262,6 +262,98 @@ test("generated demo expansion prevalidates all owners and media before creating
   );
 });
 
+test("same demo product compares across both stores, all five conditions and publication states without duplicates", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const { seedGeneratedDemoInventory, generatedDemoId } =
+    await import("../scripts/lib/generated-demo-inventory.mjs");
+  const { COMPARISON_DEMO_PARTS: parts } =
+    await import("../scripts/lib/comparison-demo-inventory.mjs");
+  for (const actor of [actors.vendor, actors.other])
+    await query("UPDATE findi.users SET api_extra=$2 WHERE id=$1", [
+      actor.uid,
+      { demo: true },
+    ]);
+  await query(
+    "UPDATE findi.stores SET auto_profile=auto_profile||'{\"demo\":true}',auto_private='{\"demo\":true}'",
+  );
+  const upload = async (actor, item) => {
+    const store = await service.owner(actor);
+    await query(
+      "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url,thumbnail_url) VALUES($1,$2,$3,'pieza',$4,false,$5,$5)",
+      [
+        item.mediaId,
+        actor.uid,
+        store.id,
+        item.id,
+        "https://images.example.test/compresor.webp",
+      ],
+    );
+  };
+  const result = await seedGeneratedDemoInventory(service, actors, upload, {
+    apply: true,
+    parts,
+  });
+  assert.equal(result.created, 18);
+  assert.equal(result.photosUploaded, 18);
+  const search = {
+    q: "DEMO-COMP-2014",
+    make: "Toyota",
+    model: "Yaris",
+    year: 2014,
+  };
+  const listed = (await service.catalog(search)).items;
+  assert.equal(listed.length, 10);
+  assert.equal(new Set(listed.map((p) => p.name)).size, 1);
+  assert.equal(new Set(listed.map((p) => p.partNumber)).size, 1);
+  for (const condition of [
+    "nuevo",
+    "buen_estado",
+    "con_detalles",
+    "en_desarme",
+    "para_reparar",
+  ]) {
+    const pair = (await service.catalog({ ...search, condition })).items;
+    assert.equal(pair.length, 2);
+    assert.equal(new Set(pair.map((p) => p.store.id)).size, 2);
+    assert.notEqual(pair[0].price, pair[1].price);
+  }
+  assert.equal(listed.filter((p) => p.price === null).length, 1);
+  assert.equal(
+    (await service.catalog({ ...search, minPrice: 1, maxPrice: 200000 })).items
+      .length,
+    9,
+  );
+  for (const item of parts) {
+    if (item.state === "publicado") {
+      const saved = await service.part(generatedDemoId(item.key));
+      assert.equal(saved.availability, item.availability);
+    } else {
+      await assert.rejects(service.part(generatedDemoId(item.key)), {
+        code: "PART_NOT_FOUND",
+      });
+    }
+  }
+  for (const owner of ["vendor", "other"]) {
+    const inventory = await service.inventory(actors[owner]);
+    assert.equal(inventory.parts.length, 9);
+    assert.equal(
+      inventory.parts.filter((p) => p.availability === "vendida").length,
+      1,
+    );
+    assert.equal(new Set(inventory.parts.map((p) => p.state)).size, 4);
+  }
+  const retry = await seedGeneratedDemoInventory(service, actors, upload, {
+    apply: true,
+    parts,
+  });
+  assert.equal(retry.created, 0);
+  assert.equal(retry.photosUploaded, 0);
+  assert.equal(
+    (await query("SELECT count(*)::int AS n FROM findi.auto_parts")).rows[0].n,
+    18,
+  );
+});
+
 test("inventory, standalone parts, drafts, fitment and ownership are enforced by SQL-backed services", async (t) => {
   const { service, actors, query } = await fixture(t);
   const donorId = randomUUID();

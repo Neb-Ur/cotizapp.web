@@ -109,6 +109,15 @@ Se admiten las credenciales ADC existentes o `--firebase-cli-auth` después de r
 
 ## Publicación y operación
 
+Para comparar la misma pieza entre negocios, la ampliación acepta `--comparison`. Agrega dieciocho compresores de referencia Toyota Yaris 2014 con el código común `DEMO-COMP-2014`, nueve por cada negocio DEMO existente: cinco condiciones disponibles (Nuevo, Buen estado, Con detalles, En desarme y Para reparar), uno vendido, un borrador, uno pausado y uno archivado. Los precios varían entre negocios y una opción queda A cotizar. La búsqueda pública muestra diez unidades; las vendidas se consultan por enlace y las demás solo desde el inventario del propietario. Las variantes comparten la foto sintética del compresor, identificada como ilustrativa en la descripción; no representan unidades reales.
+
+```bash
+CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo --comparison
+CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production-demo --comparison --apply
+```
+
+Se aplican las mismas validaciones y garantías de conservación de inventario e identidades de la ampliación anterior. No se crean cuentas ni solicitudes. Para probar búsqueda y filtros: `https://trovio.cl/buscar?q=DEMO-COMP-2014&make=Toyota&model=Yaris&year=2014`.
+
 Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue, limpieza de tablas retiradas y smoke de producción. La migración destructiva `031` se difiere hasta comprobar que la API publicada corresponde al commit del despliegue. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
 
 Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara el secreto de migración y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.

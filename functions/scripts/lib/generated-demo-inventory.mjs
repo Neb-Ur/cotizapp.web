@@ -169,7 +169,7 @@ export async function seedGeneratedDemoInventory(
   service,
   actors,
   upload,
-  { apply = false } = {},
+  { apply = false, parts = GENERATED_DEMO_PARTS } = {},
 ) {
   const stores = {};
   for (const owner of ["vendor", "other"]) {
@@ -198,7 +198,7 @@ export async function seedGeneratedDemoInventory(
   }
   const plan = [];
   // Validate the complete batch before any writes, including IDs from previous attempts.
-  for (const item of GENERATED_DEMO_PARTS) {
+  for (const item of parts) {
     const id = generatedDemoId(item.key),
       mediaId = generatedDemoId(`photo:${item.key}`);
     const prior = await service.one(
@@ -237,10 +237,10 @@ export async function seedGeneratedDemoInventory(
           ...p,
           revision: 0,
           donorId: null,
-          partNumber: `DEMO-GEN-${p.key.toUpperCase()}`,
+          partNumber: p.partNumber || `DEMO-GEN-${p.key.toUpperCase()}`,
           internalCode: `DEMO-GEN-${p.key}`,
-          state: "publicado",
-          availability: "disponible",
+          state: p.state || "publicado",
+          availability: p.availability || "disponible",
           description: `DEMO: pieza ficticia, sin venta ni retiro real. Foto sintética generada con IA; no acredita compatibilidad. ${p.description}`,
           leadTime:
             p.condition === "en_desarme"

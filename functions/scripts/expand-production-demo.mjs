@@ -15,6 +15,7 @@ import {
   GENERATED_DEMO_PARTS,
   seedGeneratedDemoInventory,
 } from "./lib/generated-demo-inventory.mjs";
+import { COMPARISON_DEMO_PARTS } from "./lib/comparison-demo-inventory.mjs";
 
 async function main() {
   if (
@@ -27,6 +28,9 @@ async function main() {
     throw new Error("DEMO_REAL_AUTH_REQUIRED");
   const apply = process.argv.includes("--apply"),
     auth = await cloudAuth();
+  const parts = process.argv.includes("--comparison")
+    ? COMPARISON_DEMO_PARTS
+    : GENERATED_DEMO_PARTS;
   const deployed = (
     await auth.request({
       url: `https://cloudfunctions.googleapis.com/v2/projects/${projectId}/locations/southamerica-west1/functions/api`,
@@ -55,7 +59,7 @@ async function main() {
       "utf8",
     ),
   );
-  for (const item of GENERATED_DEMO_PARTS) {
+  for (const item of parts) {
     const bytes = await readFile(
       new URL(`./assets/demo-expansion/${item.file}`, import.meta.url),
     );
@@ -131,27 +135,46 @@ async function main() {
           images.get(item.key),
           "image/webp",
         ),
-      { apply },
+      { apply, parts },
     );
     // Re-read persisted inventory and media, then fetch both public image variants.
     if (apply) {
-      const checked = await seedGeneratedDemoInventory(service, actors);
+      const checked = await seedGeneratedDemoInventory(
+        service,
+        actors,
+        undefined,
+        { parts },
+      );
       if (checked.pendingPieces || checked.pendingPhotos)
         throw new Error("DEMO_PERSISTENCE_VERIFICATION_FAILED");
       const { generatedDemoId } =
         await import("./lib/generated-demo-inventory.mjs");
       const origin = new URL(config.R2_PUBLIC_BASE_URL).origin;
-      for (const item of GENERATED_DEMO_PARTS) {
-        const saved = await service.part(generatedDemoId(item.key));
+      const inventories = {};
+      for (const owner of ["vendor", "other"])
+        inventories[owner] = await service.inventory(actors[owner]);
+      for (const item of parts) {
+        const saved = inventories[item.owner].parts.find(
+          (p) => p.id === generatedDemoId(item.key),
+        );
+        if (!saved || inventories[item.owner].store.demo !== true)
+          throw new Error("DEMO_INVENTORY_VERIFICATION_FAILED");
         const photo = saved.media.find(
           (m) => m.id === generatedDemoId(`photo:${item.key}`),
         );
         if (
-          !saved.store.demo ||
-          saved.store.id !== result.stores[item.owner === "vendor" ? 0 : 1] ||
+          saved.store_id !== result.stores[item.owner === "vendor" ? 0 : 1] ||
           !photo
         )
           throw new Error("DEMO_PUBLIC_INVENTORY_VERIFICATION_FAILED");
+        if ((item.state || "publicado") === "publicado") {
+          const published = await service.part(saved.id);
+          if (
+            !published.store.demo ||
+            published.availability !== (item.availability || "disponible")
+          )
+            throw new Error("DEMO_PUBLIC_INVENTORY_VERIFICATION_FAILED");
+        }
         for (const url of [photo.url, photo.thumbnail_url]) {
           if (new URL(url).origin !== origin)
             throw new Error("DEMO_IMAGE_ORIGIN_MISMATCH");
