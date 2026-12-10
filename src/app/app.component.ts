@@ -184,8 +184,7 @@ import { AutoClient } from './automotive/client';
         </nav>
       </div>
       <div class="container footer-bottom">
-        Trovio conecta consultas y respuestas. La compra y el retiro se
-        coordinan directamente con cada negocio.
+        Coordina la compra y el retiro directamente con cada negocio.
       </div>
     </footer>
     @if (consent()) {

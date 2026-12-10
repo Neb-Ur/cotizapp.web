@@ -347,10 +347,7 @@ import { AsyncPage } from './shared';
           <img [src]="photo.thumbnail_url || photo.url" alt="" loading="lazy" />
         </button>
       } @else {
-        <span class="stock-no-photo" title="Sin foto"
-          ><span aria-hidden="true">—</span
-          ><span class="cdk-visually-hidden">Sin foto</span></span
-        >
+        <span class="stock-no-photo" role="img" aria-label="Sin foto">—</span>
       }
     </ng-template>
     <dialog
