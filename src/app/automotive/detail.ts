@@ -51,7 +51,10 @@ import { AsyncPage, PartCard } from './shared';
                   : 'Consultar precio'
               }}
             </p>
-            <p>{{ availability(value.availability) }} · Una pieza física</p>
+            <p>
+              {{ availability(value.availability) }} · {{ value.stock }}
+              {{ value.stock === 1 ? 'unidad' : 'unidades' }}
+            </p>
             <p class="muted">
               Publicación actualizada:
               {{ value.confirmedAt | date: 'dd/MM/yyyy' }}
@@ -61,8 +64,8 @@ import { AsyncPage, PartCard } from './shared';
                 Referencia: <strong>{{ value.partNumber }}</strong>
               </p>
             }
-            @if (value.details.position) {
-              <p>Posición: {{ value.details.position }}</p>
+            @if (value.details.vin) {
+              <p>VIN: {{ value.details.vin }}</p>
             }
             <p>{{ value.details.description }}</p>
             @if (value.donor) {

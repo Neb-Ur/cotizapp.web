@@ -223,6 +223,14 @@ export function vehicle(input: any, required = true) {
   );
   return v;
 }
+export function optionalVin(value: any) {
+  const vin = text(value, 40).toUpperCase();
+  requireFields(
+    !vin || /^[A-HJ-NPR-Z0-9]{17}$/.test(vin),
+    'El VIN debe tener 17 caracteres, sin I, O ni Q.',
+  );
+  return vin;
+}
 export function partInput(input: any) {
   requireFields(input && typeof input === 'object');
   const state = ['borrador', 'publicado', 'pausado', 'archivado'].includes(
@@ -247,7 +255,13 @@ export function partInput(input: any) {
     'Selecciona Disponible o Vendida.',
   );
   const availability = input.availability as string;
+  const stock = input.stock == null ? 1 : Number(input.stock);
+  requireFields(
+    integer(stock, availability === 'vendida' ? 0 : 1, 99999),
+    'Indica una cantidad entera entre 1 y 99999.',
+  );
   const details = {
+    vin: optionalVin(input.vin),
     position: text(input.position, 80),
     description: text(input.description, 1200),
     internalCode: text(input.internalCode, 80),
@@ -268,7 +282,7 @@ export function partInput(input: any) {
     name,
     system: SYSTEMS.includes(input.system) ? input.system : 'Otros',
     partNumber: text(input.partNumber, 80),
-    stock: availability === 'vendida' ? 0 : 1,
+    stock: availability === 'vendida' ? 0 : stock,
     price,
     condition,
     state,

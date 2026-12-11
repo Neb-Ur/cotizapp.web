@@ -221,9 +221,9 @@ import { AsyncPage } from './shared';
         <h2>¿Cómo indico la condición de una pieza?</h2>
         <p>
           Usa Buen estado, Con detalles o Para reparar o repuestos. Describe los
-          daños conocidos y agrega fotos reales. Cada pieza física tiene su
-          propia publicación. Al venderla, márcala Vendida para retirarla de la
-          búsqueda.
+          daños conocidos y agrega fotos reales. Puedes agrupar unidades con el
+          mismo precio y condición indicando su cantidad. Actualiza la cantidad
+          al vender y marca Vendida cuando no queden unidades.
         </p>
         <h2>¿Cómo filtro por mi auto?</h2>
         <p>

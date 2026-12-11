@@ -31,7 +31,7 @@ async function login(page: Page, who: string, next: string) {
     new RegExp(next.split('?')[0].replaceAll('/', '\\/') + '(?:\\?|$)'),
   );
 }
-test('seller creates a donor, batch with incomplete draft, standalone piece, real image and sold status', async ({
+test('seller creates a donor, validates batch publishing, saves drafts and manages a standalone piece', async ({
   page,
 }, info) => {
   await login(page, 'mvp-vendor', '/mi-negocio');
@@ -49,7 +49,15 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
   await dialog.getByLabel('Modelo', { exact: true }).fill('Yaris');
   await dialog.getByLabel('Año', { exact: true }).fill('2014');
   const donorCode = 'QA-' + info.project.name + '-' + Date.now();
-  await dialog.getByLabel('Código interno', { exact: true }).fill(donorCode);
+  await expect(
+    dialog.getByLabel('Código interno', { exact: true }),
+  ).toHaveCount(0);
+  await dialog.getByLabel('Versión', { exact: true }).fill(donorCode);
+  await dialog
+    .getByRole('combobox', { name: 'Transmisión', exact: true })
+    .click();
+  await page.getByRole('option', { name: 'Manual', exact: true }).click();
+  await dialog.getByLabel('VIN', { exact: false }).fill('JH4KA8260MC000001');
   await dialog
     .getByRole('combobox', { name: 'Publicación', exact: true })
     .selectOption('publicado');
@@ -58,16 +66,57 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
     .click();
   const batch = page.getByRole('dialog');
   await batch
+    .getByRole('checkbox', { name: 'Seleccionar todo', exact: true })
+    .check();
+  const batchTable = batch.getByRole('table', {
+    name: 'Piezas del auto donante',
+  });
+  expect(
+    await batchTable.evaluate(
+      (el) => el.scrollWidth <= el.parentElement!.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await batchTable.locator('tbody tr').first().scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-batch.png`,
+  });
+  await batch
+    .getByRole('combobox', { name: 'Estado de Portalón', exact: true })
+    .click();
+  await expect(
+    page.getByRole('listbox', { name: 'Estado de Portalón' }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-dropdown.png`,
+  });
+  await page.getByRole('option', { name: 'Buen estado', exact: true }).click();
+  await batch
+    .getByRole('checkbox', { name: 'Seleccionar todo', exact: true })
+    .uncheck();
+  await batch
     .getByRole('checkbox', { name: 'Alternador', exact: true })
     .check();
   await batch
-    .getByRole('button', { name: 'Agregar otra pieza', exact: true })
+    .getByRole('button', { name: '+ Agregar otra pieza', exact: true })
     .click();
-  await batch.getByRole('button', { name: 'Guardar 2 piezas' }).click();
   await expect(
-    page.getByText('1 piezas publicadas y 1 borradores guardados.'),
+    batch.getByLabel('Precio de Alternador', { exact: true }),
+  ).toBeEnabled();
+  await batch
+    .getByRole('button', { name: 'Guardar y publicar', exact: true })
+    .click();
+  await expect(batch.getByRole('alert')).toContainText('Completa nombre');
+  await batch
+    .getByRole('button', { name: 'Guardar como borrador', exact: true })
+    .click();
+  await expect(
+    page.getByText('0 piezas publicadas y 2 borradores guardados.'),
   ).toBeVisible();
-  const donorRow = page.getByRole('row').filter({ hasText: donorCode });
+  const donorRow = page
+    .getByRole('table', { name: 'Autos donantes' })
+    .getByRole('row')
+    .filter({ hasText: 'Toyota Yaris 2014' })
+    .first();
   await donorRow
     .getByRole('button', { name: 'Ver piezas de Toyota Yaris 2014' })
     .click();
@@ -90,6 +139,7 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
   await part.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
   await part.getByLabel('Año del vehículo', { exact: true }).fill('2014');
   await part.getByLabel('Precio final por unidad en CLP').fill('45000');
+  await part.getByLabel('Cantidad', { exact: true }).fill('3');
   await part
     .getByRole('combobox', { name: 'Disponibilidad', exact: true })
     .selectOption('disponible');
@@ -150,6 +200,33 @@ test('seller creates a donor, batch with incomplete draft, standalone piece, rea
     path: `tmp/automotive/screenshots/${info.project.name}-inventory.png`,
     fullPage: true,
   });
+  await page.getByLabel('Buscar en mi inventario').fill('');
+  const cars = page.getByRole('table', { name: 'Autos donantes' });
+  const car = cars
+    .getByRole('row')
+    .filter({ hasText: 'Toyota Yaris 2014' })
+    .first();
+  await car
+    .getByRole('button', { name: 'Acciones para Toyota Yaris 2014' })
+    .click();
+  page.once('dialog', (d) => d.accept());
+  await page
+    .getByRole('button', { name: 'Archivar auto y piezas', exact: true })
+    .click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Auto y piezas archivados.' }),
+  ).toBeVisible();
+  await expect(car).toContainText('Archivado');
+  await car
+    .getByRole('button', { name: 'Acciones para Toyota Yaris 2014' })
+    .click();
+  page.once('dialog', (d) => d.accept());
+  await page
+    .getByRole('button', { name: 'Eliminar auto y piezas', exact: true })
+    .click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Auto y piezas eliminados.' }),
+  ).toBeVisible();
 });
 
 test('direct business signup verifies email and admin blocks and unblocks without losing inventory', async ({

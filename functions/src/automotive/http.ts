@@ -281,7 +281,37 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
   router.put(
     '/inventory/parts',
     auth(),
-    run((req, res) => service.saveParts(actor(res), req.body.parts)),
+    run((req, res) =>
+      service.saveParts(
+        actor(res),
+        req.body.parts,
+        req.body.requireComplete === true,
+      ),
+    ),
+  );
+  router.delete(
+    '/inventory/donors/:id',
+    auth(),
+    run((req, res) =>
+      service.deleteInventory(
+        actor(res),
+        'auto',
+        req.params['id'],
+        req.body?.revision,
+      ),
+    ),
+  );
+  router.delete(
+    '/inventory/parts/:id',
+    auth(),
+    run((req, res) =>
+      service.deleteInventory(
+        actor(res),
+        'pieza',
+        req.params['id'],
+        req.body?.revision,
+      ),
+    ),
   );
   router.post(
     '/inventory/confirm',
@@ -305,15 +335,13 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
       '/media/respuesta/*',
     ],
     (_req, res) => {
-      res
-        .status(410)
-        .json({
-          ok: false,
-          error: {
-            code: 'FEATURE_RETIRED',
-            message: 'Esta función no está disponible.',
-          },
-        });
+      res.status(410).json({
+        ok: false,
+        error: {
+          code: 'FEATURE_RETIRED',
+          message: 'Esta función no está disponible.',
+        },
+      });
     },
   );
   router.put(

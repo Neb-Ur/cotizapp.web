@@ -11,6 +11,7 @@ import {
   id,
   vehicle,
   partInput,
+  optionalVin,
   quoteInput,
   responseInput,
   summarize,
@@ -318,7 +319,7 @@ export class AutoService {
       confirmedAt: p.confirmed_at,
       details: {
         description: p.details.description || p.description,
-        position: p.details.position,
+        vin: p.details.vin,
         leadTime: p.details.leadTime,
       },
       vehicle: {
@@ -620,6 +621,7 @@ export class AutoService {
         version: car.version,
         transmission: car.transmission,
         notes: text(input.notes, 1000),
+        vin: optionalVin(input.vin ?? prior?.details?.vin),
       };
       await c.query(
         `INSERT INTO findi.auto_donors(id,store_id,make,model,year,engine,internal_code,state,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO UPDATE SET make=$3,model=$4,year=$5,engine=$6,internal_code=$7,state=$8,details=$9,revision=findi.auto_donors.revision+1,updated_at=now()`,
@@ -640,7 +642,7 @@ export class AutoService {
         'UPDATE findi.auto_parts SET vehicle_make=$2,vehicle_model=$3,vehicle_year=$4,revision=revision+1 WHERE donor_id=$1',
         [donorId, car.make, car.model, car.year],
       );
-      if (state === 'archivado' && input.archiveParts === true)
+      if (state === 'archivado')
         await c.query(
           "UPDATE findi.auto_parts SET state='archivado',published=false,revision=revision+1 WHERE donor_id=$1 AND store_id=$2",
           [donorId, s.id],
@@ -649,7 +651,7 @@ export class AutoService {
       return { id: donorId };
     });
   }
-  async saveParts(a: Actor, inputs: any[]) {
+  async saveParts(a: Actor, inputs: any[], requireComplete = false) {
     requireFields(
       Array.isArray(inputs) && inputs.length > 0 && inputs.length <= 100,
       'Guarda entre una y cien piezas por lote.',
@@ -657,6 +659,11 @@ export class AutoService {
     const seen = new Set();
     const parts = inputs.map((p) => {
       const parsed = partInput(p);
+      if (requireComplete)
+        requireFields(
+          parsed.state === 'publicado' && parsed.price !== null,
+          'Completa el precio de todas las piezas antes de publicar.',
+        );
       requireFields(!seen.has(parsed.id), 'Pieza repetida en el lote.');
       seen.add(parsed.id);
       return parsed;
@@ -738,6 +745,78 @@ export class AutoService {
         published: parts.filter((p) => p.state === 'publicado').length,
         drafts: parts.filter((p) => p.state === 'borrador').length,
       };
+    });
+  }
+  async deleteInventory(
+    a: Actor,
+    type: 'auto' | 'pieza',
+    target: string,
+    revision: number,
+  ) {
+    const targetId = id(target);
+    return this.tx(async (c) => {
+      const store = await this.owner(a, undefined, true, c);
+      requireFields(
+        store.auto_status !== 'pendiente_activacion',
+        'Completa la activación del negocio.',
+      );
+      await c.query('SELECT id FROM findi.stores WHERE id=$1 FOR UPDATE', [
+        store.id,
+      ]);
+      const table = type === 'auto' ? 'auto_donors' : 'auto_parts';
+      const prior = await this.one(
+        `SELECT * FROM findi.${table} WHERE id=$1 AND store_id=$2 FOR UPDATE`,
+        [targetId, store.id],
+        c,
+      );
+      if (!prior)
+        problem('INVENTORY_NOT_FOUND', 'Elemento no encontrado.', 404);
+      if (prior.revision !== Number(revision))
+        problem(
+          'REVISION_CONFLICT',
+          'El inventario cambió. Recarga antes de eliminar.',
+          409,
+        );
+      const pieceIds =
+        type === 'auto'
+          ? (
+              await c.query(
+                'SELECT id FROM findi.auto_parts WHERE donor_id=$1 AND store_id=$2 FOR UPDATE',
+                [targetId, store.id],
+              )
+            ).rows.map((p) => p.id)
+          : [targetId];
+      const media = (
+        await c.query(
+          "SELECT * FROM findi.auto_media WHERE store_id=$1 AND ((target_type='auto' AND target_id=$2) OR (target_type='pieza' AND target_id=ANY($3::uuid[]))) FOR UPDATE",
+          [store.id, type === 'auto' ? targetId : null, pieceIds],
+        )
+      ).rows;
+      for (const m of media) {
+        if (!m.private && m.storage_path && m.thumbnail_path)
+          await c.query(
+            "INSERT INTO findi.auto_outbox(event_key,email,subject,payload) VALUES($1,'','',$2) ON CONFLICT(event_key) DO NOTHING",
+            [
+              `cleanup:${m.storage_path}`,
+              { kind: 'cleanup', paths: [m.storage_path, m.thumbnail_path] },
+            ],
+          );
+      }
+      await c.query('DELETE FROM findi.auto_media WHERE id=ANY($1::uuid[])', [
+        media.map((m) => m.id),
+      ]);
+      await c.query(`DELETE FROM findi.${table} WHERE id=$1 AND store_id=$2`, [
+        targetId,
+        store.id,
+      ]);
+      await this.audit(
+        a,
+        'delete_' + type,
+        targetId,
+        String(pieceIds.length),
+        c,
+      );
+      return { removed: true, piecesRemoved: pieceIds.length };
     });
   }
   async confirmParts(a: Actor, ids: string[]) {

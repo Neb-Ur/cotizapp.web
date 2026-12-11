@@ -47,6 +47,7 @@ async function fixture(t, simple = true, prune = true) {
             "033-vehicle-model-reference.sql",
             "034-chile-vehicle-reference.sql",
             "035-curated-chile-models.sql",
+            "036-piece-quantities.sql",
           ]
         : []),
     ],
@@ -708,10 +709,12 @@ test("inventory, standalone parts, drafts, fitment and ownership are enforced by
     state: "archivado",
     archiveParts: false,
   });
+  await assert.rejects(service.part(p.id), { code: "PART_NOT_FOUND" });
   assert.equal(
-    (await service.part(p.id)).donor.id,
-    donorId,
-    "extracted pieces survive archiving the donor",
+    (await service.inventory(actors.vendor)).parts.find(
+      (row) => row.id === p.id,
+    ).state,
+    "archivado",
   );
 });
 
@@ -1694,4 +1697,87 @@ test("demo pages stay out of the sitemap and commercial markup while real listin
   const r = await fetch(base + "/piezas/" + real.id + "/pieza-real");
   assert.ok(!(r.headers.get("x-robots-tag") || "").includes("noindex"));
   assert.ok((await r.text()).includes("application/ld+json"));
+});
+
+test("quantity, VIN, strict batch validation and cascading deletion preserve ownership and unrelated inventory", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const donorId = randomUUID();
+  const vin = "JH4KA8260MC000001";
+  await service.saveDonor(actors.vendor, {
+    id: donorId,
+    make: "Toyota",
+    model: "Yaris",
+    year: 2014,
+    state: "publicado",
+    vin,
+  });
+  const linked = piece({ donorId, stock: 3, vin });
+  const loose = piece({ stock: 4 });
+  await service.saveParts(actors.vendor, [linked, loose]);
+  assert.equal(
+    (await service.inventory(actors.vendor)).donors[0].details.vin,
+    vin,
+  );
+  assert.equal((await service.part(linked.id)).stock, 3);
+  assert.equal(
+    (await service.inventory(actors.vendor)).parts.find(
+      (p) => p.id === linked.id,
+    ).details.vin,
+    vin,
+  );
+  for (const stock of [0, -1, 1.5, 100000])
+    assert.throws(() => partInput(piece({ stock })), {
+      code: "FIELDS_REQUIRED",
+    });
+  assert.throws(() => partInput(piece({ vin: "INVALID" })), {
+    code: "FIELDS_REQUIRED",
+  });
+  const complete = piece({ price: 30000 }),
+    incomplete = piece({ price: null });
+  await assert.rejects(
+    service.saveParts(actors.vendor, [complete, incomplete], true),
+    { code: "FIELDS_REQUIRED" },
+  );
+  assert.equal(
+    (await query("SELECT id FROM findi.auto_parts WHERE id=$1", [complete.id]))
+      .rows.length,
+    0,
+  );
+  await assert.rejects(
+    service.deleteInventory(actors.other, "auto", donorId, 1),
+    { code: "INVENTORY_NOT_FOUND" },
+  );
+  await assert.rejects(
+    service.deleteInventory(actors.vendor, "auto", donorId, 0),
+    { code: "REVISION_CONFLICT" },
+  );
+  const mediaId = randomUUID();
+  await query(
+    "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url,storage_path,thumbnail_path) VALUES($1,'vendor','store','pieza',$2,false,'https://example.test/photo','main-path','thumb-path')",
+    [mediaId, linked.id],
+  );
+  const result = await service.deleteInventory(
+    actors.vendor,
+    "auto",
+    donorId,
+    1,
+  );
+  assert.equal(result.piecesRemoved, 1);
+  assert.equal(
+    (await query("SELECT id FROM findi.auto_media WHERE id=$1", [mediaId])).rows
+      .length,
+    0,
+  );
+  assert.equal(
+    (
+      await query(
+        "SELECT id FROM findi.auto_outbox WHERE event_key='cleanup:main-path'",
+      )
+    ).rows.length,
+    1,
+  );
+  assert.equal((await service.inventory(actors.vendor)).parts.length, 1);
+  assert.equal((await service.part(loose.id)).stock, 4);
+  await service.deleteInventory(actors.vendor, "pieza", loose.id, 1);
+  assert.equal((await service.inventory(actors.vendor)).parts.length, 0);
 });

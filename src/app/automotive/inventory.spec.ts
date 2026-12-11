@@ -1,0 +1,99 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, ActivatedRoute } from '@angular/router';
+import { signal } from '@angular/core';
+import { of } from 'rxjs';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { InventoryPage } from './inventory';
+import { AutoClient } from './client';
+
+const auto = {
+  id: 'auto',
+  make: 'Toyota',
+  model: 'Yaris',
+  year: 2014,
+  details: {},
+  media: [],
+};
+let page: InventoryPage;
+let request: ReturnType<typeof vi.fn>;
+beforeEach(async () => {
+  TestBed.resetTestingModule();
+  const data = {
+    store: { status: 'activo', profile: {}, private: {} },
+    donors: [auto],
+    parts: [],
+  };
+  request = vi.fn().mockResolvedValue(data);
+  TestBed.configureTestingModule({
+    imports: [InventoryPage],
+    providers: [
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { queryParams: of({}) } },
+      {
+        provide: AutoClient,
+        useValue: {
+          config: signal({
+            suggestions: { Motor: ['Alternador', 'Motor completo'] },
+          }),
+          loadConfig: vi.fn(),
+          request,
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(InventoryPage);
+  page = fixture.componentInstance;
+  fixture.detectChanges();
+  await fixture.whenStable();
+  page.openBatch(auto);
+});
+it('selects every row without losing prices when deselecting and selecting again', () => {
+  const row = page.batchRows[0];
+  row.price = 15000;
+  page.selectAllBatch({ target: { checked: true } } as unknown as Event);
+  expect(page.allBatchSelected()).toBe(true);
+  page.selectAllBatch({ target: { checked: false } } as unknown as Event);
+  expect(page.batch.length).toBe(0);
+  row.selected = true;
+  expect(page.batch[0].price).toBe(15000);
+});
+it('rejects the entire publish action if one selected row lacks a price or damage description', async () => {
+  page.batchRows[0].selected = true;
+  request.mockClear();
+  await page.saveBatch(true);
+  expect(request).not.toHaveBeenCalled();
+  page.batchRows[0].price = 15000;
+  page.batchRows[0].condition = 'con_detalles';
+  await page.saveBatch(true);
+  expect(request).not.toHaveBeenCalled();
+  expect(page.error()).toContain('No se guardó el lote');
+});
+it('publishes only selected complete rows and submits availability explicitly', async () => {
+  Object.assign(page.batchRows[0], {
+    selected: true,
+    price: 10000,
+    available: false,
+  });
+  request.mockResolvedValueOnce({ published: 1, drafts: 0 });
+  await page.saveBatch(true);
+  const payload = request.mock.calls.find(
+    (c) => c[0] === '/inventory/parts',
+  )![2];
+  expect(payload.requireComplete).toBe(true);
+  expect(payload.parts).toHaveLength(1);
+  expect(payload.parts[0]).toMatchObject({
+    state: 'publicado',
+    stock: 0,
+    availability: 'vendida',
+    donorId: 'auto',
+  });
+});
+it('keeps incomplete selected pieces as drafts when explicitly requested', async () => {
+  page.batchRows[0].selected = true;
+  request.mockResolvedValueOnce({ published: 0, drafts: 1 });
+  await page.saveBatch(false);
+  const payload = request.mock.calls.find(
+    (c) => c[0] === '/inventory/parts',
+  )![2];
+  expect(payload.parts[0]).toMatchObject({ state: 'borrador', price: null });
+});
