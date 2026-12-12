@@ -97,3 +97,25 @@ it('keeps incomplete selected pieces as drafts when explicitly requested', async
   )![2];
   expect(payload.parts[0]).toMatchObject({ state: 'borrador', price: null });
 });
+
+it('filters parts without discarding selected values and scopes select all to the visible results', () => {
+  page.selectBatchRow(page.batchRows[0], true);
+  page.batchRows[0].price = 10000;
+  page.batchQuery = 'alternador';
+  expect(page.visibleBatchRows()).toHaveLength(1);
+  page.selectAllBatch({ target: { checked: true } } as unknown as Event);
+  expect(page.batch).toHaveLength(2);
+  page.selectAllBatch({ target: { checked: false } } as unknown as Event);
+  expect(page.batch).toHaveLength(1);
+  page.batchQuery = '';
+  expect(page.batch[0].price).toBe(10000);
+});
+it('collapses bulk-selected rows and allows selected rows to collapse without losing data', () => {
+  page.selectAllBatch({ target: { checked: true } } as unknown as Event);
+  expect(page.batchRows.every((row) => !row.expanded)).toBe(true);
+  const row = page.batchRows[0];
+  page.selectBatchRow(row, true);
+  row.price = 30000;
+  row.expanded = false;
+  expect(row).toMatchObject({ selected: true, price: 30000 });
+});

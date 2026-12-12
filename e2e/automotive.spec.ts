@@ -68,15 +68,12 @@ test('seller creates a donor, validates batch publishing, saves drafts and manag
   await batch
     .getByRole('checkbox', { name: 'Seleccionar todo', exact: true })
     .check();
-  const batchTable = batch.getByRole('table', {
-    name: 'Piezas del auto donante',
-  });
+  const batchList = batch.locator('.batch-list');
   expect(
-    await batchTable.evaluate(
-      (el) => el.scrollWidth <= el.parentElement!.clientWidth + 1,
-    ),
+    await batchList.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
-  await batchTable.locator('tbody tr').first().scrollIntoViewIfNeeded();
+  await batch.locator('.batch-piece').first().locator('summary').click();
+  await batchList.locator('.batch-piece').first().scrollIntoViewIfNeeded();
   await page.screenshot({
     path: `tmp/automotive/screenshots/${info.project.name}-batch.png`,
   });
@@ -93,9 +90,35 @@ test('seller creates a donor, validates batch publishing, saves drafts and manag
   await batch
     .getByRole('checkbox', { name: 'Seleccionar todo', exact: true })
     .uncheck();
+  await batch.getByLabel('Buscar repuesto', { exact: true }).fill('alternador');
   await batch
     .getByRole('checkbox', { name: 'Alternador', exact: true })
     .check();
+  await expect(batch.locator('.batch-piece')).toHaveCount(1);
+  await batch.getByLabel('Buscar repuesto', { exact: true }).fill('');
+  await batch.getByRole('checkbox', { name: 'Culata', exact: true }).check();
+  await batch
+    .getByLabel('Precio de Alternador', { exact: true })
+    .fill('100000');
+  await batch.getByRole('checkbox', { name: 'Portalón', exact: true }).check();
+  await batch.getByLabel('Precio de Portalón', { exact: true }).fill('100000');
+  await batch
+    .getByRole('checkbox', { name: 'Alternador', exact: true })
+    .uncheck();
+  await batch.evaluate((el) => {
+    el.closest('.editor-overlay')!.scrollTop = 0;
+  });
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-accordion.png`,
+    animations: 'disabled',
+  });
+  await batch
+    .getByRole('checkbox', { name: 'Portalón', exact: true })
+    .uncheck();
+  await batch
+    .getByRole('checkbox', { name: 'Alternador', exact: true })
+    .check();
+  await batch.getByRole('checkbox', { name: 'Culata', exact: true }).uncheck();
   await batch
     .getByRole('button', { name: '+ Agregar otra pieza', exact: true })
     .click();
@@ -103,7 +126,7 @@ test('seller creates a donor, validates batch publishing, saves drafts and manag
     batch.getByLabel('Precio de Alternador', { exact: true }),
   ).toBeEnabled();
   await batch
-    .getByRole('button', { name: 'Guardar y publicar', exact: true })
+    .getByRole('button', { name: /^Guardar y publicar \(\d+\)$/ })
     .click();
   await expect(batch.getByRole('alert')).toContainText('Completa nombre');
   await batch

@@ -812,7 +812,7 @@ import { InventorySelect } from './inventory-select';
     @if (batchAuto; as auto) {
       <div class="editor-overlay">
         <section
-          class="editor-dialog wide"
+          class="editor-dialog wide batch-editor"
           cdkTrapFocus
           [cdkTrapFocusAutoCapture]="true"
           role="dialog"
@@ -821,17 +821,23 @@ import { InventorySelect } from './inventory-select';
         >
           <div class="section-heading">
             <div>
-              <span class="eyebrow">Carga rápida por auto</span>
-              <h2 id="batch-title">
-                {{ auto.make }} {{ auto.model }} {{ auto.year }}
-              </h2>
+              <span class="eyebrow"
+                >{{ auto.make }} {{ auto.model }} {{ auto.year }}</span
+              >
+              <h2 id="batch-title">Seleccionar repuestos</h2>
             </div>
             <button class="text-link" (click)="closeEditor()">Cerrar</button>
           </div>
-          <p>
-            Selecciona solo las piezas que tienes. Marca, modelo y año ya se
-            conservan como origen.
+          <p class="batch-intro">
+            Selecciona las piezas que quieres publicar y completa sus datos.
           </p>
+          <label class="batch-search"
+            ><img src="/assets/icons/magnifying-glass.svg" alt="" /><input
+              type="search"
+              aria-label="Buscar repuesto"
+              [(ngModel)]="batchQuery"
+              placeholder="Buscar repuesto…"
+          /></label>
           @if (error()) {
             <p class="alert error" role="alert">{{ error() }}</p>
           }
@@ -842,89 +848,100 @@ import { InventorySelect } from './inventory-select';
                   ><input
                     type="checkbox"
                     [checked]="allBatchSelected()"
-                    [indeterminate]="batch.length > 0 && !allBatchSelected()"
+                    [indeterminate]="
+                      someVisibleBatchSelected() && !allBatchSelected()
+                    "
                     (change)="selectAllBatch($event)"
                   />Seleccionar todo</label
                 >
-                <span role="status">{{ batch.length }} seleccionadas</span>
+                <span
+                  >{{ selectedVisibleBatchCount() }} de
+                  {{ visibleBatchRows().length }}</span
+                >
               </div>
-              <div class="stock-table batch-table">
-                <table aria-label="Piezas del auto donante">
-                  <thead>
-                    <tr>
-                      <th scope="col">Pieza</th>
-                      <th scope="col">Precio CLP</th>
-                      <th scope="col">Estado</th>
-                      <th scope="col"><abbr title="Disponible">Disp.</abbr></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of batchRows; track row.id) {
-                      <tr [class.batch-selected]="row.selected">
-                        <th scope="row">
-                          <label class="check"
-                            ><input
-                              type="checkbox"
-                              [name]="row.id + 'selected'"
-                              [(ngModel)]="row.selected"
-                            />
-                            @if (row.custom) {
-                              <input
-                                [name]="row.id + 'name'"
-                                [(ngModel)]="row.name"
-                                aria-label="Nombre de la pieza"
-                                placeholder="Nombre y posición"
-                                maxlength="120"
-                              />
-                            } @else {
-                              {{ row.name }}
-                            }
-                          </label>
-                        </th>
-                        <td>
-                          <input
-                            [name]="row.id + 'price'"
-                            [(ngModel)]="row.price"
-                            [disabled]="!row.selected || busy()"
-                            [attr.aria-label]="'Precio de ' + row.name"
-                            type="number"
-                            min="1"
-                            max="2000000000"
-                            placeholder="$"
-                          />
-                        </td>
-                        <td>
-                          <app-inventory-select
-                            [label]="'Estado de ' + row.name"
-                            [options]="conditions"
-                            [labels]="conditionLabels"
-                            [allowCustom]="false"
-                            [(value)]="row.condition"
-                            [disabled]="!row.selected || busy()"
-                          />
-                          @if (row.selected && needsDescription(row)) {
-                            <input
-                              [name]="row.id + 'description'"
-                              [(ngModel)]="row.description"
-                              [attr.aria-label]="'Detalles de ' + row.name"
-                              placeholder="Describe daños o detalles"
-                              maxlength="1200"
-                            />
-                          }
-                        </td>
-                        <td>
-                          <input
-                            type="checkbox"
-                            [name]="row.id + 'available'"
-                            [(ngModel)]="row.available"
-                            [disabled]="!row.selected || busy()"
-                            [attr.aria-label]="row.name + ' disponible'"
-                          />
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+              <div class="batch-list" aria-label="Piezas del auto donante">
+                @for (row of visibleBatchRows(); track row.id) {
+                  <details
+                    class="batch-piece"
+                    [class.selected]="row.selected"
+                    [open]="row.expanded"
+                    (toggle)="row.expanded = $any($event.target).open"
+                  >
+                    <summary>
+                      <input
+                        type="checkbox"
+                        [name]="row.id + 'selected'"
+                        [ngModel]="row.selected"
+                        (ngModelChange)="selectBatchRow(row, $event)"
+                        (click)="$event.stopPropagation()"
+                        [attr.aria-label]="
+                          row.name || 'Seleccionar nueva pieza'
+                        "
+                      />
+                      <span>{{ row.name || 'Nueva pieza' }}</span>
+                      <img
+                        class="batch-chevron"
+                        src="/assets/icons/chevron-down.svg"
+                        alt=""
+                      />
+                    </summary>
+                    <div class="batch-piece-fields">
+                      @if (row.custom) {
+                        <label class="batch-full"
+                          >Nombre de la pieza<input
+                            [name]="row.id + 'name'"
+                            [(ngModel)]="row.name"
+                            maxlength="120"
+                            placeholder="Nombre y posición"
+                        /></label>
+                      }
+                      <label
+                        >Precio CLP<input
+                          [name]="row.id + 'price'"
+                          [(ngModel)]="row.price"
+                          [disabled]="!row.selected || busy()"
+                          [attr.aria-label]="'Precio de ' + row.name"
+                          type="number"
+                          inputmode="numeric"
+                          min="1"
+                          max="2000000000"
+                          placeholder="$ 0"
+                      /></label>
+                      <label
+                        >Estado<app-inventory-select
+                          [label]="'Estado de ' + row.name"
+                          [options]="conditions"
+                          [labels]="conditionLabels"
+                          [allowCustom]="false"
+                          [(value)]="row.condition"
+                          [disabled]="!row.selected || busy()"
+                      /></label>
+                      @if (row.selected && needsDescription(row)) {
+                        <label class="batch-full"
+                          >Detalles o daños<input
+                            [name]="row.id + 'description'"
+                            [(ngModel)]="row.description"
+                            [attr.aria-label]="'Detalles de ' + row.name"
+                            placeholder="Describe daños o detalles"
+                            maxlength="1200"
+                        /></label>
+                      }
+                      <label class="batch-availability"
+                        >Disponible para venta<input
+                          type="checkbox"
+                          role="switch"
+                          [name]="row.id + 'available'"
+                          [(ngModel)]="row.available"
+                          [disabled]="!row.selected || busy()"
+                          [attr.aria-label]="row.name + ' disponible'"
+                      /></label>
+                    </div>
+                  </details>
+                } @empty {
+                  <p class="stock-empty">
+                    No encontramos ese repuesto. Puedes agregar otra pieza.
+                  </p>
+                }
               </div>
               <button
                 type="button"
@@ -938,21 +955,35 @@ import { InventorySelect } from './inventory-select';
                 seleccionada. Describe los daños cuando corresponda. Las fotos
                 se agregan después.
               </p>
-              <div class="actions batch-footer">
-                <button class="button" [disabled]="busy() || !batch.length">
-                  Guardar y publicar
-                </button>
-                <button
-                  type="button"
-                  class="button secondary"
-                  [disabled]="busy() || !batch.length"
-                  (click)="saveBatch(false)"
-                >
-                  Guardar como borrador
-                </button>
-                <button type="button" class="text-link" (click)="closeEditor()">
-                  Cancelar
-                </button>
+              <div class="batch-footer">
+                <p class="batch-selection-count" role="status">
+                  <img src="/assets/icons/cube.svg" alt="" />{{ batch.length }}
+                  {{
+                    batch.length === 1
+                      ? 'repuesto seleccionado'
+                      : 'repuestos seleccionados'
+                  }}
+                </p>
+                <div class="actions batch-save-actions">
+                  <button class="button" [disabled]="busy() || !batch.length">
+                    Guardar y publicar ({{ batch.length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="button secondary"
+                    [disabled]="busy() || !batch.length"
+                    (click)="saveBatch(false)"
+                  >
+                    Guardar como borrador
+                  </button>
+                  <button
+                    type="button"
+                    class="text-link"
+                    (click)="closeEditor()"
+                  >
+                    Cancelar
+                  </button>
+                </div>
               </div>
             </fieldset>
           </form>
@@ -975,6 +1006,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   partDraft: any = null;
   batchAuto: any = null;
   batchRows: any[] = [];
+  batchQuery = '';
   get batch() {
     return this.batchRows.filter((p) => p.selected);
   }
@@ -1366,31 +1398,53 @@ export class InventoryPage extends AsyncPage implements OnInit {
   openBatch(auto: any) {
     this.closeEditor(false);
     this.batchAuto = structuredClone(auto);
+    this.batchQuery = '';
     this.batchRows = this.suggestions()
       .slice(0, 100)
       .map((name) => ({
         ...this.newPart(),
         name,
         selected: false,
+        expanded: false,
         available: true,
         donorId: auto.id,
       }));
   }
+  visibleBatchRows() {
+    const query = normalized(this.batchQuery);
+    return this.batchRows.filter((row) => normalized(row.name).includes(query));
+  }
+  selectedVisibleBatchCount() {
+    return this.visibleBatchRows().filter((row) => row.selected).length;
+  }
+  someVisibleBatchSelected() {
+    return this.visibleBatchRows().some((row) => row.selected);
+  }
   allBatchSelected() {
-    return this.batchRows.length > 0 && this.batchRows.every((p) => p.selected);
+    const rows = this.visibleBatchRows();
+    return rows.length > 0 && rows.every((row) => row.selected);
+  }
+  selectBatchRow(row: any, selected: boolean) {
+    row.selected = selected;
+    row.expanded = selected;
   }
   selectAllBatch(event: Event) {
     const selected = (event.target as HTMLInputElement).checked;
-    this.batchRows.forEach((p) => (p.selected = selected));
+    this.visibleBatchRows().forEach((row) => {
+      row.selected = selected;
+      if (!selected) row.expanded = false;
+    });
   }
   addCustomBatch() {
     if (this.batchRows.length >= 100) {
       this.error.set('Guarda este lote antes de continuar.');
       return;
     }
+    this.batchQuery = '';
     this.batchRows.push({
       ...this.newPart(),
       selected: true,
+      expanded: true,
       custom: true,
       available: true,
       donorId: this.batchAuto.id,
@@ -1417,6 +1471,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
         !this.batchAuto.model ||
         !this.batchAuto.year
       ) {
+        if (invalid) {
+          this.batchQuery = '';
+          invalid.expanded = true;
+        }
         this.error.set(
           'Completa nombre, precio válido y estado de todas las piezas seleccionadas. Describe los daños cuando corresponda. No se guardó el lote.',
         );
@@ -1424,12 +1482,14 @@ export class InventoryPage extends AsyncPage implements OnInit {
       }
     }
     await this.task(async () => {
-      const parts = this.batch.map(({ selected, custom, available, ...p }) => ({
-        ...p,
-        stock: available ? 1 : 0,
-        availability: available ? 'disponible' : 'vendida',
-        state: publish ? 'publicado' : 'borrador',
-      }));
+      const parts = this.batch.map(
+        ({ selected, expanded, custom, available, ...p }) => ({
+          ...p,
+          stock: available ? 1 : 0,
+          availability: available ? 'disponible' : 'vendida',
+          state: publish ? 'publicado' : 'borrador',
+        }),
+      );
       const result = await this.client.request(
         '/inventory/parts',
         'PUT',
