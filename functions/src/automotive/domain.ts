@@ -275,7 +275,6 @@ export function partInput(input: any) {
     description: text(input.description, 1200),
     internalCode: text(input.internalCode, 80),
     brand: text(input.brand, 80),
-    leadTime: text(input.leadTime, 120),
   };
   if (state === 'publicado') {
     requireFields(name, 'Escribe el nombre de la pieza.');

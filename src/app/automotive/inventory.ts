@@ -529,8 +529,9 @@ import { LoosePartsEditor } from './loose-parts-editor';
                     class="button"
                     [disabled]="busy() || profileForm.invalid"
                   >
-                    Guardar cambios</button
-                  ><button
+                    {{
+                      busy() ? 'Guardando…' : 'Guardar cambios'
+                    }}</button><button
                     type="button"
                     class="button secondary"
                     (click)="cancelProfileEdit()"
@@ -807,7 +808,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
               /></label>
               <div class="actions editor-actions">
                 <button class="button secondary" [disabled]="busy()">
-                  Guardar auto
+                  {{ busy() ? 'Guardando…' : 'Guardar auto' }}
                 </button>
                 <button
                   class="button"
@@ -815,7 +816,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
                   [disabled]="busy()"
                   (click)="saveDonor(true)"
                 >
-                  Guardar y cargar piezas
+                  {{ busy() ? 'Guardando…' : 'Guardar y cargar piezas' }}
                 </button>
               </div>
             </fieldset>
@@ -955,11 +956,6 @@ import { LoosePartsEditor } from './loose-parts-editor';
                     <option value="vendida">Vendida</option>
                   </select></label
                 ><label
-                  >Plazo de desmontaje o entrega<input
-                    name="leadTime"
-                    maxlength="120"
-                    [(ngModel)]="p.leadTime" /></label
-                ><label
                   >VIN <small>Opcional</small
                   ><input
                     name="partVin"
@@ -1015,7 +1011,9 @@ import { LoosePartsEditor } from './loose-parts-editor';
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   (change)="photo('pieza', $event)" /></label
-              ><button class="button full">Guardar pieza</button>
+              ><button class="button full">
+                {{ busy() ? 'Guardando…' : 'Guardar pieza' }}
+              </button>
             </fieldset>
           </form>
         </section>
@@ -1178,7 +1176,11 @@ import { LoosePartsEditor } from './loose-parts-editor';
                 </p>
                 <div class="actions batch-save-actions">
                   <button class="button" [disabled]="busy() || !batch.length">
-                    Guardar y publicar ({{ batch.length }})
+                    {{
+                      busy()
+                        ? 'Guardando…'
+                        : 'Guardar y publicar (' + batch.length + ')'
+                    }}
                   </button>
                   <button
                     type="button"
@@ -1186,7 +1188,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
                     [disabled]="busy() || !batch.length"
                     (click)="saveBatch(false)"
                   >
-                    Guardar como borrador
+                    {{ busy() ? 'Guardando…' : 'Guardar como borrador' }}
                   </button>
                   <button
                     type="button"
@@ -1449,7 +1451,6 @@ export class InventoryPage extends AsyncPage implements OnInit {
       position: '',
       description: '',
       internalCode: '',
-      leadTime: '',
       brand: '',
       vehicle: { make: '', model: '', year: null },
       media: [],

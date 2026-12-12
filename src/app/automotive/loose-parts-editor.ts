@@ -229,14 +229,6 @@ import { conditionLabel, vehicleMakes, vehicleModels } from './piece-fields';
                     (valueChange)="setDefault('availability', $event)"
                     [disabled]="busy()"
                 /></label>
-                <label class="loose-full"
-                  >Plazo de desmontaje o entrega<input
-                    name="commonLeadTime"
-                    maxlength="120"
-                    [ngModel]="defaults.leadTime"
-                    (ngModelChange)="setDefault('leadTime', $event)"
-                    placeholder="Ej. Entrega inmediata"
-                /></label>
               </div>
             </details>
           }
@@ -365,14 +357,6 @@ import { conditionLabel, vehicleMakes, vehicleModels } from './piece-fields';
                       [disabled]="busy()"
                   /></label>
                   <label
-                    >Plazo de desmontaje o entrega<input
-                      [name]="row.id + 'leadTime'"
-                      maxlength="120"
-                      [ngModel]="row.leadTime"
-                      (ngModelChange)="setRow(row, 'leadTime', $event)"
-                      placeholder="Ej. Entrega inmediata"
-                  /></label>
-                  <label
                     >Descripción y defectos conocidos<textarea
                       [name]="row.id + 'description'"
                       maxlength="1200"
@@ -495,15 +479,19 @@ import { conditionLabel, vehicleMakes, vehicleModels } from './piece-fields';
           </dl>
           <div class="loose-save">
             <button class="button full" [disabled]="busy() || !rows.length">
-              Guardar y publicar {{ rows.length }}
-              {{ rows.length === 1 ? 'pieza' : 'piezas' }}</button
-            ><button
+              {{
+                busy()
+                  ? 'Guardando…'
+                  : 'Guardar y publicar ' +
+                    rows.length +
+                    (rows.length === 1 ? ' pieza' : ' piezas')
+              }}</button><button
               type="button"
               class="button secondary full"
               [disabled]="busy() || !rows.length"
               (click)="save(false)"
             >
-              Guardar como borrador</button
+              {{ busy() ? 'Guardando…' : 'Guardar como borrador' }}</button
             ><button
               type="button"
               class="text-link"
@@ -538,7 +526,6 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
     stock: 1,
     condition: 'buen_estado',
     availability: 'disponible',
-    leadTime: '',
   };
   conditions = [
     'nuevo',
@@ -729,7 +716,6 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
       stock: row.stock,
       condition: row.condition,
       availability: row.availability,
-      leadTime: row.leadTime,
       description: row.description,
       donorId: null,
       vin: this.vin,

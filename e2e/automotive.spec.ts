@@ -561,6 +561,10 @@ test('seller adds multiple standalone pieces for one vehicle with common default
   page,
 }, info) => {
   await login(page, 'mvp-vendor', '/mi-negocio');
+  await expect(
+    page.getByRole('table', { name: 'Autos donantes', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.request-feedback')).toBeHidden();
   const donorsBefore = await page
     .getByRole('table', { name: 'Autos donantes', exact: true })
     .getByRole('row')
@@ -680,6 +684,7 @@ test('seller adds multiple standalone pieces for one vehicle with common default
   await dialog
     .getByRole('button', { name: 'Guardar y publicar 2 piezas', exact: true })
     .click();
+  await expect(page.locator('.request-feedback')).toBeHidden();
   await expect(page.getByRole('status')).toContainText('2 piezas publicadas.');
   await expect(
     page
@@ -706,4 +711,99 @@ test('seller adds multiple standalone pieces for one vehicle with common default
   expect(
     data.items.find((p: any) => p.name.startsWith('Radiador')).price,
   ).toBeNull();
+});
+
+test('seller sees loading for reads, writes, failures and deletion', async ({
+  page,
+}, info) => {
+  let releaseRead!: () => void;
+  const readGate = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  await page.route('**/api/auto/inventory', async (route) => {
+    await readGate;
+    await route.continue();
+  });
+  await login(page, 'mvp-vendor', '/mi-negocio');
+  const loading = page.locator('.request-feedback');
+  await expect(loading).toContainText('Cargando información');
+  releaseRead();
+  await expect(loading).toBeHidden();
+  await page.unroute('**/api/auto/inventory');
+  await page
+    .getByRole('button', { name: 'Agregar pieza suelta', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Agregar repuestos',
+    exact: true,
+  });
+  await expect(dialog.getByText('Plazo de desmontaje o entrega')).toHaveCount(
+    0,
+  );
+  await dialog.getByLabel('Marca del vehículo', { exact: true }).fill('Toyota');
+  await dialog.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
+  await dialog.getByLabel('Año del vehículo', { exact: true }).fill('2018');
+  const name = 'Carga QA ' + info.project.name + Date.now();
+  await dialog
+    .getByRole('combobox', { name: 'Nombre de la pieza 1', exact: true })
+    .fill(name);
+  await dialog
+    .getByLabel('Precio de la pieza 1', { exact: true })
+    .fill('35000');
+  const publish = dialog.getByRole('button', {
+    name: 'Guardar y publicar 1 pieza',
+    exact: true,
+  });
+  let releaseWrite!: () => void;
+  const writeGate = new Promise<void>((resolve) => {
+    releaseWrite = resolve;
+  });
+  await page.route('**/api/auto/inventory/parts', async (route) => {
+    await writeGate;
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: false,
+        error: { message: 'Error de prueba de carga' },
+      }),
+    });
+  });
+  await publish.click();
+  await expect(loading).toContainText('Guardando cambios');
+  await expect(
+    dialog.getByRole('button', { name: 'Guardando…', exact: true }).first(),
+  ).toBeDisabled();
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-loading-save.png`,
+  });
+  releaseWrite();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(loading).toBeHidden();
+  await page.unroute('**/api/auto/inventory/parts');
+  await publish.click();
+  await expect(dialog).toBeHidden();
+  await expect(loading).toBeHidden();
+  await page.getByLabel('Buscar en mi inventario').fill(name);
+  const row = page.getByRole('row').filter({ hasText: name });
+  await row.getByRole('button', { name: 'Acciones para ' + name }).click();
+  let releaseDelete!: () => void;
+  const deleteGate = new Promise<void>((resolve) => {
+    releaseDelete = resolve;
+  });
+  await page.route('**/api/auto/inventory/parts/*', async (route) => {
+    await deleteGate;
+    await route.continue();
+  });
+  page.once('dialog', (d) => d.accept());
+  await page
+    .getByRole('button', { name: 'Eliminar pieza', exact: true })
+    .click();
+  await expect(loading).toContainText('Eliminando');
+  releaseDelete();
+  await expect(
+    page.getByText('Pieza eliminada.', { exact: true }),
+  ).toBeVisible();
+  await expect(loading).toBeHidden();
+  await expect(row).toHaveCount(0);
 });

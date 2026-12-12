@@ -319,7 +319,6 @@ export class AutoService {
       details: {
         description: p.details.description || p.description,
         vin: p.details.vin,
-        leadTime: p.details.leadTime,
       },
       vehicle: {
         make: p.vehicle_make,

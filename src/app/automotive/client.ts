@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { RequestActivity } from './request-activity';
 import { getFirebaseAuthInstance } from '../core/config/firebase.config';
 import {
   onAuthStateChanged,
@@ -73,6 +74,7 @@ export function safeNext(path: string | null) {
 }
 @Injectable({ providedIn: 'root' })
 export class AutoClient {
+  readonly activity = inject(RequestActivity);
   readonly user = signal<User | null>(null);
   readonly profile = signal<any>(null);
   readonly initializing = signal(true);
@@ -159,7 +161,29 @@ export class AutoClient {
   ready() {
     return this.initial;
   }
-  async request<T = any>(
+  request<T = any>(
+    path: string,
+    method = 'GET',
+    body?: any,
+    secure = false,
+  ): Promise<T> {
+    // Optional analytics must not interrupt the visible product flow.
+    if (path === '/events')
+      return this.performRequest<T>(path, method, body, secure);
+    const verb = method.toUpperCase();
+    const reading = verb === 'GET' || verb === 'HEAD';
+    const label = reading
+      ? 'Cargando información…'
+      : verb === 'DELETE'
+        ? 'Eliminando…'
+        : 'Guardando cambios…';
+    return this.activity.run(
+      label,
+      () => this.performRequest<T>(path, method, body, secure),
+      reading ? 1 : 3,
+    );
+  }
+  private async performRequest<T = any>(
     path: string,
     method = 'GET',
     body?: any,
@@ -354,7 +378,19 @@ export class AutoClient {
     } catch {}
     await signOut(await getFirebaseAuthInstance());
   }
-  async upload(type: string, target: string, file: File, mediaId = uid()) {
+  upload(type: string, target: string, file: File, mediaId = uid()) {
+    return this.activity.run(
+      'Subiendo foto…',
+      () => this.performUpload(type, target, file, mediaId),
+      4,
+    );
+  }
+  private async performUpload(
+    type: string,
+    target: string,
+    file: File,
+    mediaId = uid(),
+  ) {
     await this.ready();
     const user = this.user();
     if (!user) throw new ClientError('Inicia sesión para adjuntar fotos.');

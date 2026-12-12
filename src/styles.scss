@@ -2380,3 +2380,55 @@ select {
 .loose-editor .section-heading {
   background: transparent;
 }
+
+.request-feedback {
+  position: fixed;
+  z-index: 2147483000;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  min-height: 52px;
+  padding: 12px 20px;
+  border: 1px solid #bedbd1;
+  border-radius: 14px;
+  color: #153c36;
+  background: #fff;
+  box-shadow: 0 6px 30px #152b3e30;
+  font-size: 0.95rem;
+  font-weight: 650;
+  pointer-events: none;
+}
+.request-spinner {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 3px solid #deeee8;
+  border-top-color: #23745e;
+  border-radius: 50%;
+  animation: request-spin 0.7s linear infinite;
+}
+.request-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2147483000;
+  height: 3px;
+  background: #47d5ae;
+  pointer-events: none;
+}
+@keyframes request-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .request-spinner {
+    animation: none;
+  }
+}

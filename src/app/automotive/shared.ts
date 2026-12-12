@@ -1,5 +1,6 @@
+import { RequestActivity } from './request-activity';
 import { conditionLabel, availabilityLabel } from './piece-fields';
-import { Component, Input, signal } from '@angular/core';
+import { Component, Input, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { errorText, slug } from './client';
@@ -65,11 +66,13 @@ export class PartCard {
   availability = availabilityLabel;
 }
 export class AsyncPage {
+  private activity = inject(RequestActivity);
   busy = signal(false);
   error = signal('');
   notice = signal('');
   async task(fn: () => Promise<void>) {
     if (this.busy()) return;
+    const finishActivity = this.activity.begin();
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
@@ -79,6 +82,7 @@ export class AsyncPage {
       this.error.set(errorText(e));
     } finally {
       this.busy.set(false);
+      finishActivity();
     }
   }
 }

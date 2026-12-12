@@ -10,11 +10,19 @@ import {
 } from '@angular/router';
 import { Meta, Title } from '@angular/platform-browser';
 import { AutoClient } from './automotive/client';
+import { RequestFeedback } from './automotive/request-feedback';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, NgTemplateOutlet, A11yModule],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    NgTemplateOutlet,
+    A11yModule,
+    RequestFeedback,
+  ],
   template: `
+    <app-request-feedback [initializing]="client.initializing()" />
     <ng-template #navigationLinks>
       <a routerLink="/buscar">Buscar repuestos</a>
       <a routerLink="/negocios">Negocios</a>
