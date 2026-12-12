@@ -1910,3 +1910,78 @@ test("business profile migration applies previously requested phone changes once
     [],
   );
 });
+
+test("a shared reference vehicle creates multiple standalone pieces with quantities and optional data but no donor", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const vehicle = {
+    make: "Toyota",
+    model: "Yaris",
+    year: 2018,
+    engine: "1.5",
+    version: "Sport",
+    transmission: "Manual",
+  };
+  const vin = "JH4KA8260MC000001";
+  const parts = [
+    piece({
+      name: "Alternador",
+      vehicle,
+      vin,
+      stock: 2,
+      price: 45000,
+      donorId: null,
+    }),
+    piece({
+      name: "Radiador",
+      vehicle,
+      vin,
+      stock: 3,
+      price: null,
+      donorId: null,
+    }),
+  ];
+  await service.saveParts(actors.vendor, parts);
+  const inventory = await service.inventory(actors.vendor);
+  assert.equal(inventory.donors.length, 0);
+  assert.equal(inventory.parts.length, 2);
+  for (const row of inventory.parts) {
+    assert.equal(row.donor_id, null);
+    assert.equal(row.vehicle_make, "Toyota");
+    assert.equal(row.vehicle_year, 2018);
+    assert.equal(row.details.vin, vin);
+    assert.equal(row.details.vehicleEngine, "1.5");
+    assert.equal(row.details.vehicleVersion, "Sport");
+    assert.equal(row.details.vehicleTransmission, "Manual");
+  }
+  const saved = inventory.parts.find((p) => p.id === parts[0].id);
+  await service.saveParts(actors.vendor, [
+    {
+      ...parts[0],
+      revision: saved.revision,
+      vehicle: { make: "Toyota", model: "Yaris", year: 2018 },
+    },
+  ]);
+  assert.equal(
+    (
+      await query("SELECT details FROM findi.auto_parts WHERE id=$1", [
+        saved.id,
+      ])
+    ).rows[0].details.vehicleEngine,
+    "1.5",
+  );
+  const valid = piece({ vehicle, donorId: null }),
+    invalid = piece({
+      vehicle,
+      donorId: null,
+      condition: "para_reparar",
+      description: "",
+    });
+  await assert.rejects(service.saveParts(actors.vendor, [valid, invalid]), {
+    code: "FIELDS_REQUIRED",
+  });
+  assert.equal(
+    (await query("SELECT id FROM findi.auto_parts WHERE id=$1", [valid.id]))
+      .rows.length,
+    0,
+  );
+});

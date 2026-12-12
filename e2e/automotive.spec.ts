@@ -154,40 +154,27 @@ test('seller creates a donor, validates batch publishing, saves drafts and manag
     .click();
   const part = page.getByRole('dialog');
   const name = 'Radiador QA ' + info.project.name + ' ' + Date.now();
-  await part.getByLabel('Nombre de la pieza', { exact: true }).fill(name);
   await part
-    .getByRole('combobox', { name: 'Condición', exact: true })
-    .selectOption('buen_estado');
+    .getByRole('combobox', { name: 'Nombre de la pieza 1', exact: true })
+    .fill(name);
   await part.getByLabel('Marca del vehículo', { exact: true }).fill('Toyota');
   await part.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
   await part.getByLabel('Año del vehículo', { exact: true }).fill('2014');
-  await part.getByLabel('Precio final por unidad en CLP').fill('45000');
-  await part.getByLabel('Cantidad', { exact: true }).fill('3');
-  await part
-    .getByRole('combobox', { name: 'Disponibilidad', exact: true })
-    .selectOption('disponible');
-  await part
-    .getByRole('combobox', { name: 'Estado de publicación', exact: true })
-    .selectOption('publicado');
-
-  await part
-    .getByRole('button', { name: 'Guardar pieza', exact: true })
-    .click();
-  await expect(
-    part.getByText('Pieza guardada.', { exact: true }),
-  ).toBeVisible();
+  await part.getByLabel('Precio de la pieza 1', { exact: true }).fill('45000');
+  await part.getByLabel('Cantidad de la pieza 1', { exact: true }).fill('3');
   const png = await sharp({
     create: { width: 120, height: 90, channels: 3, background: '#46bd98' },
   })
     .png()
     .toBuffer();
   await part
-    .locator('input[type=file]')
+    .getByLabel('Foto 1 de la pieza 1', { exact: true })
     .setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: png });
-  await expect(part.getByText('Foto guardada.', { exact: true })).toBeVisible();
-  await expect(part.locator('.photos img')).toHaveCount(1);
-  page.once('dialog', (dialog) => dialog.accept());
-  await part.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect(part.locator('.loose-photo-image')).toHaveCount(1);
+  await part
+    .getByRole('button', { name: 'Guardar y publicar 1 pieza', exact: true })
+    .click();
+  await expect(page.getByRole('status')).toContainText('1 pieza publicada.');
   await page.getByLabel('Buscar en mi inventario').fill(name);
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toHaveCount(1);
@@ -341,22 +328,15 @@ test('direct business signup verifies email and admin blocks and unblocks withou
     .click();
   const dialog = page.getByRole('dialog');
   await dialog
-    .getByLabel('Nombre de la pieza', { exact: true })
+    .getByRole('combobox', { name: 'Nombre de la pieza 1', exact: true })
     .fill('Pieza registro directo ' + nonce);
   await dialog.getByLabel('Marca del vehículo', { exact: true }).fill('Toyota');
   await dialog.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
   await dialog.getByLabel('Año del vehículo', { exact: true }).fill('2014');
   await dialog
-    .getByRole('combobox', { name: 'Estado de publicación', exact: true })
-    .selectOption('publicado');
-  await dialog
-    .getByRole('button', { name: 'Guardar pieza', exact: true })
+    .getByRole('button', { name: 'Guardar y publicar 1 pieza', exact: true })
     .click();
-  await expect(
-    dialog.getByText('Pieza guardada.', { exact: true }),
-  ).toBeVisible();
-  page.once('dialog', (d) => d.accept());
-  await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('1 pieza publicada.');
   const context = await browser.newContext({
     viewport: info.project.use.viewport,
   });
@@ -575,4 +555,155 @@ test('seller updates the business profile and phone directly while retaining add
     path: `tmp/automotive/screenshots/${info.project.name}-business-profile.png`,
     fullPage: true,
   });
+});
+
+test('seller adds multiple standalone pieces for one vehicle with common defaults, photos and no donor', async ({
+  page,
+}, info) => {
+  await login(page, 'mvp-vendor', '/mi-negocio');
+  const donorsBefore = await page
+    .getByRole('table', { name: 'Autos donantes', exact: true })
+    .getByRole('row')
+    .count();
+  await page
+    .getByRole('button', { name: 'Agregar pieza suelta', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Agregar repuestos',
+    exact: true,
+  });
+  await dialog.getByRole('tab', { name: 'Varias piezas', exact: true }).click();
+  await dialog.getByLabel('Marca del vehículo', { exact: true }).fill('Toyota');
+  await dialog.getByLabel('Modelo del vehículo', { exact: true }).fill('Yaris');
+  await dialog.getByLabel('Año del vehículo', { exact: true }).fill('2018');
+  await dialog
+    .getByLabel('VIN del vehículo', { exact: true })
+    .fill('JH4KA8260MC000001');
+  await dialog.locator('.loose-common > summary').click();
+  await dialog
+    .locator('.loose-common')
+    .getByLabel('Precio unitario CLP', { exact: true })
+    .fill('45000');
+  await dialog
+    .locator('.loose-common')
+    .getByLabel('Cantidad', { exact: true })
+    .fill('2');
+  await dialog.locator('.loose-common > summary').click();
+  const nonce = Date.now().toString();
+  await dialog
+    .getByRole('combobox', { name: 'Nombre de la pieza 1', exact: true })
+    .fill('Alternador ' + nonce);
+  await dialog
+    .getByLabel('Precio de la pieza 1', { exact: true })
+    .fill('50000');
+  await dialog
+    .getByRole('button', { name: 'Agregar piezas', exact: true })
+    .click();
+  await dialog
+    .getByRole('combobox', { name: 'Nombre de la pieza 2', exact: true })
+    .fill('Radiador ' + nonce);
+  await expect(
+    dialog.getByLabel('Precio de la pieza 2', { exact: true }),
+  ).toHaveValue('45000');
+  await dialog
+    .locator('.loose-row')
+    .nth(1)
+    .getByRole('button', { name: 'Duplicar', exact: true })
+    .click();
+  await expect(dialog.locator('.loose-row')).toHaveCount(3);
+  await dialog
+    .locator('.loose-row')
+    .nth(2)
+    .getByRole('button', { name: 'Eliminar', exact: true })
+    .click();
+  await expect(dialog.locator('.loose-row')).toHaveCount(2);
+  await dialog.locator('.loose-row').nth(1).locator('summary').click();
+  await dialog.getByLabel('Precio de la pieza 2', { exact: true }).fill('');
+  await dialog
+    .getByRole('combobox', { name: 'Condición de la pieza 2', exact: true })
+    .click();
+  await page.getByRole('option', { name: 'Con detalles', exact: true }).click();
+  await dialog
+    .getByRole('button', { name: 'Guardar y publicar 2 piezas', exact: true })
+    .click();
+  await expect(dialog.getByRole('alert')).toContainText('Revisa las piezas');
+  await dialog
+    .locator('.loose-row')
+    .nth(1)
+    .getByLabel('Descripción y defectos conocidos', { exact: true })
+    .fill('Aleta con desgaste superficial');
+  await dialog
+    .locator('.loose-row')
+    .nth(1)
+    .getByRole('button', { name: 'Listo', exact: true })
+    .click();
+  await dialog.locator('.loose-row').first().locator('summary').click();
+  const png = await sharp({
+    create: { width: 120, height: 90, channels: 3, background: '#46bd98' },
+  })
+    .png()
+    .toBuffer();
+  await dialog
+    .getByLabel('Foto 1 de la pieza 1', { exact: true })
+    .setInputFiles({
+      name: 'alternador.png',
+      mimeType: 'image/png',
+      buffer: png,
+    });
+  await expect(dialog.locator('.loose-summary dd').last()).toHaveText('4');
+  await dialog.evaluate((el) => {
+    el.closest('.editor-overlay')!.scrollTop = 0;
+  });
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-loose-multiple.png`,
+    animations: 'disabled',
+  });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await dialog
+    .locator('.loose-row')
+    .first()
+    .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-loose-row.png`,
+    animations: 'disabled',
+  });
+  await dialog
+    .locator('.loose-summary')
+    .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-loose-summary.png`,
+    animations: 'disabled',
+  });
+
+  await dialog
+    .getByRole('button', { name: 'Guardar y publicar 2 piezas', exact: true })
+    .click();
+  await expect(page.getByRole('status')).toContainText('2 piezas publicadas.');
+  await expect(
+    page
+      .getByRole('table', { name: 'Autos donantes', exact: true })
+      .getByRole('row'),
+  ).toHaveCount(donorsBefore);
+  const { data } = await (
+    await page.request.get('/api/auto/catalog?q=' + nonce)
+  ).json();
+  expect(data.items).toHaveLength(2);
+  for (const part of data.items) {
+    expect(part.donor).toBeNull();
+    expect(part.vehicle).toMatchObject({
+      make: 'Toyota',
+      model: 'Yaris',
+      year: 2018,
+    });
+    expect(part.stock).toBe(2);
+    expect(part.details.vin).toBe('JH4KA8260MC000001');
+  }
+  expect(
+    data.items.find((p: any) => p.name.startsWith('Alternador')).media,
+  ).toHaveLength(1);
+  expect(
+    data.items.find((p: any) => p.name.startsWith('Radiador')).price,
+  ).toBeNull();
 });

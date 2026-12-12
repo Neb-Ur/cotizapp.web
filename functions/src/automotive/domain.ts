@@ -261,6 +261,15 @@ export function partInput(input: any) {
     'Indica una cantidad entera entre 1 y 99999.',
   );
   const details = {
+    ...(input.vehicle?.engine !== undefined
+      ? { vehicleEngine: text(input.vehicle.engine, 80) }
+      : {}),
+    ...(input.vehicle?.version !== undefined
+      ? { vehicleVersion: text(input.vehicle.version, 100) }
+      : {}),
+    ...(input.vehicle?.transmission !== undefined
+      ? { vehicleTransmission: text(input.vehicle.transmission, 80) }
+      : {}),
     vin: optionalVin(input.vin),
     position: text(input.position, 80),
     description: text(input.description, 1200),

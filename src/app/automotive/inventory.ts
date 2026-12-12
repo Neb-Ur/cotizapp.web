@@ -21,10 +21,18 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AutoClient, uid } from './client';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
+import { LoosePartsEditor } from './loose-parts-editor';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, A11yModule, InventorySelect],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    A11yModule,
+    InventorySelect,
+    LoosePartsEditor,
+  ],
   template: `<section class="container section">
     <div class="section-heading">
       <div>
@@ -815,6 +823,12 @@ import { InventorySelect } from './inventory-select';
         </section>
       </div>
     }
+    @if (looseOpen) {
+      <app-loose-parts-editor
+        (cancelled)="looseOpen = false"
+        (saved)="looseSaved($event)"
+      />
+    }
     @if (partDraft; as p) {
       <div class="editor-overlay">
         <section
@@ -1202,6 +1216,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   rowAction: { type: 'auto' | 'pieza'; row: any } | null = null;
   donorDraft: any = null;
   partDraft: any = null;
+  looseOpen = false;
   batchAuto: any = null;
   batchRows: any[] = [];
   batchQuery = '';
@@ -1443,7 +1458,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   openPart(p?: any) {
     this.closeEditor(false);
-    this.partDraft = p ? this.inputPart(p) : this.newPart();
+    if (!p) {
+      this.looseOpen = true;
+      return;
+    }
+    this.partDraft = this.inputPart(p);
+  }
+  async looseSaved(result: { count: number; published: boolean }) {
+    this.looseOpen = false;
+    await this.task(async () => {
+      await this.refresh();
+      this.notice.set(
+        `${result.count} ${result.count === 1 ? 'pieza' : 'piezas'} ${result.published ? (result.count === 1 ? 'publicada' : 'publicadas') : result.count === 1 ? 'guardada como borrador' : 'guardadas como borrador'}.`,
+      );
+    });
   }
   duplicate(p: any) {
     this.openPart(p);
@@ -1464,7 +1492,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
     if (ask && this.busy()) return;
     if (
       ask &&
-      (this.donorDraft || this.partDraft || this.batch.length) &&
+      (this.donorDraft ||
+        this.partDraft ||
+        this.looseOpen ||
+        this.batch.length) &&
       !confirm(
         '¿Cerrar el editor? Guarda primero los cambios que quieras conservar.',
       )
@@ -1472,6 +1503,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       return;
     this.error.set('');
     this.notice.set('');
+    this.looseOpen = false;
     this.donorDraft = null;
     this.partDraft = null;
     this.batchAuto = null;
@@ -1480,14 +1512,24 @@ export class InventoryPage extends AsyncPage implements OnInit {
   @HostListener('window:beforeunload', ['$event']) warnBeforeUnload(
     event: BeforeUnloadEvent,
   ) {
-    if (this.donorDraft || this.partDraft || this.batch.length) {
+    if (
+      this.donorDraft ||
+      this.partDraft ||
+      this.looseOpen ||
+      this.batch.length
+    ) {
       event.preventDefault();
       event.returnValue = '';
     }
   }
   canLeave() {
     return (
-      !(this.donorDraft || this.partDraft || this.batch.length) ||
+      !(
+        this.donorDraft ||
+        this.partDraft ||
+        this.looseOpen ||
+        this.batch.length
+      ) ||
       confirm(
         'Hay un editor abierto. ¿Salir sin guardar los cambios pendientes?',
       )

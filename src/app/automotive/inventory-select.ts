@@ -89,6 +89,13 @@ export class InventorySelect {
   id = 'inventory-select-' + nextId++;
   positions = [
     {
+      originX: 'start' as const,
+      originY: 'bottom' as const,
+      overlayX: 'start' as const,
+      overlayY: 'top' as const,
+      offsetY: 4,
+    },
+    {
       originX: 'end' as const,
       originY: 'bottom' as const,
       overlayX: 'end' as const,
