@@ -174,7 +174,9 @@ test('seller creates a donor, validates batch publishing, saves drafts and manag
   await part
     .getByRole('button', { name: 'Guardar y publicar 1 pieza', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText('1 pieza publicada.');
+  await expect(
+    page.getByRole('status').filter({ hasText: '1 pieza publicada.' }),
+  ).toBeVisible();
   await page.getByLabel('Buscar en mi inventario').fill(name);
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toHaveCount(1);
@@ -336,7 +338,9 @@ test('direct business signup verifies email and admin blocks and unblocks withou
   await dialog
     .getByRole('button', { name: 'Guardar y publicar 1 pieza', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText('1 pieza publicada.');
+  await expect(
+    page.getByRole('status').filter({ hasText: '1 pieza publicada.' }),
+  ).toBeVisible();
   const context = await browser.newContext({
     viewport: info.project.use.viewport,
   });
@@ -528,9 +532,11 @@ test('seller updates the business profile and phone directly while retaining add
   await page
     .getByRole('button', { name: 'Guardar cambios', exact: true })
     .click();
-  await expect(page.getByRole('status')).toContainText(
-    'Perfil del negocio actualizado.',
-  );
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Perfil del negocio actualizado.' }),
+  ).toBeVisible();
   const profile = page.locator('.business-profile');
   await expect(profile).toContainText('56987654321');
   await expect(profile).toContainText('Avenida local de prueba 456');
