@@ -3,6 +3,7 @@ import type pg from 'pg';
 import {
   TERMS_VERSION,
   businessInput,
+  businessLink,
   COMMUNES,
   MAKES,
   CONDITIONS,
@@ -177,13 +178,11 @@ export class AutoService {
         status = a.verified ? 'activo' : 'pendiente_activacion';
       const profile = {
         address: data.publicAddress ? data.address : '',
-        pickup: 'Retiro coordinado en ' + data.commune,
         link: data.link,
         whatsapp: data.whatsapp,
-        brands: [],
       };
       await c.query(
-        `INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,city,public_phone,auto_status,auto_agreement_version,auto_profile,auto_private,auto_responsible_name,auto_responsible_rut,auto_email_verified_at,auto_registration_method) VALUES($1,$2,$3,$4,$5,'Santiago',$6,$7,$8,$9,$10,$11,$12,CASE WHEN $13 THEN now() ELSE NULL END,'self_service') ON CONFLICT(id) DO UPDATE SET business_name=EXCLUDED.business_name,business_type=EXCLUDED.business_type,commune=EXCLUDED.commune,public_phone=EXCLUDED.public_phone,auto_status=EXCLUDED.auto_status,auto_agreement_version=EXCLUDED.auto_agreement_version,auto_profile=EXCLUDED.auto_profile,auto_private=findi.stores.auto_private || EXCLUDED.auto_private,auto_responsible_name=EXCLUDED.auto_responsible_name,auto_responsible_rut=EXCLUDED.auto_responsible_rut,auto_email_verified_at=EXCLUDED.auto_email_verified_at,auto_registration_method='self_service',auto_revision=findi.stores.auto_revision+1`,
+        `INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,city,public_phone,auto_status,auto_agreement_version,auto_profile,auto_private,auto_responsible_name,auto_responsible_rut,auto_email_verified_at,auto_registration_method) VALUES($1,$2,$3,$4,$5,$14,$6,$7,$8,$9,$10,$11,$12,CASE WHEN $13 THEN now() ELSE NULL END,'self_service') ON CONFLICT(id) DO UPDATE SET business_name=EXCLUDED.business_name,business_type=EXCLUDED.business_type,commune=EXCLUDED.commune,city=EXCLUDED.city,public_phone=EXCLUDED.public_phone,auto_status=EXCLUDED.auto_status,auto_agreement_version=EXCLUDED.auto_agreement_version,auto_profile=EXCLUDED.auto_profile,auto_private=findi.stores.auto_private || EXCLUDED.auto_private,auto_responsible_name=EXCLUDED.auto_responsible_name,auto_responsible_rut=EXCLUDED.auto_responsible_rut,auto_email_verified_at=EXCLUDED.auto_email_verified_at,auto_registration_method='self_service',auto_revision=findi.stores.auto_revision+1`,
         [
           storeId,
           a.uid,
@@ -202,6 +201,7 @@ export class AutoService {
           data.responsibleName,
           data.responsibleRut,
           a.verified,
+          data.city,
         ],
       );
       await this.audit(
@@ -226,10 +226,15 @@ export class AutoService {
       demo: s.auto_profile?.demo === true,
       type: s.business_type,
       commune: s.commune,
+      city: s.city || 'Santiago',
       phone: s.public_phone,
       verified: !!s.auto_verified_at,
       emailVerified: !!(s.auto_email_verified_at || s.auto_verified_at),
-      profile: s.auto_profile,
+      profile: Object.fromEntries(
+        Object.entries(s.auto_profile || {}).filter(
+          ([key]) => !['hours', 'pickup', 'brands'].includes(key),
+        ),
+      ),
       revision: s.auto_revision,
     };
   }
@@ -239,18 +244,12 @@ export class AutoService {
         `SELECT s.* FROM findi.stores s WHERE ${this.eligible()} ORDER BY business_name,id`,
       )
     ).rows;
-    const make = normalize(query.make);
     return rows
       .map((s) => this.publicStore(s))
       .filter((s) => !query.q || normalize(s.name).includes(normalize(query.q)))
-      .map((s) => ({
-        ...s,
-        specialtyMatch:
-          !make ||
-          !(s.profile.brands || []).length ||
-          (s.profile.brands || []).some((b: string) => normalize(b) === make),
-      }));
+      .map((s) => ({ ...s, specialtyMatch: true }));
   }
+
   async mediaFor(type: string, target: string, c: Connection = this.pool) {
     return (
       await c.query(
@@ -344,7 +343,7 @@ export class AutoService {
     };
   }
   partSelect() {
-    return `SELECT p.*,(SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at FROM findi.auto_parts p LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id JOIN findi.stores s ON s.id=p.store_id WHERE ${this.eligible()} AND p.state='publicado'`;
+    return `SELECT p.*,(SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at FROM findi.auto_parts p LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id JOIN findi.stores s ON s.id=p.store_id WHERE ${this.eligible()} AND p.state='publicado'`;
   }
   async catalog(q: any = {}) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
@@ -559,8 +558,11 @@ export class AutoService {
         ...this.publicStore(s),
         status: s.auto_status,
         verified: !!s.auto_verified_at,
+        email: a.email,
         private: {
           ...s.auto_private,
+          address:
+            s.auto_private.address || s.auto_profile.address || s.address || '',
           responsibleName: s.auto_responsible_name,
           responsibleRut: s.auto_responsible_rut,
         },
@@ -844,28 +846,68 @@ export class AutoService {
           s.auto_agreement_version === TERMS_VERSION,
         'Completa la verificación con Trovio.',
       );
+      const name = text(input.name ?? s.business_name, 160);
+      const type = input.type ?? s.business_type;
+      const city = text(input.city ?? s.city ?? 'Santiago', 100);
+      const commune = text(input.commune ?? s.commune, 80);
+      const address = text(
+        input.address ?? s.auto_private.address ?? s.auto_profile.address,
+        300,
+      );
+      const requestedPhone = phone(input.phone);
+      requireFields(
+        name.length >= 2 && ['desarmaduria', 'repuestera'].includes(type),
+        'Completa el nombre y tipo de negocio.',
+      );
+      requireFields(
+        city.length >= 2 && COMMUNES.includes(commune) && address.length >= 5,
+        'Completa la ciudad, comuna y dirección del negocio.',
+      );
+      requireFields(requestedPhone, 'Indica el teléfono del negocio.');
       const profile = {
         ...s.auto_profile,
-        hours: text(input.hours, 300),
-        pickup: text(input.pickup, 400),
-        brands: Array.isArray(input.brands)
-          ? input.brands
-              .map((b: any) => text(b, 80))
-              .filter(Boolean)
-              .slice(0, 50)
-          : [],
+        address: (
+          input.publicAddress === undefined
+            ? !!s.auto_profile.address
+            : input.publicAddress === true
+        )
+          ? address
+          : '',
+        link: businessLink(input.link ?? s.auto_profile.link),
+        whatsapp:
+          typeof input.whatsapp === 'boolean'
+            ? input.whatsapp
+            : s.auto_profile.whatsapp === true,
       };
-      const requestedPhone = phone(input.phone);
-      const privateData = { ...s.auto_private };
-      if (requestedPhone !== s.public_phone) {
-        privateData.pendingPhone = requestedPhone;
-        await this.audit(a, 'phone_change_requested', s.id, '', c);
-      }
+      delete profile.hours;
+      delete profile.pickup;
+      delete profile.brands;
+      const privateData = { ...s.auto_private, address };
+      delete privateData.pendingPhone;
       await c.query(
-        'UPDATE findi.stores SET auto_profile=$2,auto_private=$3,auto_status=$4,auto_revision=auto_revision+1 WHERE id=$1',
-        [s.id, profile, privateData, status],
+        'UPDATE findi.stores SET business_name=$2,business_type=$3,city=$4,commune=$5,public_phone=$6,auto_profile=$7,auto_private=$8,auto_status=$9,auto_revision=auto_revision+1 WHERE id=$1',
+        [
+          s.id,
+          name,
+          type,
+          city,
+          commune,
+          requestedPhone,
+          profile,
+          privateData,
+          status,
+        ],
       );
-      return { saved: true, phonePending: !!privateData.pendingPhone };
+      await this.audit(
+        a,
+        'save_business_profile',
+        s.id,
+        requestedPhone !== s.public_phone
+          ? 'Teléfono actualizado por el propietario'
+          : '',
+        c,
+      );
+      return { saved: true };
     });
   }
   async verifyMedia(
@@ -1195,7 +1237,7 @@ export class AutoService {
     return {
       stores: (
         await this.pool.query(
-          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.public_phone,s.auto_profile,s.auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
+          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
         )
       ).rows,
       reports: (
@@ -1226,14 +1268,9 @@ export class AutoService {
       if (typeof input.whatsapp === 'boolean')
         profile.whatsapp = input.whatsapp;
       const privateData = { ...s.auto_private };
-      let nextPhone = s.public_phone;
-      if (input.approvePhone === true && privateData.pendingPhone) {
-        nextPhone = privateData.pendingPhone;
-        delete privateData.pendingPhone;
-      }
       await c.query(
         'UPDATE findi.stores SET auto_status=$2,public_phone=$3,auto_profile=$4,auto_private=$5,auto_revision=auto_revision+1 WHERE id=$1',
-        [s.id, input.state, nextPhone, profile, privateData],
+        [s.id, input.state, s.public_phone, profile, privateData],
       );
       await this.audit(a, 'admin_store', s.id, input.reason, c);
       return { saved: true };

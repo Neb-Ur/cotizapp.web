@@ -15,11 +15,29 @@ const auto = {
   media: [],
 };
 let page: InventoryPage;
+let fixture: any;
 let request: ReturnType<typeof vi.fn>;
 beforeEach(async () => {
   TestBed.resetTestingModule();
   const data = {
-    store: { status: 'activo', profile: {}, private: {} },
+    store: {
+      id: 'store',
+      name: 'Desarmaduría de prueba',
+      type: 'desarmaduria',
+      status: 'activo',
+      city: 'Santiago',
+      commune: 'Maipú',
+      phone: '56912345678',
+      email: 'negocio@example.test',
+      emailVerified: true,
+      revision: 1,
+      profile: { whatsapp: true, address: 'Avenida local 123' },
+      private: {
+        address: 'Avenida local 123',
+        responsibleName: 'Responsable',
+        responsibleRut: '12345678-5',
+      },
+    },
     donors: [auto],
     parts: [],
   };
@@ -34,14 +52,16 @@ beforeEach(async () => {
         useValue: {
           config: signal({
             suggestions: { Motor: ['Alternador', 'Motor completo'] },
+            communes: ['Santiago', 'Maipú'],
           }),
           loadConfig: vi.fn(),
           request,
+          user: signal({ email: 'negocio@example.test' }),
         },
       },
     ],
   });
-  const fixture = TestBed.createComponent(InventoryPage);
+  fixture = TestBed.createComponent(InventoryPage);
   page = fixture.componentInstance;
   fixture.detectChanges();
   await fixture.whenStable();
@@ -118,4 +138,31 @@ it('collapses bulk-selected rows and allows selected rows to collapse without lo
   row.price = 30000;
   row.expanded = false;
   expect(row).toMatchObject({ selected: true, price: 30000 });
+});
+
+it('shows business information first and edits contact and location without obsolete fields or approval', () => {
+  page.closeEditor(false);
+  page.tab = 'profile';
+  fixture.detectChanges();
+  const root: HTMLElement = fixture.nativeElement;
+  expect(root.textContent).toContain('Perfil del negocio');
+  expect(root.textContent).toContain('negocio@example.test');
+  expect(root.textContent).toContain('Avenida local 123');
+  expect(root.querySelector('.business-profile form')).toBeNull();
+  page.openProfileEditor();
+  fixture.detectChanges();
+  expect(root.querySelector('input[name="profilePhone"]')).not.toBeNull();
+  expect(root.querySelector('input[name="profileCity"]')).not.toBeNull();
+  expect(root.querySelector('input[name="profileAddress"]')).not.toBeNull();
+  for (const label of [
+    'Horario',
+    'Modalidad de retiro',
+    'Marcas atendidas',
+    'requieren verificación',
+  ])
+    expect(root.textContent).not.toContain(label);
+  page.profile.phone = '56987654321';
+  page.cancelProfileEdit();
+  expect(page.profile.phone).toBe('56912345678');
+  expect(page.editingProfile).toBe(false);
 });

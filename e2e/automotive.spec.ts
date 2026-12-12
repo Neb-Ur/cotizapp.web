@@ -278,6 +278,7 @@ test('direct business signup verifies email and admin blocks and unblocks withou
   await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByLabel('Nombre del negocio', { exact: true }).fill(name);
+  await page.getByLabel('Ciudad', { exact: true }).fill('Santiago');
   await page
     .getByRole('combobox', { name: 'Tipo de negocio', exact: true })
     .selectOption('repuestera');
@@ -502,6 +503,76 @@ test('independent portalones filter by exact vehicle, condition and price, with 
   ).toBe(true);
   await page.screenshot({
     path: `tmp/automotive/screenshots/${info.project.name}-simple-search.png`,
+    fullPage: true,
+  });
+});
+
+test('seller updates the business profile and phone directly while retaining address privacy', async ({
+  page,
+}, info) => {
+  await login(page, 'mvp-vendor', '/mi-negocio?tab=profile');
+  await expect(
+    page.getByRole('heading', { name: 'Perfil del negocio', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Editar perfil', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: 'Teléfono del negocio', exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole('button', { name: 'Editar perfil', exact: true })
+    .click();
+  await page
+    .getByLabel('Nombre del negocio', { exact: true })
+    .fill('Desarmaduría de validación');
+  await page
+    .getByLabel('Teléfono del negocio', { exact: true })
+    .fill('+56 9 8765 4321');
+  await page.getByLabel('Ciudad', { exact: true }).fill('Santiago');
+  await page
+    .getByRole('combobox', { name: 'Comuna', exact: true })
+    .selectOption('Maipú');
+  await page
+    .getByLabel('Dirección del negocio', { exact: true })
+    .fill('Avenida local de prueba 456');
+  await page
+    .getByLabel('Sitio web o perfil del negocio', { exact: false })
+    .fill('https://example.test/desarmaduria');
+  await page.getByLabel('Este número recibe WhatsApp', { exact: true }).check();
+  await page
+    .getByLabel('Mostrar la dirección en la ficha pública', { exact: true })
+    .uncheck();
+  for (const label of ['Horario', 'Marcas atendidas', 'Modalidad de retiro'])
+    await expect(page.getByLabel(label)).toHaveCount(0);
+  await page
+    .getByRole('button', { name: 'Guardar cambios', exact: true })
+    .click();
+  await expect(page.getByRole('status')).toContainText(
+    'Perfil del negocio actualizado.',
+  );
+  const profile = page.locator('.business-profile');
+  await expect(profile).toContainText('56987654321');
+  await expect(profile).toContainText('Avenida local de prueba 456');
+  await expect(profile).toContainText('Dirección privada');
+  await expect(profile).not.toContainText('pendiente de revisión');
+  await expect(profile).not.toContainText('Horario');
+  const stores = await page.request.get('/api/auto/stores');
+  const { data } = await stores.json();
+  const store = data.find((s: any) => s.name === 'Desarmaduría de validación');
+  expect(store.phone).toBe('56987654321');
+  expect(store.city).toBe('Santiago');
+  expect(store.commune).toBe('Maipú');
+  expect(store.profile.address).toBe('');
+  await page.reload();
+  await expect(page.locator('.business-profile')).toContainText('56987654321');
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: `tmp/automotive/screenshots/${info.project.name}-business-profile.png`,
     fullPage: true,
   });
 });

@@ -20,7 +20,7 @@ import {
   HISTORICAL_MIGRATIONS,
 } from "../scripts/lib/schema-migrations.mjs";
 
-async function fixture(t, simple = true, prune = true) {
+async function fixture(t, simple = true, prune = true, profile = true) {
   const db = new PGlite();
   t.after(() => db.close());
   const query = async (sql, args) => {
@@ -48,6 +48,7 @@ async function fixture(t, simple = true, prune = true) {
             "034-chile-vehicle-reference.sql",
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
+            ...(profile ? ["037-business-profile.sql"] : []),
           ]
         : []),
     ],
@@ -1204,6 +1205,7 @@ const business = (extra = {}) => ({
   responsibleName: "Responsable de prueba",
   responsibleRut: "12.345.678-5",
   address: "Calle de prueba 123",
+  city: "Santiago",
   commune: "Santiago",
   phone: "+56 9 1234 5678",
   link: "https://example.test/tienda",
@@ -1780,4 +1782,131 @@ test("quantity, VIN, strict batch validation and cascading deletion preserve own
   assert.equal((await service.part(loose.id)).stock, 4);
   await service.deleteInventory(actors.vendor, "pieza", loose.id, 1);
   assert.equal((await service.inventory(actors.vendor)).parts.length, 0);
+});
+
+test("owners update the full business profile and phone immediately while private addresses remain private", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const registered = await service.registerBusiness(actors.buyer, business());
+  const before = (await service.inventory(actors.buyer)).store;
+  const payload = {
+    revision: before.revision,
+    name: "Repuestos del Sur",
+    type: "desarmaduria",
+    city: "Santiago",
+    commune: "Maipú",
+    address: "Avenida de prueba 456",
+    publicAddress: false,
+    phone: "+56 9 8765 4321",
+    whatsapp: true,
+    link: "example.test/nuevo",
+    status: "activo",
+    hours: "No publicar",
+    brands: ["No publicar"],
+    pickup: "No publicar",
+  };
+  await service.saveProfile(actors.buyer, payload);
+  const inventory = (await service.inventory(actors.buyer)).store;
+  assert.equal(inventory.phone, "56987654321");
+  assert.equal(inventory.email, actors.buyer.email);
+  assert.equal(inventory.city, "Santiago");
+  assert.equal(inventory.commune, "Maipú");
+  assert.equal(inventory.name, "Repuestos del Sur");
+  assert.equal(inventory.private.address, "Avenida de prueba 456");
+  assert.equal(inventory.private.pendingPhone, undefined);
+  const published = await service.store(registered.storeId);
+  assert.equal(published.phone, "56987654321");
+  assert.equal(published.profile.whatsapp, true);
+  assert.equal(published.profile.link, "https://example.test/nuevo");
+  assert.equal(published.profile.address, "");
+  assert.ok(!JSON.stringify(published).includes("Avenida de prueba 456"));
+  for (const key of ["hours", "brands", "pickup"])
+    assert.equal(published.profile[key], undefined);
+  assert.ok(!Object.hasOwn(published, "email"));
+  await assert.rejects(service.saveProfile(actors.buyer, payload), {
+    code: "FIELDS_REQUIRED",
+  });
+  for (const invalid of [
+    { phone: "" },
+    { city: "" },
+    { commune: "No existe" },
+    { address: "" },
+    { link: "javascript:alert(1)" },
+  ]) {
+    await assert.rejects(
+      service.saveProfile(actors.buyer, {
+        ...payload,
+        revision: inventory.revision,
+        ...invalid,
+      }),
+    );
+  }
+  await service.saveProfile(actors.buyer, {
+    ...payload,
+    revision: inventory.revision,
+    publicAddress: undefined,
+  });
+  assert.equal(
+    (await service.store(registered.storeId)).profile.address,
+    "",
+    "An omitted visibility flag preserves the private address",
+  );
+  const nextRevision = (await service.inventory(actors.buyer)).store.revision;
+  await service.saveProfile(actors.buyer, {
+    ...payload,
+    revision: nextRevision,
+    publicAddress: true,
+  });
+  assert.equal(
+    (await service.store(registered.storeId)).profile.address,
+    "Avenida de prueba 456",
+  );
+  assert.equal(
+    (
+      await query("SELECT public_phone FROM findi.stores WHERE id=$1", [
+        registered.storeId,
+      ])
+    ).rows[0].public_phone,
+    "56987654321",
+  );
+});
+
+test("business profile migration applies previously requested phone changes once and preserves unrelated data", async (t) => {
+  const { query, db } = await fixture(t, true, true, false);
+  await query(
+    "UPDATE findi.stores SET auto_private=$1,auto_profile=$2 WHERE id='store'",
+    [
+      { pendingPhone: "56932303343", address: "Dirección privada", demo: true },
+      {
+        hours: "Horario",
+        pickup: "Retiro",
+        brands: ["Toyota"],
+        demo: true,
+        whatsapp: true,
+      },
+    ],
+  );
+  const c = {
+    query: async (sql, args) =>
+      args ? query(sql, args) : (await db.exec(sql)).at(-1),
+  };
+  const result = await applySchemaMigrations(c, {
+    migrations: ["037-business-profile.sql"],
+  });
+  assert.deepEqual(result.applied, ["037-business-profile.sql"]);
+  const row = (await query("SELECT * FROM findi.stores WHERE id='store'"))
+    .rows[0];
+  assert.equal(row.public_phone, "56932303343");
+  assert.deepEqual(row.auto_private, {
+    address: "Dirección privada",
+    demo: true,
+  });
+  assert.deepEqual(row.auto_profile, { demo: true, whatsapp: true });
+  assert.deepEqual(
+    (
+      await applySchemaMigrations(c, {
+        migrations: ["037-business-profile.sql"],
+      })
+    ).applied,
+    [],
+  );
 });

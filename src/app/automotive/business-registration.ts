@@ -107,6 +107,32 @@ import { AsyncPage } from './shared';
             </select></label
           >
           <label
+            >Teléfono del negocio<input
+              name="phone"
+              type="tel"
+              required
+              maxlength="30"
+              autocomplete="tel"
+              placeholder="+56 9 1234 5678"
+              [(ngModel)]="value.phone"
+          /></label>
+          <label class="check"
+            ><input
+              name="whatsapp"
+              type="checkbox"
+              [(ngModel)]="value.whatsapp"
+            />Este número recibe WhatsApp</label
+          >
+          <label
+            >Ciudad<input
+              name="city"
+              required
+              minlength="2"
+              maxlength="100"
+              autocomplete="address-level2"
+              [(ngModel)]="value.city"
+          /></label>
+          <label
             >Dirección del negocio<input
               name="address"
               required
@@ -129,23 +155,6 @@ import { AsyncPage } from './shared';
                 <option>{{ commune }}</option>
               }
             </select></label
-          >
-          <label
-            >Teléfono del negocio<input
-              name="phone"
-              type="tel"
-              required
-              maxlength="30"
-              autocomplete="tel"
-              placeholder="+56 9 1234 5678"
-              [(ngModel)]="value.phone"
-          /></label>
-          <label class="check"
-            ><input
-              name="whatsapp"
-              type="checkbox"
-              [(ngModel)]="value.whatsapp"
-            />Este número recibe WhatsApp</label
           >
           <label
             >Sitio web o perfil del negocio <small>Opcional</small
@@ -203,6 +212,7 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
     name: '',
     type: 'desarmaduria',
     address: '',
+    city: 'Santiago',
     publicAddress: true,
     commune: '',
     phone: '',

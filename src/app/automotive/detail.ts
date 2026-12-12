@@ -134,14 +134,10 @@ import { AsyncPage, PartCard } from './shared';
           {{
             value.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'
           }}
-          · {{ value.commune }}, Santiago
+          · {{ value.commune }}, {{ value.city }}
         </p>
-        <p>{{ value.profile.pickup }}</p>
         @if (value.profile.address) {
           <p>{{ value.profile.address }}</p>
-        }
-        @if (value.profile.hours) {
-          <p>Horario: {{ value.profile.hours }}</p>
         }
         @if (value.profile.link) {
           <p>
@@ -152,9 +148,6 @@ import { AsyncPage, PartCard } from './shared';
               >Sitio web o perfil del negocio</a
             >
           </p>
-        }
-        @if (value.profile.brands?.length) {
-          <p>Marcas que atiende: {{ value.profile.brands.join(', ') }}</p>
         }
         <h2 class="space-top">Inventario publicado</h2>
         <a [routerLink]="['/buscar']" [queryParams]="{ storeId: value.id }"
@@ -174,7 +167,9 @@ import { AsyncPage, PartCard } from './shared';
       @if (store(); as business) {
         <aside class="contact-panel">
           <div>
-            <span class="eyebrow">Contacto comercial · Santiago</span>
+            <span class="eyebrow"
+              >Contacto comercial · {{ business.city }}</span
+            >
             <h2>
               <a
                 [routerLink]="['/negocios', business.id, slug(business.name)]"
@@ -182,7 +177,9 @@ import { AsyncPage, PartCard } from './shared';
               >
             </h2>
             <p>✓ Correo verificado · {{ business.commune }}</p>
-            <p>{{ business.profile.pickup }}</p>
+            @if (business.profile.address) {
+              <p>{{ business.profile.address }}</p>
+            }
           </div>
           <div class="actions">
             @if (business.profile.whatsapp && business.phone) {
@@ -260,7 +257,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         `/${this.kind}/${value.id}/${slug(label)}`,
         label,
         this.kind === 'negocios'
-          ? `Negocio con correo verificado en ${value.commune}, Santiago.`
+          ? `Negocio con correo verificado en ${value.commune}, ${value.city}.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
       if (value.demo || value.store?.demo) {
@@ -340,7 +337,7 @@ export class DetailPage extends AsyncPage implements OnInit {
             }}
             · {{ store.commune }}
           </p>
-          <p>{{ store.profile.pickup }}</p>
+          <p>{{ store.city }}</p>
           <a
             class="text-link"
             [routerLink]="['/negocios', store.id, slug(store.name)]"

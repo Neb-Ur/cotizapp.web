@@ -7,7 +7,7 @@ El [RFC 0001](docs/rfc/0001-mvp-desarmadurias-y-repuestos.md) define los flujos 
 ## Flujos implementados
 
 - Comprador: búsqueda por texto y referencia; filtros por marca, modelo, año exacto, condición, comuna y precio y contacto directo con el negocio.
-- Negocio: registro directo con nombre y RUT privados del responsable, nombre comercial, dirección, comuna, teléfono y enlace opcional. El correo verificado activa el negocio sin aprobación previa. Administración puede bloquear y desbloquear tiendas. Inventario de autos donantes, piezas sueltas y carga de varias piezas, tablas con previsualización de fotos, borradores, precio opcional y disponibilidad.
+- Negocio: registro directo con nombre y RUT privados del responsable, nombre comercial, teléfono, ciudad, comuna, dirección y enlace opcional. El perfil muestra los datos del negocio y permite editarlos; el teléfono se actualiza directamente, sin aprobación, y el propietario decide si publica la dirección. El correo verificado activa el negocio sin aprobación previa. Administración puede bloquear y desbloquear tiendas. Inventario de autos donantes, piezas sueltas y carga de varias piezas, tablas con previsualización de fotos, borradores, precio opcional y disponibilidad.
 - Administración: consulta de responsables, bloqueo/desbloqueo de negocios, reportes, y soporte. Los permisos se comprueban en el servidor por propietario.
 
 No se calculan distancias ni se solicita ubicación. El MVP no procesa pagos, pedidos, reservas ni ventas del auto completo.

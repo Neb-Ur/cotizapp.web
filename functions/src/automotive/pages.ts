@@ -138,8 +138,8 @@ export function publicPages(service: AutoService) {
           noindex = s.demo;
           title = s.name;
           canonicalPath = `/negocios/${s.id}/${slug(s.name)}`;
-          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, Santiago.`;
-          body = `<h1>${escape(s.name)}</h1><p>${escape(description)}</p><p>${escape(s.profile.pickup)}</p><ul>${s.inventory.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
+          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, ${s.city}.`;
+          body = `<h1>${escape(s.name)}</h1><p>${escape(description)}</p><p>${escape(s.profile.address || s.city)}</p><ul>${s.inventory.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
         }
       } else if (['/', '/buscar', '/repuestos'].includes(req.path)) {
         if (req.path !== '/') noindex = true;

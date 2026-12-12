@@ -37,7 +37,8 @@ import { AsyncPage } from './shared';
             <span class="pill">{{ statusLabel(s.auto_status) }}</span>
             <h2>{{ s.business_name }}</h2>
             <p>
-              {{ s.business_type }} · {{ s.commune }} · {{ s.public_phone }}
+              {{ s.business_type }} · {{ s.commune }},
+              {{ s.city || 'Santiago' }} · {{ s.public_phone }}
             </p>
             <p>
               Responsable: {{ s.auto_responsible_name || 'No informado' }} ·
@@ -59,17 +60,6 @@ import { AsyncPage } from './shared';
               <p class="alert">
                 Pendiente de verificar correo. No está publicado.
               </p>
-            }
-            @if (s.auto_private.pendingPhone) {
-              <p class="alert">
-                Solicitó cambiar el número a {{ s.auto_private.pendingPhone }}
-              </p>
-              <button
-                class="button secondary"
-                (click)="changeStore(s, s.auto_status, true)"
-              >
-                Confirmé el nuevo teléfono
-              </button>
             }
             <div class="actions">
               @if (s.auto_status === 'suspendido') {
@@ -143,18 +133,14 @@ export class AdminPage extends AsyncPage implements OnInit {
   async load() {
     await this.task(() => this.refresh());
   }
-  async changeStore(s: any, state: string, approvePhone = false) {
-    const reason = prompt(
-      approvePhone
-        ? 'Describe cómo verificaste el nuevo teléfono:'
-        : 'Motivo del cambio de estado:',
-    );
+  async changeStore(s: any, state: string) {
+    const reason = prompt('Motivo del cambio de estado:');
     if (!reason) return;
     await this.task(async () => {
       await this.client.request(
         '/admin/stores/' + s.id,
         'PUT',
-        { state, reason, approvePhone },
+        { state, reason },
         true,
       );
       await this.refresh();

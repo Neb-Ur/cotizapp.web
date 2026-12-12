@@ -277,65 +277,263 @@ import { InventorySelect } from './inventory-select';
           </table>
         </div>
       } @else {
-        <form class="panel narrow" (ngSubmit)="saveProfile()">
-          <h2>Contacto y operación</h2>
-          @if (d.store.private.responsibleRut) {
-            <p class="muted">
-              Datos privados del responsable:
-              {{ d.store.private.responsibleName }} · RUT
-              {{ d.store.private.responsibleRut }}. Solo tu negocio y
-              administración pueden verlos.
-            </p>
-          }
-          <p>✓ Correo verificado · {{ d.store.commune }}</p>
-          <label
-            >Teléfono comercial<input
-              name="profilePhone"
-              type="tel"
-              [(ngModel)]="profile.phone"
-          /></label>
-          <p class="muted">
-            Los cambios de número requieren verificación de Trovio antes de
-            publicarse.
-          </p>
-          @if (d.store.private.pendingPhone) {
-            <p class="alert">
-              Nuevo número pendiente de revisión:
-              {{ d.store.private.pendingPhone }}
-            </p>
-          }
-          <label
-            >Horario<input
-              name="hours"
-              maxlength="300"
-              [(ngModel)]="profile.hours" /></label
-          ><label
-            >Modalidad de retiro<input
-              name="pickup"
-              maxlength="400"
-              [(ngModel)]="profile.pickup" /></label
-          ><label
-            >Marcas atendidas <small>Separadas por coma</small
-            ><input name="brands" [(ngModel)]="brands" /></label
-          ><label
-            >Publicación del negocio<select
-              name="status"
-              [(ngModel)]="profile.status"
+        <section
+          class="business-profile"
+          aria-labelledby="business-profile-title"
+        >
+          <div class="section-heading">
+            <div>
+              <h2 id="business-profile-title">Perfil del negocio</h2>
+              <p class="muted">
+                Información de tu desarmaduría o tienda de repuestos.
+              </p>
+            </div>
+            @if (!editingProfile) {
+              <button
+                class="button secondary"
+                [disabled]="!canEdit()"
+                (click)="openProfileEditor()"
+              >
+                Editar perfil
+              </button>
+            }
+          </div>
+          @if (!editingProfile) {
+            <div class="business-profile-grid">
+              <section class="panel">
+                <h3>Datos del negocio</h3>
+                <dl class="business-facts">
+                  <div>
+                    <dt>Nombre</dt>
+                    <dd>{{ d.store.name }}</dd>
+                  </div>
+                  <div>
+                    <dt>Tipo</dt>
+                    <dd>
+                      {{
+                        d.store.type === 'repuestera'
+                          ? 'Tienda de repuestos'
+                          : 'Desarmaduría'
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Publicación</dt>
+                    <dd>
+                      {{
+                        d.store.status === 'activo'
+                          ? 'Activa'
+                          : statusLabel(d.store.status)
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Correo de la cuenta</dt>
+                    <dd>
+                      {{
+                        d.store.email || client.user()?.email || 'No informado'
+                      }}<small>{{
+                        d.store.emailVerified
+                          ? 'Correo verificado'
+                          : 'Pendiente de verificación'
+                      }}</small>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+              <section class="panel">
+                <h3>Contacto y ubicación</h3>
+                <dl class="business-facts">
+                  <div>
+                    <dt>Teléfono del negocio</dt>
+                    <dd>
+                      {{ d.store.phone || 'No informado'
+                      }}<small>{{
+                        d.store.profile.whatsapp
+                          ? 'Recibe WhatsApp'
+                          : 'Llamadas telefónicas'
+                      }}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Ciudad</dt>
+                    <dd>{{ d.store.city || 'Santiago' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Comuna</dt>
+                    <dd>{{ d.store.commune || 'No informada' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Dirección</dt>
+                    <dd>
+                      {{
+                        d.store.private.address ||
+                          d.store.profile.address ||
+                          'No informada'
+                      }}<small>{{
+                        d.store.profile.address
+                          ? 'Visible en la ficha pública'
+                          : 'Dirección privada'
+                      }}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Sitio web o perfil</dt>
+                    <dd>
+                      @if (d.store.profile.link) {
+                        <a
+                          [href]="d.store.profile.link"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          >{{ d.store.profile.link }}</a
+                        >
+                      } @else {
+                        No informado
+                      }
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+              <section class="panel business-responsible">
+                <h3>Responsable</h3>
+                <p class="muted">
+                  Estos datos son privados. Solo tu negocio y administración
+                  pueden verlos.
+                </p>
+                <dl class="business-facts">
+                  <div>
+                    <dt>Nombre completo</dt>
+                    <dd>
+                      {{ d.store.private.responsibleName || 'No informado' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>RUT</dt>
+                    <dd>
+                      {{ d.store.private.responsibleRut || 'No informado' }}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
+          } @else {
+            <form
+              class="panel"
+              (ngSubmit)="saveProfile()"
+              #profileForm="ngForm"
             >
-              <option value="activo">Activa</option>
-              <option value="pausado">Pausada temporalmente</option>
-            </select></label
-          ><button
-            class="button"
-            [disabled]="busy() || data()?.store.status === 'suspendido'"
-          >
-            Guardar datos del negocio
-          </button>
-          <p>
-            Para cambiar responsable o domicilio,
-            <a routerLink="/contacto">contacta a Trovio</a>.
-          </p>
-        </form>
+              <fieldset [disabled]="busy() || !canEdit()">
+                <h3>Editar perfil del negocio</h3>
+                <div class="form-grid">
+                  <label
+                    >Nombre del negocio<input
+                      name="businessName"
+                      required
+                      minlength="2"
+                      maxlength="160"
+                      [(ngModel)]="profile.name"
+                  /></label>
+                  <label
+                    >Tipo de negocio<select
+                      name="businessType"
+                      [(ngModel)]="profile.type"
+                    >
+                      <option value="desarmaduria">Desarmaduría</option>
+                      <option value="repuestera">Tienda de repuestos</option>
+                    </select></label
+                  >
+                  <label
+                    >Teléfono del negocio<input
+                      name="profilePhone"
+                      required
+                      type="tel"
+                      maxlength="30"
+                      autocomplete="tel"
+                      placeholder="+56 9 1234 5678"
+                      [(ngModel)]="profile.phone"
+                  /></label>
+                  <label
+                    >Ciudad<input
+                      name="profileCity"
+                      required
+                      minlength="2"
+                      maxlength="100"
+                      autocomplete="address-level2"
+                      [(ngModel)]="profile.city"
+                  /></label>
+                  <label
+                    >Comuna<select
+                      name="profileCommune"
+                      required
+                      [(ngModel)]="profile.commune"
+                    >
+                      @for (
+                        commune of client.config()?.communes || [];
+                        track commune
+                      ) {
+                        <option>{{ commune }}</option>
+                      }
+                    </select></label
+                  >
+                  <label
+                    >Dirección del negocio<input
+                      name="profileAddress"
+                      required
+                      minlength="5"
+                      maxlength="300"
+                      autocomplete="street-address"
+                      [(ngModel)]="profile.address"
+                  /></label>
+                  <label class="span-2"
+                    >Sitio web o perfil del negocio <small>Opcional</small
+                    ><input
+                      name="profileLink"
+                      maxlength="300"
+                      placeholder="https://..."
+                      [(ngModel)]="profile.link"
+                  /></label>
+                </div>
+                <label class="check"
+                  ><input
+                    type="checkbox"
+                    name="profileWhatsapp"
+                    [(ngModel)]="profile.whatsapp"
+                  />Este número recibe WhatsApp</label
+                >
+                <label class="check"
+                  ><input
+                    type="checkbox"
+                    name="profilePublicAddress"
+                    [(ngModel)]="profile.publicAddress"
+                  />Mostrar la dirección en la ficha pública</label
+                >
+                <label
+                  >Publicación del negocio<select
+                    name="status"
+                    [(ngModel)]="profile.status"
+                  >
+                    <option value="activo">Activa</option>
+                    <option value="pausado">Pausada temporalmente</option>
+                  </select></label
+                >
+                <div class="actions">
+                  <button
+                    class="button"
+                    [disabled]="busy() || profileForm.invalid"
+                  >
+                    Guardar cambios</button
+                  ><button
+                    type="button"
+                    class="button secondary"
+                    (click)="cancelProfileEdit()"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          }
+        </section>
       }
     }
     <ng-template #thumbnail let-photo let-label="label">
@@ -1048,7 +1246,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       this.partDraft.vehicle = { make: d.make, model: d.model, year: d.year };
   }
   profile: any = {};
-  brands = '';
+  editingProfile = false;
   maxYear = new Date().getFullYear() + 1;
   ngOnInit() {
     if (typeof window === 'undefined') return;
@@ -1066,14 +1264,36 @@ export class InventoryPage extends AsyncPage implements OnInit {
       true,
     );
     this.data.set(result);
-    this.profile = {
-      ...result.store.profile,
-      phone: result.store.phone,
-      status: result.store.status,
-      revision: result.store.revision,
-    };
-    this.brands = (result.store.profile.brands || []).join(', ');
+    this.resetProfile();
   }
+  resetProfile() {
+    const store = this.data().store;
+    this.profile = {
+      name: store.name,
+      type: store.type,
+      phone: store.phone,
+      city: store.city || 'Santiago',
+      commune: store.commune,
+      address: store.private.address || store.profile.address || '',
+      publicAddress: !!store.profile.address,
+      link: store.profile.link || '',
+      whatsapp: !!store.profile.whatsapp,
+      status: store.status,
+      revision: store.revision,
+    };
+  }
+  openProfileEditor() {
+    this.resetProfile();
+    this.editingProfile = true;
+    this.notice.set('');
+    this.error.set('');
+  }
+  cancelProfileEdit() {
+    this.resetProfile();
+    this.editingProfile = false;
+    this.error.set('');
+  }
+
   async load() {
     await this.task(() => this.refresh());
   }
@@ -1556,24 +1776,15 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   async saveProfile() {
     await this.task(async () => {
-      const result = await this.client.request(
+      await this.client.request(
         '/inventory/profile',
         'PUT',
-        {
-          ...this.profile,
-          brands: this.brands
-            .split(',')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        },
+        this.profile,
         true,
       );
       await this.refresh();
-      this.notice.set(
-        result.phonePending
-          ? 'Datos guardados. Trovio verificará el nuevo teléfono.'
-          : 'Datos guardados.',
-      );
+      this.editingProfile = false;
+      this.notice.set('Perfil del negocio actualizado.');
     });
   }
 }

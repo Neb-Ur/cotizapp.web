@@ -468,30 +468,8 @@ export function rut(value: unknown) {
   );
   return digits + '-' + verifier;
 }
-export function businessInput(input: any) {
-  requireFields(
-    input?.agreed === true && input?.authority === true,
-    'Acepta las condiciones y confirma que representas al negocio.',
-  );
-  const responsibleName = text(input.responsibleName, 100),
-    responsibleRut = rut(input.responsibleRut),
-    name = text(input.name, 160),
-    address = text(input.address, 300),
-    commune = text(input.commune, 80),
-    contactPhone = phone(input.phone);
-  requireFields(
-    responsibleName.length >= 3 &&
-      name.length >= 2 &&
-      address.length >= 5 &&
-      COMMUNES.includes(commune) &&
-      contactPhone,
-    'Completa el responsable, nombre, dirección, comuna y teléfono del negocio.',
-  );
-  requireFields(
-    ['desarmaduria', 'repuestera'].includes(input.type),
-    'Selecciona el tipo de negocio.',
-  );
-  let link = text(input.link, 300);
+export function businessLink(value: any) {
+  let link = text(value, 300);
   if (link) {
     if (!/^[a-z][a-z0-9+.-]*:/i.test(link)) link = 'https://' + link;
     let parsed: URL;
@@ -509,12 +487,41 @@ export function businessInput(input: any) {
     );
     link = parsed!.toString();
   }
+  return link;
+}
+export function businessInput(input: any) {
+  requireFields(
+    input?.agreed === true && input?.authority === true,
+    'Acepta las condiciones y confirma que representas al negocio.',
+  );
+  const responsibleName = text(input.responsibleName, 100),
+    responsibleRut = rut(input.responsibleRut),
+    name = text(input.name, 160),
+    address = text(input.address, 300),
+    commune = text(input.commune, 80),
+    city = input.city === undefined ? 'Santiago' : text(input.city, 100),
+    contactPhone = phone(input.phone);
+  requireFields(
+    responsibleName.length >= 3 &&
+      name.length >= 2 &&
+      address.length >= 5 &&
+      COMMUNES.includes(commune) &&
+      city.length >= 2 &&
+      contactPhone,
+    'Completa el responsable, nombre, ciudad, dirección, comuna y teléfono del negocio.',
+  );
+  requireFields(
+    ['desarmaduria', 'repuestera'].includes(input.type),
+    'Selecciona el tipo de negocio.',
+  );
+  const link = businessLink(input.link);
   return {
     responsibleName,
     responsibleRut,
     name,
     address,
     commune,
+    city,
     phone: contactPhone,
     type: input.type as string,
     link,
