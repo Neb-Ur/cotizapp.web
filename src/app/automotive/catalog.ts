@@ -10,7 +10,7 @@ import { AsyncPage, PartCard } from './shared';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, PartCard],
   template: `
-    <section class="hero">
+    <section class="hero catalog-hero">
       <div class="container hero-grid">
         <div>
           <span class="pill">Repuestos · Santiago</span>
@@ -22,15 +22,10 @@ import { AsyncPage, PartCard } from './shared';
             contacta directamente al negocio.
           </p>
         </div>
-        <div class="hero-note">
-          <span class="hero-symbol">T.</span
-          ><strong>Tu auto tiene otra oportunidad.</strong
-          ><span>Busca. Consulta. Coordina con el negocio.</span>
-        </div>
       </div>
     </section>
     <section class="container search-wrap">
-      <form class="search-panel" (ngSubmit)="search(1)">
+      <form class="search-panel catalog-search" (ngSubmit)="search(1)">
         <label class="search-main"
           >¿Qué repuesto buscas?<input
             type="search"
@@ -64,7 +59,7 @@ import { AsyncPage, PartCard } from './shared';
               }
             </select></label
           >
-          <label
+          <label class="sort-filter"
             >Ordenar<select name="sort" [(ngModel)]="filters.sort">
               <option value="">Más recientes</option>
               <option value="price">Precio menor</option>
@@ -149,7 +144,7 @@ import { AsyncPage, PartCard } from './shared';
         </button>
       </form>
     </section>
-    <section class="container section">
+    <section class="container section catalog-results" id="repuestos">
       <div class="section-heading">
         <div>
           <span class="eyebrow">Inventario real, contacto directo</span>
@@ -186,9 +181,9 @@ import { AsyncPage, PartCard } from './shared';
           <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
         </div>
       } @else {
-        <div class="card-grid">
+        <div class="card-grid catalog-grid">
           @for (part of items(); track part.id) {
-            <auto-part-card [part]="part" />
+            <auto-part-card [part]="part" [compact]="true" />
           }
         </div>
         <nav class="pagination" aria-label="Páginas de repuestos">
@@ -197,16 +192,28 @@ import { AsyncPage, PartCard } from './shared';
               Anterior
             </button>
           }
-          <span>Página {{ page }}</span>
+          @for (number of pages(); track number) {
+            <button
+              class="page-number"
+              [class.current]="number === page"
+              [attr.aria-current]="number === page ? 'page' : null"
+              [attr.aria-label]="'Página ' + number"
+              [disabled]="busy()"
+              (click)="search(number)"
+            >
+              {{ number }}
+            </button>
+          }
           @if (hasMore()) {
             <button class="button secondary" (click)="search(page + 1)">
-              Siguiente
+              Siguiente →
             </button>
           }
         </nav>
       }
     </section>
     @if (
+      (filters.q || filters.make || filters.model || filters.donorId) &&
       donors().length &&
       !filters.condition &&
       !filters.minPrice &&
@@ -278,6 +285,13 @@ export class CatalogPage extends AsyncPage implements OnInit {
   filters: any = {};
   slug = slug;
   private loadSequence = 0;
+  pages() {
+    const last = this.page + (this.hasMore() ? 1 : 0);
+    return Array.from(
+      { length: Math.min(last, 5) },
+      (_, i) => Math.max(1, this.page - 3) + i,
+    ).filter((number) => number <= last);
+  }
   makes() {
     return vehicleMakes(this.client.config());
   }

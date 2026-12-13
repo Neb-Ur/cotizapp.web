@@ -2432,3 +2432,253 @@ select {
     animation: none;
   }
 }
+
+/* Public catalog: compact discovery layout, shared across home and search. */
+.catalog-hero {
+  background: #092f40;
+  padding-block: 48px 80px;
+}
+.catalog-hero .hero-grid {
+  display: block;
+}
+.catalog-hero h1 {
+  max-width: 850px;
+  margin-block: 20px 18px;
+}
+.catalog-hero h1 em {
+  color: #47d5ae;
+}
+.catalog-hero p {
+  max-width: 740px;
+  margin-bottom: 0;
+}
+.catalog-search .filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.catalog-search > details {
+  padding: 0;
+}
+.catalog-search > .text-link {
+  justify-self: start;
+}
+.catalog-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.compact-part .part-image {
+  height: auto;
+  aspect-ratio: 1.45;
+}
+.compact-part .part-body {
+  padding: 12px 14px;
+}
+.compact-part .part-body h3 {
+  font-size: 17px;
+  margin-block: 4px 2px;
+}
+.compact-part .part-body p {
+  margin-bottom: 0;
+  line-height: 1.4;
+}
+.compact-part .price {
+  margin-block: 4px 0;
+  font-size: 25px;
+  line-height: 1.25;
+}
+.compact-part .demo-label {
+  display: block;
+  font-size: 10px;
+  line-height: 1.3;
+  padding: 3px 7px;
+  margin-bottom: 2px;
+}
+.compact-part .image-label {
+  top: 8px;
+  left: 8px;
+  font-size: 10px;
+}
+.pagination {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.page-number {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #aebac1;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+}
+.page-number.current {
+  background: #092f40;
+  color: #fff;
+  border-color: #092f40;
+}
+.site-header {
+  position: sticky;
+  top: 0;
+}
+.site-footer {
+  padding-block: 30px 60px;
+}
+@media (max-width: 1050px) {
+  .catalog-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .site-header .header-row {
+    min-height: 58px;
+    padding-block: 7px;
+    gap: 14px;
+  }
+  .site-header .wordmark {
+    font-size: 32px;
+  }
+  .catalog-hero {
+    padding-block: 27px 53px;
+  }
+  .catalog-hero .container {
+    padding-inline: 22px;
+  }
+  .catalog-hero h1 {
+    font-size: clamp(28px, 8.33vw, 38px);
+    line-height: 1.08;
+    margin-block: 16px 14px;
+  }
+  .catalog-hero p {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .search-wrap {
+    padding-inline: 14px;
+    margin-top: -35px;
+  }
+  .catalog-search {
+    padding: 18px;
+    border-radius: 14px;
+    gap: 14px;
+  }
+  .catalog-search .search-main {
+    font-size: 15px;
+  }
+  .catalog-search .search-main input {
+    font-size: 16px;
+    min-width: 0;
+    padding-inline: 12px;
+    height: 46px;
+  }
+  .catalog-search > .button {
+    background: #092f40;
+    min-height: 44px;
+  }
+  .catalog-search .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+    padding-top: 16px;
+  }
+  .catalog-search .filters label {
+    font-size: 12px;
+    margin-bottom: 0;
+  }
+  .catalog-search .filters select {
+    min-width: 0;
+    font-size: 13px;
+    min-height: 42px;
+  }
+  .catalog-search .sort-filter {
+    grid-column: 1 / -1;
+  }
+  .catalog-results {
+    padding-inline: 15px;
+    padding-block: 24px 28px;
+    scroll-margin-top: 80px;
+  }
+  .catalog-results .section-heading {
+    display: block;
+    margin-bottom: 18px;
+    padding-inline: 4px;
+  }
+  .catalog-results .section-heading h2 {
+    font-size: 23px;
+    margin-block: 8px;
+  }
+  .catalog-results .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.13em;
+  }
+  .catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+  .compact-part {
+    border-radius: 10px;
+  }
+  .compact-part .part-body {
+    padding: 7px 9px 10px;
+  }
+  .compact-part .part-body h3 {
+    font-size: 14px;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+  .compact-part .part-body p {
+    font-size: 11px;
+  }
+  .compact-part .price {
+    font-size: clamp(18px, 5.8vw, 24px);
+  }
+  .compact-part .demo-label {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+  .compact-part .image-label {
+    top: 6px;
+    left: 6px;
+    padding: 3px 6px;
+    font-size: 9px;
+  }
+  .compact-part .image-placeholder {
+    min-height: 0;
+    padding: 12px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .callout {
+    width: calc(100% - 28px);
+    margin-inline: 14px;
+    margin-bottom: 28px;
+    padding: 20px 18px;
+    border-radius: 14px;
+    background: #dff3ec;
+  }
+  .callout h2 {
+    font-size: 23px;
+    margin-bottom: 8px;
+  }
+  .callout p {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .callout .button {
+    margin-top: 16px;
+    background: #092f40;
+  }
+  .footer-grid .wordmark {
+    font-size: 34px;
+  }
+  .footer-grid p {
+    margin-top: 14px;
+    line-height: 1.5;
+  }
+  .footer-grid nav {
+    font-size: 13px;
+    gap: 14px 22px;
+  }
+  .footer-grid nav .text-link {
+    font-size: 13px;
+    text-align: left;
+  }
+}

@@ -9,7 +9,7 @@ import { errorText, slug } from './client';
   selector: 'auto-part-card',
   standalone: true,
   imports: [CommonModule, RouterLink],
-  template: ` <article class="part-card">
+  template: ` <article class="part-card" [class.compact-part]="compact">
     <a class="part-image" [routerLink]="['/piezas', part.id, slug(part.name)]">
       @if (part.media?.[0] || part.legacyPhoto; as photo) {
         <img
@@ -37,7 +37,7 @@ import { errorText, slug } from './client';
         {{ part.vehicle?.make }} {{ part.vehicle?.model }}
         {{ part.vehicle?.year }}
       </p>
-      @if (part.details?.description) {
+      @if (!compact && part.details?.description) {
         <p class="part-description">{{ part.details.description }}</p>
       }
       <div class="price">
@@ -50,17 +50,20 @@ import { errorText, slug } from './client';
       <p class="availability">
         {{ availability(part.availability) }}
       </p>
-      <a
-        class="store-link"
-        [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
-        >{{ part.store.name }} <span>Correo verificado</span></a
-      >
-      <p class="muted">{{ part.store.commune }}, Santiago</p>
+      @if (!compact) {
+        <a
+          class="store-link"
+          [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
+          >{{ part.store.name }} <span>Correo verificado</span></a
+        >
+        <p class="muted">{{ part.store.commune }}, Santiago</p>
+      }
     </div>
   </article>`,
 })
 export class PartCard {
   @Input({ required: true }) part: any;
+  @Input() compact = false;
   slug = slug;
   condition = conditionLabel;
   availability = availabilityLabel;

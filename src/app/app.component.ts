@@ -191,9 +191,6 @@ import { RequestFeedback } from './automotive/request-feedback';
           </button>
         </nav>
       </div>
-      <div class="container footer-bottom">
-        Coordina la compra y el retiro directamente con cada negocio.
-      </div>
     </footer>
     @if (consent()) {
       <aside
