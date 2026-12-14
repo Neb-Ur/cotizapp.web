@@ -228,8 +228,10 @@ export class AppComponent {
   title = inject(Title);
   menu = signal(false);
   isCatalogRoute() {
-    return ['/', '/buscar', '/repuestos'].includes(
-      this.router.url.split(/[?#]/)[0],
+    const path = this.router.url.split(/[?#]/)[0];
+    return (
+      ['/', '/buscar', '/repuestos'].includes(path) ||
+      /^\/(piezas|autos|negocios)\//.test(path)
     );
   }
   consent = signal(false);

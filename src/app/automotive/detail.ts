@@ -17,8 +17,29 @@ import { AsyncPage, PartCard } from './shared';
         {{ error() }} <button (click)="load()">Reintentar</button>
       </div>
     }
-    @if (busy()) {
-      <p role="status">Cargando publicación…</p>
+    @if (busy() && !item()) {
+      <div
+        class="detail-loading"
+        role="status"
+        aria-label="Cargando publicación"
+      >
+        <span class="loading-sr-only">Cargando publicación…</span>
+        <div aria-hidden="true">
+          <div class="detail-grid">
+            <div class="detail-photo-skeleton skeleton-block"></div>
+            <div class="detail-info-skeleton">
+              <div class="skeleton-block skeleton-line"></div>
+              <div class="skeleton-block skeleton-title"></div>
+              <div class="skeleton-block skeleton-price"></div>
+              <div class="skeleton-block skeleton-line"></div>
+              <div class="skeleton-block detail-text-skeleton"></div>
+              <div class="skeleton-block detail-text-skeleton"></div>
+              <div class="skeleton-block detail-action-skeleton"></div>
+            </div>
+          </div>
+          <div class="skeleton-block detail-contact-skeleton"></div>
+        </div>
+      </div>
     }
     @if (item(); as value) {
       @if (value.demo || value.store?.demo) {
@@ -231,10 +252,19 @@ export class DetailPage extends AsyncPage implements OnInit {
   store = signal<any>(null);
   kind = 'piezas';
   slug = slug;
+  constructor() {
+    super();
+    this.busy.set(true);
+  }
   ngOnInit() {
     this.route.params.subscribe(() => {
+      this.item.set(null);
+      this.store.set(null);
       this.kind = this.route.snapshot.url[0]?.path || 'piezas';
-      if (typeof window !== 'undefined') void this.load();
+      if (typeof window !== 'undefined') {
+        this.busy.set(false);
+        void this.load();
+      }
     });
   }
   async load() {
@@ -361,6 +391,10 @@ export class DirectoryPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   stores = signal<any[]>([]);
   slug = slug;
+  constructor() {
+    super();
+    this.busy.set(true);
+  }
   ngOnInit() {
     if (typeof window !== 'undefined')
       void this.task(async () =>
