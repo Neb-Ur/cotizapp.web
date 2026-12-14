@@ -497,11 +497,31 @@ export function businessLink(value: any) {
   }
   return link;
 }
+export function businessLocation(value: any) {
+  if (value == null) return null;
+  requireFields(
+    typeof value === 'object' &&
+      !Array.isArray(value) &&
+      typeof value.latitude === 'number' &&
+      Number.isFinite(value.latitude) &&
+      typeof value.longitude === 'number' &&
+      Number.isFinite(value.longitude) &&
+      Math.abs(value.latitude) <= 90 &&
+      Math.abs(value.longitude) <= 180,
+    'La ubicación GPS no es válida. Vuelve a capturarla o escribe la dirección.',
+  );
+  return {
+    latitude: Math.round(value.latitude * 1e6) / 1e6,
+    longitude: Math.round(value.longitude * 1e6) / 1e6,
+  };
+}
+
 export function businessInput(input: any) {
   requireFields(
     input?.agreed === true && input?.authority === true,
     'Acepta las condiciones y confirma que representas al negocio.',
   );
+  const location = businessLocation(input.location);
   const responsibleName = text(input.responsibleName, 100),
     responsibleRut = rut(input.responsibleRut),
     name = text(input.name, 160),
@@ -512,7 +532,7 @@ export function businessInput(input: any) {
   requireFields(
     responsibleName.length >= 3 &&
       name.length >= 2 &&
-      address.length >= 5 &&
+      (address.length >= 5 || location) &&
       COMMUNES.includes(commune) &&
       city.length >= 2 &&
       contactPhone,
@@ -526,6 +546,7 @@ export function businessInput(input: any) {
   return {
     responsibleName,
     responsibleRut,
+    location,
     name,
     address,
     commune,

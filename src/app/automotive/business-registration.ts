@@ -4,9 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
+import { BusinessLocationInput } from './business-location';
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, BusinessLocationInput],
   template: ` <section class="container section auth-width">
     <span class="eyebrow">Desarmadurías y tiendas de repuestos</span>
     <h1>Crea tu negocio</h1>
@@ -135,18 +136,19 @@ import { AsyncPage } from './shared';
           <label
             >Dirección del negocio<input
               name="address"
-              required
+              [required]="!value.location"
               minlength="5"
               maxlength="300"
               autocomplete="street-address"
               [(ngModel)]="value.address"
           /></label>
+          <business-location-input [(location)]="value.location" />
           <label class="check"
             ><input
               name="publicAddress"
               type="checkbox"
               [(ngModel)]="value.publicAddress"
-            />Mostrar la dirección en la ficha pública</label
+            />Mostrar dirección y ubicación en la ficha pública</label
           >
           <label
             >Comuna<select name="commune" required [(ngModel)]="value.commune">
@@ -212,6 +214,7 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
     name: '',
     type: 'desarmaduria',
     address: '',
+    location: null,
     city: 'Santiago',
     publicAddress: true,
     commune: '',

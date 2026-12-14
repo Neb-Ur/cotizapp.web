@@ -22,6 +22,7 @@ import { AutoClient, uid } from './client';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
+import { BusinessLocationInput } from './business-location';
 
 @Component({
   standalone: true,
@@ -32,6 +33,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
     A11yModule,
     InventorySelect,
     LoosePartsEditor,
+    BusinessLocationInput,
   ],
   template: `<section class="container section">
     <div class="section-heading">
@@ -486,7 +488,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
                   <label
                     >Dirección del negocio<input
                       name="profileAddress"
-                      required
+                      [required]="!profile.location"
                       minlength="5"
                       maxlength="300"
                       autocomplete="street-address"
@@ -501,6 +503,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
                       [(ngModel)]="profile.link"
                   /></label>
                 </div>
+                <business-location-input [(location)]="profile.location" />
                 <label class="check"
                   ><input
                     type="checkbox"
@@ -513,7 +516,7 @@ import { LoosePartsEditor } from './loose-parts-editor';
                     type="checkbox"
                     name="profilePublicAddress"
                     [(ngModel)]="profile.publicAddress"
-                  />Mostrar la dirección en la ficha pública</label
+                  />Mostrar dirección y ubicación en la ficha pública</label
                 >
                 <label
                   >Publicación del negocio<select
@@ -1292,7 +1295,8 @@ export class InventoryPage extends AsyncPage implements OnInit {
       city: store.city || 'Santiago',
       commune: store.commune,
       address: store.private.address || store.profile.address || '',
-      publicAddress: !!store.profile.address,
+      location: store.private.location || store.profile.location || null,
+      publicAddress: !!(store.profile.address || store.profile.location),
       link: store.profile.link || '',
       whatsapp: !!store.profile.whatsapp,
       status: store.status,

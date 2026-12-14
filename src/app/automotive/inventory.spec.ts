@@ -166,3 +166,17 @@ it('shows business information first and edits contact and location without obso
   expect(page.profile.phone).toBe('56912345678');
   expect(page.editingProfile).toBe(false);
 });
+it('sends captured GPS and its publication choice when saving an existing business', async () => {
+  page.openProfileEditor();
+  const point = { latitude: -33.51, longitude: -70.75 };
+  page.profile.location = point;
+  page.profile.publicAddress = false;
+  request.mockClear();
+  await page.saveProfile();
+  expect(request).toHaveBeenCalledWith(
+    '/inventory/profile',
+    'PUT',
+    expect.objectContaining({ location: point, publicAddress: false }),
+    true,
+  );
+});

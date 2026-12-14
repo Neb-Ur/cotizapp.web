@@ -1985,3 +1985,68 @@ test("a shared reference vehicle creates multiple standalone pieces with quantit
     0,
   );
 });
+
+test("business GPS coordinates persist privately, publish only with consent, and reject invalid points", async (t) => {
+  const { service, actors } = await fixture(t);
+  const point = { latitude: -33.51012345, longitude: -70.75098765 };
+  const created = await service.registerBusiness(
+    actors.buyer,
+    business({ address: "", location: point, publicAddress: false }),
+  );
+  let own = (await service.inventory(actors.buyer)).store;
+  const rounded = { latitude: -33.510123, longitude: -70.750988 };
+  assert.deepEqual(own.private.location, rounded);
+  assert.equal((await service.store(created.storeId)).profile.location, null);
+  const input = {
+    ...business(),
+    address: "",
+    location: point,
+    revision: own.revision,
+    publicAddress: true,
+  };
+  for (const location of [
+    { latitude: 91, longitude: 0 },
+    { latitude: 0 },
+    { latitude: "0", longitude: 0 },
+    { latitude: NaN, longitude: 0 },
+    [],
+  ]) {
+    await assert.rejects(
+      service.saveProfile(actors.buyer, { ...input, location }),
+      { code: "FIELDS_REQUIRED" },
+    );
+  }
+  assert.equal(
+    (await service.inventory(actors.buyer)).store.revision,
+    own.revision,
+  );
+  await service.saveProfile(actors.buyer, input);
+  assert.deepEqual(
+    (await service.store(created.storeId)).profile.location,
+    rounded,
+  );
+  own = (await service.inventory(actors.buyer)).store;
+  await service.saveProfile(actors.buyer, {
+    ...input,
+    revision: own.revision,
+    location: undefined,
+    publicAddress: false,
+  });
+  own = (await service.inventory(actors.buyer)).store;
+  assert.deepEqual(own.private.location, rounded);
+  const publicStore = await service.store(created.storeId);
+  assert.equal(publicStore.profile.location, null);
+  assert.ok(!JSON.stringify(publicStore).includes("-33.510123"));
+  await service.saveProfile(actors.buyer, {
+    ...input,
+    address: "Dirección manual 123",
+    revision: own.revision,
+    location: null,
+    publicAddress: true,
+  });
+  assert.equal((await service.store(created.storeId)).profile.location, null);
+  assert.equal(
+    (await service.store(created.storeId)).profile.address,
+    "Dirección manual 123",
+  );
+});

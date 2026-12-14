@@ -3,6 +3,7 @@ import type pg from 'pg';
 import {
   TERMS_VERSION,
   businessInput,
+  businessLocation,
   businessLink,
   COMMUNES,
   MAKES,
@@ -178,6 +179,7 @@ export class AutoService {
         status = a.verified ? 'activo' : 'pendiente_activacion';
       const profile = {
         address: data.publicAddress ? data.address : '',
+        location: data.publicAddress ? data.location : null,
         link: data.link,
         whatsapp: data.whatsapp,
       };
@@ -195,6 +197,7 @@ export class AutoService {
           profile,
           {
             address: data.address,
+            location: data.location,
             registrationHash: fingerprint,
             businessTermsVersion: 'business-2026-12-05',
           },
@@ -853,25 +856,29 @@ export class AutoService {
         input.address ?? s.auto_private.address ?? s.auto_profile.address,
         300,
       );
+      const location = businessLocation(
+        input.location === undefined ? s.auto_private.location : input.location,
+      );
+      const publishLocation =
+        input.publicAddress === undefined
+          ? !!(s.auto_profile.address || s.auto_profile.location)
+          : input.publicAddress === true;
       const requestedPhone = phone(input.phone);
       requireFields(
         name.length >= 2 && ['desarmaduria', 'repuestera'].includes(type),
         'Completa el nombre y tipo de negocio.',
       );
       requireFields(
-        city.length >= 2 && COMMUNES.includes(commune) && address.length >= 5,
+        city.length >= 2 &&
+          COMMUNES.includes(commune) &&
+          (address.length >= 5 || location),
         'Completa la ciudad, comuna y dirección del negocio.',
       );
       requireFields(requestedPhone, 'Indica el teléfono del negocio.');
       const profile = {
         ...s.auto_profile,
-        address: (
-          input.publicAddress === undefined
-            ? !!s.auto_profile.address
-            : input.publicAddress === true
-        )
-          ? address
-          : '',
+        address: publishLocation ? address : '',
+        location: publishLocation ? location : null,
         link: businessLink(input.link ?? s.auto_profile.link),
         whatsapp:
           typeof input.whatsapp === 'boolean'
@@ -881,7 +888,7 @@ export class AutoService {
       delete profile.hours;
       delete profile.pickup;
       delete profile.brands;
-      const privateData = { ...s.auto_private, address };
+      const privateData = { ...s.auto_private, address, location };
       delete privateData.pendingPhone;
       await c.query(
         'UPDATE findi.stores SET business_name=$2,business_type=$3,city=$4,commune=$5,public_phone=$6,auto_profile=$7,auto_private=$8,auto_status=$9,auto_revision=auto_revision+1 WHERE id=$1',

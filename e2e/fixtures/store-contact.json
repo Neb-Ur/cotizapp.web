@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "data": {
+    "id": "2333934a-a0df-44b4-9b26-62079528e5ad",
+    "name": "Puerta delantera izquierda",
+    "system": "Carrocería",
+    "partNumber": "DEMO-KUV-PUERTA-2021",
+    "price": 175000,
+    "stock": 1,
+    "condition": "nuevo",
+    "state": "publicado",
+    "availability": "disponible",
+    "confirmedAt": "2026-12-09T16:16:10.513Z",
+    "details": {
+      "description": "DEMO: pieza ficticia, sin venta ni retiro real. Foto sintética generada con IA; no acredita compatibilidad. Pieza nueva de ejemplo, sin instalación. Referencia de prueba Mahindra KUV100 2021; confirmar versión, medidas y aplicación exacta. La imagen es sintética e ilustrativa, no acredita compatibilidad entre años."
+    },
+    "vehicle": { "make": "Mahindra", "model": "KUV100", "year": 2021 },
+    "donor": null,
+    "store": {
+      "id": "96e9d9f5-c1a6-4676-9b3c-f3846c377408",
+      "name": "DEMO · Tienda de repuestos de prueba",
+      "demo": true,
+      "type": "repuestera",
+      "commune": "Maipú",
+      "city": "Santiago",
+      "phone": "56912345678",
+      "verified": false,
+      "emailVerified": true,
+      "profile": {
+        "demo": true,
+        "link": "",
+        "address": "Dirección de prueba 123",
+        "whatsapp": true,
+        "location": { "latitude": -33.51, "longitude": -70.75 }
+      },
+      "revision": 3
+    },
+    "media": [
+      {
+        "id": "635e1ff6-3973-41e1-9a20-c88660e8e2c5",
+        "url": "https://pub-2e849653aba84af8958b9be3963f820d.r2.dev/automotriz/96e9d9f5-c1a6-4676-9b3c-f3846c377408/pieza/2333934a-a0df-44b4-9b26-62079528e5ad/83652f49-e69f-4f9f-a6b2-f4daf88876d8/detalle.webp",
+        "thumbnail_url": "https://pub-2e849653aba84af8958b9be3963f820d.r2.dev/automotriz/96e9d9f5-c1a6-4676-9b3c-f3846c377408/pieza/2333934a-a0df-44b4-9b26-62079528e5ad/83652f49-e69f-4f9f-a6b2-f4daf88876d8/miniatura.webp"
+      },
+      {
+        "id": "fixture-2",
+        "url": "https://pub-2e849653aba84af8958b9be3963f820d.r2.dev/automotriz/96e9d9f5-c1a6-4676-9b3c-f3846c377408/pieza/2333934a-a0df-44b4-9b26-62079528e5ad/83652f49-e69f-4f9f-a6b2-f4daf88876d8/detalle.webp",
+        "thumbnail_url": "https://pub-2e849653aba84af8958b9be3963f820d.r2.dev/automotriz/96e9d9f5-c1a6-4676-9b3c-f3846c377408/pieza/2333934a-a0df-44b4-9b26-62079528e5ad/83652f49-e69f-4f9f-a6b2-f4daf88876d8/miniatura.webp"
+      },
+      {
+        "id": "fixture-3",
+        "url": "https://pub-2e849653aba84af8958b9be3963f820d.r2.dev/automotriz/96e9d9f5-c1a6-4676-9b3c-f3846c377408/pieza/2333934a-a0df-44b4-9b26-62079528e5ad/83652f49-e69f-4f9f-a6b2-f4daf88876d8/detalle.webp",
+        "thumbnail_url": "https://pub-2e849653aba84af8958b9be3963f820d.r2.dev/automotriz/96e9d9f5-c1a6-4676-9b3c-f3846c377408/pieza/2333934a-a0df-44b4-9b26-62079528e5ad/83652f49-e69f-4f9f-a6b2-f4daf88876d8/miniatura.webp"
+      }
+    ],
+    "legacyPhoto": null
+  }
+}

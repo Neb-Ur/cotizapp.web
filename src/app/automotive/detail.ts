@@ -1,16 +1,21 @@
 import { conditionLabel, availabilityLabel } from './piece-fields';
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { setPageMeta } from './seo';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AutoClient, slug } from './client';
 import { AsyncPage, PartCard } from './shared';
+import { StoreContact } from './store-contact';
+import { A11yModule } from '@angular/cdk/a11y';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, PartCard],
-  template: `<section class="container section">
+  imports: [CommonModule, RouterLink, PartCard, StoreContact, A11yModule],
+  template: `<section
+    class="container section product-detail"
+    [class.has-contact-bar]="kind === 'piezas' && store()?.phone"
+  >
     <a class="back-link" routerLink="/buscar">← Volver a buscar</a>
     @if (error()) {
       <div role="alert" class="alert error">
@@ -49,21 +54,45 @@ import { AsyncPage, PartCard } from './shared';
       }
       @if (kind === 'piezas') {
         <div class="detail-grid">
-          <div class="gallery">
-            @for (photo of value.media; track photo.id) {
-              <a [href]="photo.url" target="_blank" rel="noopener"
-                ><img [src]="photo.url" [alt]="value.name"
-              /></a>
-            }
-            @if (!value.media.length && value.legacyPhoto) {
-              <img [src]="value.legacyPhoto.url" [alt]="value.name" />
-            }
-            @if (!value.media.length && !value.legacyPhoto) {
+          <div class="gallery product-gallery">
+            @if (photos().length) {
+              <a
+                class="product-main-photo"
+                [href]="photos()[selectedPhoto()].url"
+                (click)="$event.preventDefault(); expanded.set(true)"
+                aria-label="Ampliar foto del producto"
+              >
+                <img
+                  [src]="photos()[selectedPhoto()].url"
+                  [alt]="value.name + ', foto ' + (selectedPhoto() + 1)"
+                />
+                <span class="photo-expand"
+                  ><img src="/assets/icons/arrows-out.svg" alt=""
+                /></span>
+              </a>
+              @if (photos().length > 1) {
+                <div class="product-thumbnails" aria-label="Fotos del producto">
+                  @for (photo of photos(); track $index) {
+                    <button
+                      type="button"
+                      [class.selected]="selectedPhoto() === $index"
+                      [attr.aria-pressed]="selectedPhoto() === $index"
+                      [attr.aria-label]="'Ver foto ' + ($index + 1)"
+                      (click)="selectedPhoto.set($index)"
+                    >
+                      <img [src]="photo.thumb || photo.url" alt="" />
+                    </button>
+                  }
+                </div>
+              }
+            } @else {
               <div class="image-placeholder large">Sin foto de esta pieza</div>
             }
           </div>
           <article>
-            <span class="eyebrow">{{ condition(value.condition) }}</span>
+            <span class="piece-condition">{{
+              condition(value.condition)
+            }}</span>
             <h1>{{ value.name }}</h1>
             <p class="detail-price">
               {{
@@ -72,17 +101,34 @@ import { AsyncPage, PartCard } from './shared';
                   : 'Consultar precio'
               }}
             </p>
-            <p>
-              {{ availability(value.availability) }} · {{ value.stock }}
-              {{ value.stock === 1 ? 'unidad' : 'unidades' }}
-            </p>
-            <p class="muted">
-              Publicación actualizada:
-              {{ value.confirmedAt | date: 'dd/MM/yyyy' }}
-            </p>
+            <div class="product-facts">
+              <span
+                ><img
+                  src="/assets/icons/stack.svg"
+                  alt=""
+                  class="contact-icon"
+                /><strong>{{ availability(value.availability) }}</strong></span
+              >
+              <span
+                >{{ value.stock }}
+                {{ value.stock === 1 ? 'unidad' : 'unidades' }}</span
+              >
+              <span
+                ><img
+                  src="/assets/icons/calendar-blank.svg"
+                  alt=""
+                  class="contact-icon"
+                />Actualizada:
+                {{ value.confirmedAt | date: 'dd/MM/yyyy' }}</span
+              >
+            </div>
             @if (value.partNumber) {
-              <p>
-                Referencia: <strong>{{ value.partNumber }}</strong>
+              <p class="product-reference">
+                <img
+                  src="/assets/icons/tag.svg"
+                  alt=""
+                  class="contact-icon"
+                />Referencia: <strong>{{ value.partNumber }}</strong>
               </p>
             }
             @if (value.details.vin) {
@@ -109,7 +155,8 @@ import { AsyncPage, PartCard } from './shared';
                 </p>
               </div>
             }
-            <div class="info-block">
+            <div class="info-block vehicle-reference">
+              <img src="/assets/icons/car.svg" alt="" class="contact-icon" />
               <strong>Vehículo de referencia</strong>
               <p>
                 {{ value.vehicle?.make }} {{ value.vehicle?.model }}
@@ -119,8 +166,42 @@ import { AsyncPage, PartCard } from './shared';
                 Confirma con el negocio que esta pieza sirve para tu vehículo.
               </p>
             </div>
+            @if (store(); as business) {
+              <store-contact
+                [business]="business"
+                [message]="message()"
+                [sticky]="true"
+                (contact)="client.event('contact', business.id)"
+              />
+            }
           </article>
         </div>
+        @if (expanded()) {
+          <div
+            class="photo-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Foto ampliada del producto"
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true"
+            (click)="expanded.set(false)"
+          >
+            <button
+              type="button"
+              class="photo-close"
+              aria-label="Cerrar foto ampliada"
+              (click)="expanded.set(false)"
+              cdkFocusInitial
+            >
+              <img src="/assets/icons/x.svg" alt="" />
+            </button>
+            <img
+              [src]="photos()[selectedPhoto()].url"
+              [alt]="value.name"
+              (click)="$event.stopPropagation()"
+            />
+          </div>
+        }
       } @else if (kind === 'autos') {
         <span class="eyebrow">Auto donante · Piezas por consultar</span>
         <h1>{{ value.make }} {{ value.model }} {{ value.year }}</h1>
@@ -185,58 +266,19 @@ import { AsyncPage, PartCard } from './shared';
           }
         </div>
       }
-      @if (store(); as business) {
-        <aside class="contact-panel">
-          <div>
-            <span class="eyebrow"
-              >Contacto comercial · {{ business.city }}</span
-            >
-            <h2>
-              <a
-                [routerLink]="['/negocios', business.id, slug(business.name)]"
-                >{{ business.name }}</a
-              >
-            </h2>
-            <p>✓ Correo verificado · {{ business.commune }}</p>
-            @if (business.profile.address) {
-              <p>{{ business.profile.address }}</p>
-            }
-          </div>
-          <div class="actions">
-            @if (business.profile.whatsapp && business.phone) {
-              <a
-                class="button whatsapp"
-                [href]="whatsapp(business)"
-                target="_blank"
-                rel="noopener"
-                (click)="client.event('contact', business.id)"
-                >Consultar por WhatsApp</a
-              >
-            }
-            @if (business.phone) {
-              <a
-                class="button secondary"
-                [href]="'tel:+' + business.phone"
-                (click)="client.event('contact', business.id)"
-                >Llamar: +{{ business.phone }}</a
-              >
-            }
-            <button class="text-link" (click)="copyContact(business)">
-              Copiar contacto y consulta
-            </button>
-          </div>
-          <small
-            >El responsable verificó su correo. Trovio no certifica su identidad
-            ni el estado de las piezas. Confirma condición, aplicación y
-            disponibilidad de la pieza directamente.</small
-          >
-        </aside>
+      @if (kind !== 'piezas' && store()) {
+        <store-contact
+          [business]="store()"
+          [message]="message()"
+          (contact)="client.event('contact', store().id)"
+        />
       }
       @if (notice()) {
         <p role="status" class="alert success">{{ notice() }}</p>
       }
       <button class="text-link" (click)="report()">
-        Reportar un problema con esta publicación
+        <img src="/assets/icons/flag.svg" alt="" class="contact-icon" />Reportar
+        un problema con esta publicación
       </button>
     }
   </section>`,
@@ -250,6 +292,19 @@ export class DetailPage extends AsyncPage implements OnInit {
   router = inject(Router);
   item = signal<any>(null);
   store = signal<any>(null);
+  selectedPhoto = signal(0);
+  expanded = signal(false);
+  photos() {
+    const value = this.item();
+    return value?.media?.length
+      ? value.media
+      : value?.legacyPhoto
+        ? [value.legacyPhoto]
+        : [];
+  }
+  @HostListener('document:keydown.escape') closePhoto() {
+    this.expanded.set(false);
+  }
   kind = 'piezas';
   slug = slug;
   constructor() {
@@ -259,6 +314,8 @@ export class DetailPage extends AsyncPage implements OnInit {
   ngOnInit() {
     this.route.params.subscribe(() => {
       this.item.set(null);
+      this.selectedPhoto.set(0);
+      this.expanded.set(false);
       this.store.set(null);
       this.kind = this.route.snapshot.url[0]?.path || 'piezas';
       if (typeof window !== 'undefined') {
