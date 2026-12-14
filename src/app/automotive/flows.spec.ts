@@ -110,7 +110,7 @@ it('keeps a saved business registration and offers email verification when sendi
   const api: any = client();
   api.user.set(null);
   api.profile.set(null);
-  api.register = vi.fn().mockImplementation(async () => {
+  api.createBusinessAccount = vi.fn().mockImplementation(async () => {
     api.user.set({ uid: 'new', email: 'new@example.test' });
     api.profile.set({ accepted: true, verified: false });
   });

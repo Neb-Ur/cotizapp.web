@@ -10,10 +10,9 @@ import { BusinessLocationInput } from './business-location';
   imports: [CommonModule, FormsModule, RouterLink, BusinessLocationInput],
   template: ` <section class="container section auth-width">
     <span class="eyebrow">Desarmadurías y tiendas de repuestos</span>
-    <h1>Crea tu negocio</h1>
+    <h1>Registra tu negocio</h1>
     <p>
       Registra tu negocio y verifica tu correo para empezar a publicar.
-      Administración puede bloquear o desbloquear negocios ante problemas.
     </p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
@@ -245,12 +244,10 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
   async submit() {
     await this.task(async () => {
       if (!this.client.user())
-        await this.client.register(
+        await this.client.createBusinessAccount(
           this.email,
           this.password,
           this.value.responsibleName,
-          '/mi-negocio',
-          false,
         );
       else if (!this.client.profile()?.accepted)
         await this.client.acceptTerms(this.value.responsibleName);

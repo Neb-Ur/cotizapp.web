@@ -13,13 +13,11 @@ import { AsyncPage } from './shared';
     <div class="panel">
       <h1>
         {{
-          mode === 'register'
-            ? 'Crea tu cuenta'
-            : mode === 'recover'
-              ? 'Recupera tu acceso'
-              : mode === 'verify'
-                ? 'Verifica tu correo'
-                : 'Qué bueno tenerte de vuelta'
+          mode === 'recover'
+            ? 'Recupera tu acceso'
+            : mode === 'verify'
+              ? 'Verifica tu correo'
+              : 'Qué bueno tenerte de vuelta'
         }}
       </h1>
       @if (error()) {
@@ -72,15 +70,6 @@ import { AsyncPage } from './shared';
       } @else {
         <form (ngSubmit)="submit()" #form="ngForm">
           <fieldset [disabled]="busy()">
-            @if (mode === 'register') {
-              <label
-                >Nombre o alias<input
-                  name="name"
-                  [(ngModel)]="name"
-                  maxlength="100"
-                  autocomplete="name"
-              /></label>
-            }
             <label
               >Correo electrónico<input
                 name="email"
@@ -97,33 +86,9 @@ import { AsyncPage } from './shared';
                   name="password"
                   type="password"
                   required
-                  [minlength]="mode === 'register' ? 10 : 1"
                   [(ngModel)]="password"
-                  [autocomplete]="
-                    mode === 'register' ? 'new-password' : 'current-password'
-                  "
+                  autocomplete="current-password"
               /></label>
-            }
-            @if (mode === 'register') {
-              <p class="muted">
-                Usa al menos diez caracteres. Puedes buscar sin cuenta; tu
-                cuenta te permite administrar tus datos y tu negocio.
-              </p>
-              <label class="check"
-                ><input
-                  name="terms"
-                  type="checkbox"
-                  required
-                  [(ngModel)]="terms"
-                />Acepto los
-                <a routerLink="/terminos-condiciones" target="_blank"
-                  >términos</a
-                >
-                y la
-                <a routerLink="/privacidad" target="_blank"
-                  >política de privacidad</a
-                >.</label
-              >
             }
             @if (mode === 'login') {
               <label class="check"
@@ -138,11 +103,9 @@ import { AsyncPage } from './shared';
               {{
                 busy()
                   ? 'Un momento…'
-                  : mode === 'register'
-                    ? 'Crear cuenta'
-                    : mode === 'recover'
-                      ? 'Enviar instrucciones'
-                      : 'Ingresar'
+                  : mode === 'recover'
+                    ? 'Enviar instrucciones'
+                    : 'Ingresar'
               }}
             </button>
           </fieldset>
@@ -152,10 +115,7 @@ import { AsyncPage } from './shared';
             >Olvidé mi contraseña</a
           >
           <p>
-            ¿Primera vez?
-            <a routerLink="/registro" [queryParams]="{ next: next }"
-              >Crear cuenta</a
-            >
+            <a routerLink="/registro">Registra tu negocio</a>
           </p>
         } @else {
           <a routerLink="/login" [queryParams]="{ next: next }"
@@ -164,10 +124,6 @@ import { AsyncPage } from './shared';
         }
       }
     </div>
-    <p class="muted">
-      ¿Quieres publicar un negocio?
-      <a routerLink="/publicar-mi-negocio">Crea tu negocio</a>.
-    </p>
   </section>`,
 })
 export class AccessPage extends AsyncPage implements OnInit {
@@ -178,9 +134,7 @@ export class AccessPage extends AsyncPage implements OnInit {
   next = '/cuenta';
   email = '';
   password = '';
-  name = '';
   newEmail = '';
-  terms = false;
   remember = true;
   cooldown = signal(0);
   ngOnInit() {
@@ -198,36 +152,23 @@ export class AccessPage extends AsyncPage implements OnInit {
         );
         return;
       }
-      if (this.mode === 'register') {
-        if (!this.terms) return;
-        await this.client.register(
-          this.email,
-          this.password,
-          this.name,
-          this.next,
-        );
+      await this.client.login(this.email, this.password, this.remember);
+      if (this.client.profile()?.store && !this.client.profile()?.verified) {
         await this.router.navigate(['/verificar-correo'], {
-          queryParams: { next: this.next },
+          queryParams: { next: '/mi-negocio' },
         });
-      } else {
-        await this.client.login(this.email, this.password, this.remember);
-        if (this.client.profile()?.store && !this.client.profile()?.verified) {
-          await this.router.navigate(['/verificar-correo'], {
-            queryParams: { next: '/mi-negocio' },
-          });
-          return;
-        }
-        if (
-          this.client.profile()?.store &&
-          !this.route.snapshot.queryParamMap.has('next')
-        )
-          this.next = '/mi-negocio';
-        await this.router.navigateByUrl(
-          this.client.profile()?.accepted
-            ? this.next
-            : '/cuenta?next=' + encodeURIComponent(this.next),
-        );
+        return;
       }
+      if (
+        this.client.profile()?.store &&
+        !this.route.snapshot.queryParamMap.has('next')
+      )
+        this.next = '/mi-negocio';
+      await this.router.navigateByUrl(
+        this.client.profile()?.accepted
+          ? this.next
+          : '/cuenta?next=' + encodeURIComponent(this.next),
+      );
     });
   }
   async resend() {
@@ -263,7 +204,7 @@ export class AccessPage extends AsyncPage implements OnInit {
   }
   async changeEmail() {
     await this.client.logout();
-    await this.router.navigate(['/registro'], {
+    await this.router.navigate(['/login'], {
       queryParams: { next: this.next },
     });
   }

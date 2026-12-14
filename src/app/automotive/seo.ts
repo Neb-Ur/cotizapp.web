@@ -13,7 +13,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/preguntas-frecuentes': 'Preguntas frecuentes',
   '/propiedad-intelectual': 'Fotos y derechos de contenido',
   '/login': 'Ingresa a tu cuenta',
-  '/registro': 'Crea tu cuenta',
+  '/registro': 'Registra tu desarmaduría o tienda de repuestos',
   '/recuperar-clave': 'Recupera tu contraseña',
 };
 

@@ -107,6 +107,18 @@ try {
     assert.equal(response.status, expected, `${path}: HTTP status`);
     assert.match(html, /ng-version=/, `${path}: Angular must actually render`);
     assert.match(html, /name="robots"[^>]*noindex/, `${path}: noindex`);
+    if (path === "/registro") {
+      assert.match(html, /Registra tu negocio/);
+      assert.match(html, /name="responsibleRut"/);
+      assert.match(html, /name="businessName"/);
+      assert.match(html, /value="desarmaduria"/);
+      assert.match(html, /value="repuestera"/);
+      assert.doesNotMatch(html, /Nombre o alias/);
+    }
+    if (path === "/login") {
+      assert.match(html, /href="\/registro"[^>]*>Registra tu negocio/);
+      assert.doesNotMatch(html, /Crear cuenta/);
+    }
     if (expected === 404)
       assert.match(html, /Página no encontrada/, `${path}: not-found content`);
     console.log(`PASS SSR ${path}: ${response.status}, rendered, noindex`);

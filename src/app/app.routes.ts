@@ -40,6 +40,10 @@ const accepted: CanActivateFn = async (route, state) => {
 const catalog = () => import('./automotive/catalog').then((m) => m.CatalogPage);
 const detail = () => import('./automotive/detail').then((m) => m.DetailPage);
 const access = () => import('./automotive/access').then((m) => m.AccessPage);
+const businessRegistration = () =>
+  import('./automotive/business-registration').then(
+    (m) => m.BusinessRegistrationPage,
+  );
 const info = () => import('./automotive/info').then((m) => m.InfoPage);
 export const routes: Routes = [
   { path: '', pathMatch: 'full', loadComponent: catalog },
@@ -71,7 +75,7 @@ export const routes: Routes = [
     data: { admin: true },
   },
   { path: 'login', loadComponent: access, data: { mode: 'login' } },
-  { path: 'registro', loadComponent: access, data: { mode: 'register' } },
+  { path: 'registro', loadComponent: businessRegistration },
   { path: 'recuperar-clave', loadComponent: access, data: { mode: 'recover' } },
   { path: 'verificar-correo', loadComponent: access, data: { mode: 'verify' } },
   {
@@ -83,10 +87,7 @@ export const routes: Routes = [
   { path: 'cuenta/privacidad-datos', redirectTo: 'cuenta', pathMatch: 'full' },
   {
     path: 'publicar-mi-negocio',
-    loadComponent: () =>
-      import('./automotive/business-registration').then(
-        (m) => m.BusinessRegistrationPage,
-      ),
+    loadComponent: businessRegistration,
   },
   {
     path: 'invitacion',
