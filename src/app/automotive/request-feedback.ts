@@ -4,7 +4,7 @@ import { RequestActivity } from './request-activity';
 @Component({
   selector: 'app-request-feedback',
   standalone: true,
-  template: `@if (activity.pending() || initializing) {
+  template: `@if (!suppressed && (activity.pending() || initializing)) {
     <div
       class="request-feedback"
       role="status"
@@ -21,5 +21,6 @@ import { RequestActivity } from './request-activity';
 })
 export class RequestFeedback {
   @Input() initializing = false;
+  @Input() suppressed = false;
   activity = inject(RequestActivity);
 }

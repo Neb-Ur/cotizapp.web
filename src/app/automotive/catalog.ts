@@ -158,7 +158,22 @@ import { AsyncPage, PartCard } from './shared';
         </div>
       }
       @if (busy()) {
-        <p role="status" class="empty">Buscando repuestos…</p>
+        <div role="status" aria-live="polite" aria-label="Cargando repuestos">
+          <span class="loading-sr-only">Cargando repuestos…</span>
+          <div class="card-grid catalog-grid" aria-hidden="true">
+            @for (card of skeletonCards; track card) {
+              <div class="part-card product-skeleton">
+                <div class="skeleton-image skeleton-block"></div>
+                <div class="skeleton-body">
+                  <div class="skeleton-block skeleton-title"></div>
+                  <div class="skeleton-block skeleton-line"></div>
+                  <div class="skeleton-block skeleton-price"></div>
+                  <div class="skeleton-block skeleton-line"></div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
       } @else if (!items().length) {
         <div class="empty">
           <h3>Todavía no encontramos esa pieza</h3>
@@ -284,6 +299,11 @@ export class CatalogPage extends AsyncPage implements OnInit {
   maxYear = new Date().getFullYear() + 1;
   filters: any = {};
   slug = slug;
+  readonly skeletonCards = [0, 1, 2, 3, 4, 5, 6, 7];
+  constructor() {
+    super();
+    this.busy.set(true);
+  }
   private loadSequence = 0;
   pages() {
     const last = this.page + (this.hasMore() ? 1 : 0);

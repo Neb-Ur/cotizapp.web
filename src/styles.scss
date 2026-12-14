@@ -2682,3 +2682,53 @@ select {
     text-align: left;
   }
 }
+
+.loading-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.product-skeleton {
+  pointer-events: none;
+}
+.skeleton-block {
+  background: linear-gradient(100deg, #e6ecef 25%, #f3f6f7 45%, #e6ecef 65%);
+  background-size: 240% 100%;
+  animation: product-shimmer 1.5s ease-in-out infinite;
+  border-radius: 5px;
+}
+.skeleton-image {
+  aspect-ratio: 1.45;
+  border-radius: 0;
+}
+.skeleton-body {
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.skeleton-title {
+  height: 20px;
+  width: 85%;
+}
+.skeleton-line {
+  height: 12px;
+  width: 65%;
+}
+.skeleton-price {
+  height: 28px;
+  width: 48%;
+}
+@keyframes product-shimmer {
+  to {
+    background-position: -240% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block {
+    animation: none;
+  }
+}

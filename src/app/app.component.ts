@@ -22,7 +22,10 @@ import { RequestFeedback } from './automotive/request-feedback';
     RequestFeedback,
   ],
   template: `
-    <app-request-feedback [initializing]="client.initializing()" />
+    <app-request-feedback
+      [initializing]="client.initializing()"
+      [suppressed]="isCatalogRoute()"
+    />
     <ng-template #navigationLinks>
       <a routerLink="/buscar">Buscar repuestos</a>
       <a routerLink="/negocios">Negocios</a>
@@ -224,6 +227,11 @@ export class AppComponent {
   document = inject(DOCUMENT);
   title = inject(Title);
   menu = signal(false);
+  isCatalogRoute() {
+    return ['/', '/buscar', '/repuestos'].includes(
+      this.router.url.split(/[?#]/)[0],
+    );
+  }
   consent = signal(false);
   privatePage = signal(false);
   blockedArea = signal(false);
