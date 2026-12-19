@@ -147,6 +147,8 @@ test("push validates without deploying and local releases preserve config before
   assert.doesNotMatch(deploy, /github.event_name == 'push'/);
   assert.match(deploy, /github.event_name == 'workflow_dispatch'/);
   const local = readFileSync(new URL("scripts/deploy-local.mjs", root), "utf8");
+  assert.ok(local.includes("firebase-tools@15.32.1"));
+  assert.ok(workflow.includes("firebase-tools@15.32.1"));
   let last = -1;
   for (const stage of [
     "preserve-storage-config.mjs",

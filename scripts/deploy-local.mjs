@@ -72,6 +72,11 @@ try {
   run("npm", "run", "test:ssr");
   // firebase.json builds Functions and applies hash-checked SQL migrations before upload.
   run(
+    "npm",
+    "exec",
+    "--yes",
+    "--package=firebase-tools@15.32.1",
+    "--",
     "firebase",
     "deploy",
     "--only",
