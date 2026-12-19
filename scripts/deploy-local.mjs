@@ -1,5 +1,6 @@
+import { parseEnv } from "node:util";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,6 +60,13 @@ try {
     stdio: ["ignore", "ignore", "inherit"],
   });
   run("node", "functions/scripts/preserve-storage-config.mjs");
+  // Older Firebase CLI versions discover secret bindings before loading .env.
+  const { SQL_PROVIDER } = parseEnv(
+    readFileSync(join(cwd, "functions/.env"), "utf8"),
+  );
+  if (!["neon", "cloudsql"].includes(SQL_PROVIDER))
+    throw Error("SQL_PROVIDER_INVALID");
+  env.SQL_PROVIDER = SQL_PROVIDER;
   run("npm", "run", "test:scripts");
   run("npm", "run", "build");
   run("npm", "run", "test:ssr");
