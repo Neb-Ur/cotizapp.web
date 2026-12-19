@@ -81,7 +81,7 @@ const options = JSON.parse(config.body).data;
 assert.equal(options.version, "automotive-mvp-v2");
 assert.deepEqual(
   options.sellerPlans.map((plan) => plan.monthlyClp),
-  [0, 200, 500],
+  [0, 1000, 1100],
 );
 assert.ok(options.makes.includes("Toyota"));
 assert.ok(

@@ -888,14 +888,14 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "crecimiento",
       name: "Crecimiento",
       activeLimit: 250,
-      monthlyClp: 200,
+      monthlyClp: 1000,
       available: false,
     },
     {
       id: "profesional",
       name: "Profesional",
       activeLimit: 1000,
-      monthlyClp: 500,
+      monthlyClp: 1100,
       available: false,
     },
   ]);
@@ -2282,7 +2282,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   let externalReference,
     remoteStatus = "pending",
     paymentStatus = "pending",
-    paymentAmount = 200;
+    paymentAmount = 1000;
   let creations = 0;
   const now = new Date().toISOString();
   const remote = () => ({
@@ -2295,7 +2295,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
       frequency: 1,
       frequency_type: "months",
       currency_id: "CLP",
-      transaction_amount: 200,
+      transaction_amount: 1000,
     },
   });
   service.billing = new MercadoPagoBilling(
@@ -2305,7 +2305,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
       if (path === "/preapproval/search") return Response.json({ results: [] });
       if (path === "/preapproval" && options.method === "POST") {
         const body = JSON.parse(options.body);
-        assert.equal(body.auto_recurring.transaction_amount, 200);
+        assert.equal(body.auto_recurring.transaction_amount, 1000);
         assert.equal(body.auto_recurring.currency_id, "CLP");
         assert.equal(body.status, "pending");
         externalReference = body.external_reference;
@@ -2323,7 +2323,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
             {
               preapproval_id: "remote-subscription",
               currency_id: "CLP",
-              transaction_amount: 200,
+              transaction_amount: 1000,
               debit_date: now,
               payment: { id: 1, status: paymentStatus },
             },
@@ -2364,13 +2364,13 @@ test("Mercado Pago subscription confirms the individual payment before increasin
     50,
   );
   paymentStatus = "approved";
-  paymentAmount = 500;
+  paymentAmount = 1100;
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
     50,
   );
-  paymentAmount = 200;
+  paymentAmount = 1000;
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,

@@ -10,14 +10,14 @@ export const SELLER_PLANS = [
     id: 'crecimiento',
     name: 'Crecimiento',
     activeLimit: 250,
-    monthlyClp: 200,
+    monthlyClp: 1000,
     available: false,
   },
   {
     id: 'profesional',
     name: 'Profesional',
     activeLimit: 1000,
-    monthlyClp: 500,
+    monthlyClp: 1100,
     available: false,
   },
 ] as const;
