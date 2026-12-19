@@ -1591,12 +1591,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
   async startBilling(planId: string) {
     if (!this.canEdit()) return;
     await this.task(async () => {
-      const result = await this.client.request(
-        '/inventory/billing/checkout',
-        'POST',
-        { planId },
-        true,
-      );
+      let result: any;
+      try {
+        result = await this.client.request(
+          '/inventory/billing/checkout',
+          'POST',
+          { planId },
+          true,
+        );
+      } catch (error) {
+        // The server reserves a subscription reference before calling Mercado Pago.
+        // Show the latest state so the owner can retry or cancel that reservation.
+        await this.refresh().catch(() => {});
+        throw error;
+      }
       if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
       else {
         await this.refresh();

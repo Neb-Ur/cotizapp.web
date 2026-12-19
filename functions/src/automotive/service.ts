@@ -692,13 +692,26 @@ export class AutoService {
         if (
           prior.planId === plan.id &&
           ['creating', 'pending'].includes(prior.status)
-        )
-          return prior;
-        problem(
-          'BILLING_ALREADY_EXISTS',
-          'Cancela la suscripción anterior y espera a que termine el período pagado antes de contratar otro plan.',
-          409,
-        );
+        ) {
+          if (prior.amount === plan.monthlyClp) return prior;
+          // Rotate the idempotency key only for a local, unfulfilled reservation.
+          if (
+            prior.status !== 'creating' ||
+            prior.remoteId ||
+            prior.paidUntil ||
+            (await billing.findRemote(prior))
+          )
+            return problem(
+              'BILLING_PRICE_CHANGED',
+              'Existe una suscripción con el precio anterior. Actualiza su estado antes de volver a contratar.',
+              409,
+            );
+        } else
+          problem(
+            'BILLING_ALREADY_EXISTS',
+            'Cancela la suscripción anterior y espera a que termine el período pagado antes de contratar otro plan.',
+            409,
+          );
       }
       const subscription: Subscription = {
         reference: randomUUID(),
@@ -755,15 +768,17 @@ export class AutoService {
       );
       const prior: Subscription | undefined = store.auto_private.subscription;
       if (!prior) return { subscription: null };
-      const plan = SELLER_PLANS.find(
-        (item): item is PaidPlan => item.id === prior.planId,
-      );
-      if (!plan) return problem('PLAN_INVALID', 'El plan no está disponible.');
       let next = prior.remoteId
         ? await billing.refresh(prior)
-        : await billing.create(prior, plan);
-      if (cancel && next.status !== 'cancelled')
+        : await billing.recover(prior);
+      // A failed checkout can leave a reservation without a provider subscription.
+      // Refresh and cancellation must never create a new checkout.
+      if (!next) {
+        if (!cancel) return { subscription: publicSubscription(prior) };
+        next = await billing.cancel(prior);
+      } else if (cancel && next.status !== 'cancelled') {
         next = await billing.cancel(next);
+      }
       await this.saveSubscription(c, store, next);
       return { subscription: publicSubscription(next) };
     });

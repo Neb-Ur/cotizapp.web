@@ -2393,3 +2393,49 @@ test("Mercado Pago subscription confirms the individual payment before increasin
     50,
   );
 });
+
+test("checkout replaces only unfulfilled old prices and never creates on refresh or cancel", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const prior = {
+    reference: randomUUID(),
+    planId: "crecimiento",
+    amount: 200,
+    payerEmail: actors.vendor.email,
+    status: "creating",
+  };
+  await query("UPDATE findi.stores SET auto_private=$1 WHERE id='store'", [
+    { subscription: prior },
+  ]);
+  let exists = true;
+  const posts = [];
+  service.billing = new MercadoPagoBilling("fake", async (url, options) => {
+    if (options.method === "GET")
+      return Response.json({
+        results: exists
+          ? [{ external_reference: prior.reference, id: "existing" }]
+          : [],
+      });
+    posts.push(JSON.parse(options.body));
+    return Response.json(
+      { message: "Invalid transaction_amount" },
+      { status: 400 },
+    );
+  });
+  const start = () => service.startSubscription(actors.vendor, "crecimiento");
+  await assert.rejects(start, { code: "BILLING_PRICE_CHANGED" });
+  exists = false;
+  await service.refreshSubscription(actors.vendor);
+  assert.equal(posts.length, 0);
+  for (let i = 0; i < 2; i++)
+    await assert.rejects(start, {
+      code: "BILLING_PROVIDER_ERROR",
+      message: /monto o la moneda/,
+    });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].auto_recurring.transaction_amount, 1000);
+  assert.notEqual(posts[0].external_reference, prior.reference);
+  assert.equal(posts[0].external_reference, posts[1].external_reference);
+  const cancelled = await service.refreshSubscription(actors.vendor, true);
+  assert.equal(cancelled.subscription.status, "cancelled");
+  assert.equal(posts.length, 2);
+});

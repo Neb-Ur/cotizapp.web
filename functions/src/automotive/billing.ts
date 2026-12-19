@@ -65,12 +65,74 @@ export class MercadoPagoBilling {
         503,
       );
     }
-    if (!response.ok)
-      problem(
-        'BILLING_PROVIDER_ERROR',
-        'Mercado Pago no pudo completar la operación. Verifica las credenciales, moneda y monto del plan o intenta nuevamente.',
-        502,
-      );
+    if (!response.ok) {
+      const details = (await response.json().catch(() => ({}))) as any;
+      const causes = Array.isArray(details?.cause) ? details.cause : [];
+      const reason = [
+        details?.error,
+        details?.code,
+        details?.message,
+        ...causes.flatMap((cause: any) => [cause?.code, cause?.description]),
+      ]
+        .filter((value) => typeof value === 'string')
+        .join(' ')
+        .toLowerCase();
+      const operation = path.startsWith('/preapproval/search')
+        ? 'búsqueda de suscripción'
+        : path === '/preapproval'
+          ? 'creación de suscripción'
+          : path.startsWith('/preapproval/')
+            ? 'gestión de suscripción'
+            : path.startsWith('/authorized_payments/')
+              ? 'consulta de cobros'
+              : 'consulta de pago';
+      let diagnosis = 'rechazo del proveedor';
+      let message = `Mercado Pago rechazó la ${operation} (HTTP ${response.status}).`;
+      if (
+        /both payer and collector must be real or test users|different site/.test(
+          reason,
+        )
+      ) {
+        diagnosis = 'cuentas incompatibles';
+        message =
+          'Mercado Pago requiere que el comercio y el comprador sean del mismo país y ambiente (ambos reales o ambos de prueba).';
+      } else if (
+        /rejected_by_regulations_collector_non_compliant|verification.*collector|collector.*verification/.test(
+          reason,
+        )
+      ) {
+        diagnosis = 'comercio sin verificar';
+        message =
+          'Mercado Pago requiere completar la verificación del comercio vendedor para crear suscripciones.';
+      } else if (
+        response.status === 401 ||
+        /invalid.credentials|invalid.*access.token|unauthorized use of live credentials/.test(
+          reason,
+        )
+      ) {
+        diagnosis = 'credenciales';
+        message =
+          'Mercado Pago rechazó la autenticación. Revisa el Access Token de la aplicación de Suscripciones.';
+      } else if (/amount|monto|minimum|currency|moneda/.test(reason)) {
+        diagnosis = 'monto o moneda';
+        message =
+          'Mercado Pago rechazó el monto o la moneda del plan. Revisa los límites de suscripciones en CLP.';
+      } else if (/payer|pagador|email|correo/.test(reason)) {
+        diagnosis = 'comprador';
+        message =
+          'Mercado Pago rechazó los datos del comprador. Verifica que el correo de Trovio corresponda a la cuenta pagadora.';
+      } else if (response.status === 403) {
+        diagnosis = 'permiso del comercio';
+        message =
+          'Mercado Pago no autorizó esta operación. Revisa la habilitación del producto Suscripciones y la cuenta vendedora.';
+      }
+      console.warn('BILLING_PROVIDER_ERROR', {
+        operation,
+        status: response.status,
+        diagnosis,
+      });
+      problem('BILLING_PROVIDER_ERROR', message, 502);
+    }
     return response.json();
   }
   validRemote(subscription: Subscription, remote: any) {
@@ -91,30 +153,52 @@ export class MercadoPagoBilling {
         502,
       );
   }
+  async findRemote(subscription: Subscription) {
+    let offset = 0;
+    let match: any;
+    while (true) {
+      const found = await this.request(
+        '/preapproval/search?' +
+          new URLSearchParams({
+            payer_email: subscription.payerEmail,
+            limit: '20',
+            offset: String(offset),
+          }),
+      );
+      if (!Array.isArray(found.results))
+        problem(
+          'BILLING_MISMATCH',
+          'No fue posible comprobar la suscripción existente.',
+          502,
+        );
+      for (const remote of found.results) {
+        if (remote.external_reference !== subscription.reference) continue;
+        if (match)
+          problem(
+            'BILLING_PENDING',
+            'Hay más de una solicitud en Mercado Pago. Contacta a soporte antes de contratar.',
+            409,
+          );
+        match = remote;
+      }
+      offset += found.results.length;
+      if (!found.results.length || offset >= Number(found.paging?.total || 0))
+        break;
+    }
+    return match
+      ? this.request('/preapproval/' + encodeURIComponent(match.id))
+      : null;
+  }
+  async recover(subscription: Subscription): Promise<Subscription | null> {
+    const remote = await this.findRemote(subscription);
+    if (!remote) return null;
+    const recovered = this.withCheckout(subscription, remote);
+    return recovered.status === 'pending' ? recovered : this.refresh(recovered);
+  }
   async create(subscription: Subscription, plan: PaidPlan) {
     // A reserved reference is persisted before contacting the provider. Look for it on retries.
-    const found = await this.request(
-      '/preapproval/search?' +
-        new URLSearchParams({
-          payer_email: subscription.payerEmail,
-          limit: '20',
-        }),
-    );
-    const matches = (found.results || []).filter(
-      (remote: any) => remote.external_reference === subscription.reference,
-    );
-    if (matches.length > 1)
-      problem(
-        'BILLING_PENDING',
-        'Hay más de una solicitud en Mercado Pago. Contacta a soporte antes de contratar.',
-        409,
-      );
     const remote =
-      (matches[0]
-        ? await this.request(
-            '/preapproval/' + encodeURIComponent(matches[0].id),
-          )
-        : null) ||
+      (await this.findRemote(subscription)) ||
       (await this.request(
         '/preapproval',
         'POST',
@@ -133,6 +217,9 @@ export class MercadoPagoBilling {
         },
         subscription.reference,
       ));
+    return this.withCheckout(subscription, remote);
+  }
+  private withCheckout(subscription: Subscription, remote: any): Subscription {
     this.validRemote(subscription, remote);
     let checkout: URL | undefined;
     if (remote.init_point) {
