@@ -403,59 +403,61 @@ export class DetailPage extends AsyncPage implements OnInit {
     </p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
-    }
-    @if (busy()) {
+      <button class="button secondary" (click)="load()">Reintentar</button>
+    } @else if (loading()) {
       <p role="status">Cargando negocios…</p>
+    } @else {
+      <div class="card-grid space-top">
+        @for (store of stores(); track store.id) {
+          <article class="donor-card">
+            <span class="pill">✓ Correo verificado</span>
+            <h2>
+              <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
+                store.name
+              }}</a>
+            </h2>
+            <p>
+              {{
+                store.type === 'repuestera'
+                  ? 'Tienda de repuestos'
+                  : 'Desarmaduría'
+              }}
+              · {{ store.commune }}
+            </p>
+            <p>{{ store.city }}</p>
+            <a
+              class="text-link"
+              [routerLink]="['/negocios', store.id, slug(store.name)]"
+              >Ver inventario y contacto →</a
+            >
+          </article>
+        } @empty {
+          <div class="empty">
+            <h2>Estamos incorporando negocios</h2>
+            <p>
+              El catálogo se abrirá con negocios con correo verificado e
+              inventario real.
+            </p>
+            <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
+          </div>
+        }
+      </div>
     }
-    <div class="card-grid space-top">
-      @for (store of stores(); track store.id) {
-        <article class="donor-card">
-          <span class="pill">✓ Correo verificado</span>
-          <h2>
-            <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
-              store.name
-            }}</a>
-          </h2>
-          <p>
-            {{
-              store.type === 'repuestera'
-                ? 'Tienda de repuestos'
-                : 'Desarmaduría'
-            }}
-            · {{ store.commune }}
-          </p>
-          <p>{{ store.city }}</p>
-          <a
-            class="text-link"
-            [routerLink]="['/negocios', store.id, slug(store.name)]"
-            >Ver inventario y contacto →</a
-          >
-        </article>
-      } @empty {
-        <div class="empty">
-          <h2>Estamos incorporando negocios</h2>
-          <p>
-            El catálogo se abrirá con negocios con correo verificado e
-            inventario real.
-          </p>
-          <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
-        </div>
-      }
-    </div>
   </section>`,
 })
 export class DirectoryPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   stores = signal<any[]>([]);
   slug = slug;
-  constructor() {
-    super();
-    this.busy.set(true);
-  }
+  loading = signal(true);
   ngOnInit() {
-    if (typeof window !== 'undefined')
-      void this.task(async () =>
-        this.stores.set(await this.client.request('/stores')),
-      );
+    if (typeof window !== 'undefined') void this.load();
+  }
+  async load() {
+    this.loading.set(true);
+    await this.task(async () => {
+      this.stores.set(await this.client.request('/stores'));
+    });
+    this.loading.set(false);
   }
 }

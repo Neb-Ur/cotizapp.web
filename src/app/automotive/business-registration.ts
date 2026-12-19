@@ -2,18 +2,24 @@ import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AutoClient } from './client';
+import { AutoClient, ClientError } from './client';
 import { AsyncPage } from './shared';
 import { BusinessLocationInput } from './business-location';
+import { SellerPlans } from './seller-plans';
+import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, BusinessLocationInput],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    BusinessLocationInput,
+    SellerPlans,
+  ],
   template: ` <section class="container section auth-width">
     <span class="eyebrow">Desarmadurías y tiendas de repuestos</span>
     <h1>Registra tu negocio</h1>
-    <p>
-      Registra tu negocio y verifica tu correo para empezar a publicar.
-    </p>
+    <p>Crea tu cuenta gratis y verifica tu correo para empezar a publicar.</p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
     }
@@ -33,6 +39,10 @@ import { BusinessLocationInput } from './business-location';
         }
       </div>
     } @else {
+      <section class="panel" aria-labelledby="seller-plan-title">
+        <h2 id="seller-plan-title">Planes para vendedores</h2>
+        <seller-plans [plans]="client.config()?.sellerPlans || sellerPlans" />
+      </section>
       <form class="panel" (ngSubmit)="submit()" #form="ngForm">
         <fieldset [disabled]="busy()">
           <h2>Datos del responsable</h2>
@@ -195,7 +205,7 @@ import { BusinessLocationInput } from './business-location';
             identidad o negocio certificado por Trovio.
           </p>
           <button class="button full" [disabled]="busy() || form.invalid">
-            {{ busy() ? 'Creando negocio…' : 'Crear mi negocio' }}
+            {{ busy() ? 'Creando negocio…' : 'Crear mi negocio gratis' }}
           </button>
         </fieldset>
       </form>
@@ -204,6 +214,7 @@ import { BusinessLocationInput } from './business-location';
 })
 export class BusinessRegistrationPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
+  sellerPlans = SELLER_PLANS;
   router = inject(Router);
   email = '';
   password = '';
@@ -243,6 +254,9 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
   }
   async submit() {
     await this.task(async () => {
+      const phone = this.value.phone.trim().replace(/[\s()+-]/g, '');
+      if (!/^\d{8,15}$/.test(phone) || /^(56)?0+$/.test(phone))
+        throw new ClientError('Revisa el teléfono en formato internacional.');
       if (!this.client.user())
         await this.client.createBusinessAccount(
           this.email,

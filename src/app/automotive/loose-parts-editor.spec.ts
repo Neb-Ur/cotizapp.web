@@ -160,3 +160,19 @@ it('offers the business catalog in the loose-parts editor', () => {
   expect(editor.models()).toEqual(['Modelo local']);
   expect(editor.suggestions()).toContain('Pieza especial');
 });
+
+it('prevents a publication over the free quota but permits drafts and sold stock', async () => {
+  complete();
+  editor.sellerPlan = {
+    id: 'gratis',
+    name: 'Gratis',
+    activeLimit: 50,
+    activeCount: 50,
+    monthlyClp: 0,
+    available: true,
+  };
+  expect(editor.validate(true)).toContain('50 piezas activas');
+  expect(editor.validate(false)).toBe('');
+  Object.assign(editor.rows[0], { availability: 'vendida', stock: 0 });
+  expect(editor.validate(true)).toBe('');
+});

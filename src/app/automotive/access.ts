@@ -341,7 +341,9 @@ export class AccountPage extends AsyncPage implements OnInit {
       anchor.download = 'mis-datos-trovio.json';
       anchor.click();
       URL.revokeObjectURL(url);
-      this.notice.set('Datos descargados.');
+      this.notice.set(
+        'Descarga solicitada. Confirma dónde guardar el archivo en tu navegador.',
+      );
     });
   }
   async changePassword() {

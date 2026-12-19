@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import {
   TERMS_VERSION,
+  isActiveListing,
   businessInput,
   businessLocation,
   businessLink,
@@ -26,6 +27,7 @@ import {
   effectiveAvailability,
   normalize,
 } from './domain.js';
+import { ACTIVE_SELLER_PLAN } from './seller-plans.js';
 
 export interface Actor {
   uid: string;
@@ -674,6 +676,10 @@ export class AutoService {
           responsibleRut: s.auto_responsible_rut,
         },
       },
+      sellerPlan: {
+        ...ACTIVE_SELLER_PLAN,
+        activeCount: parts.filter(isActiveListing).length,
+      },
       catalog: s.auto_private.catalog || [],
       donors: await Promise.all(
         donors.map(async (d) => ({
@@ -787,6 +793,14 @@ export class AutoService {
       await c.query('SELECT id FROM findi.stores WHERE id=$1 FOR UPDATE', [
         s.id,
       ]);
+      // All inventory mutations acquire the same store row lock. Evaluate the
+      // whole batch together so pauses and publications can be combined safely.
+      const { count: activeBefore } = await this.one(
+        "SELECT count(*)::int AS count FROM findi.auto_parts WHERE store_id=$1 AND state='publicado' AND availability='disponible' AND stock>0",
+        [s.id],
+        c,
+      );
+      let activeAfter = activeBefore;
       for (const p of parts) {
         const prior = await this.one(
           'SELECT * FROM findi.auto_parts WHERE id=$1 FOR UPDATE',
@@ -826,6 +840,9 @@ export class AutoService {
         };
         p.details = { ...prior?.details, ...p.details };
         p.details.internalCode ||= `PZA-${p.id.slice(0, 8).toUpperCase()}`;
+        activeAfter +=
+          Number(isActiveListing(p)) -
+          Number(!!prior && isActiveListing(prior));
         await c.query(
           `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,vehicle_make,vehicle_model,vehicle_year) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,vehicle_make=$15,vehicle_model=$16,vehicle_year=$17,revision=findi.auto_parts.revision+1,confirmed_at=now(),updated_at=now()`,
           [
@@ -849,6 +866,15 @@ export class AutoService {
           ],
         );
       }
+      if (
+        activeAfter > ACTIVE_SELLER_PLAN.activeLimit &&
+        activeAfter > activeBefore
+      )
+        problem(
+          'ACTIVE_LISTING_LIMIT',
+          `Tu plan ${ACTIVE_SELLER_PLAN.name} permite hasta ${ACTIVE_SELLER_PLAN.activeLimit} piezas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
+          409,
+        );
       await this.audit(a, 'save_parts', s.id, String(parts.length), c);
       return {
         saved: parts.length,

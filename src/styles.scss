@@ -610,6 +610,7 @@ small {
   gap: 23px;
 }
 .part-card {
+  position: relative;
   background: white;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -666,7 +667,17 @@ small {
   flex-direction: column;
 }
 .part-body h3 a {
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.part-title-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.part-card .store-link {
+  position: relative;
+  z-index: 1;
 }
 .part-body p {
   font-size: 12px;
@@ -2748,8 +2759,14 @@ select {
   height: 100%;
 }
 .detail-grid .gallery .image-placeholder.large {
+  width: 100%;
+  height: auto;
   aspect-ratio: 4 / 3;
   min-height: 0;
+  max-height: 500px;
+  padding: 12px;
+  box-sizing: border-box;
+  text-align: center;
 }
 .detail-info-skeleton {
   display: grid;
@@ -3179,4 +3196,38 @@ business-location-input {
   gap: 8px;
   min-height: 44px;
   text-align: left;
+}
+
+.product-detail .gallery.product-gallery .image-placeholder.large {
+  aspect-ratio: 1.13;
+  border-radius: 20px;
+}
+.seller-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.seller-plan-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+.seller-plan-card.available-plan {
+  border-color: var(--ink);
+  background: #f1f8f5;
+}
+.seller-plan-card h3 {
+  margin: 12px 0 6px;
+}
+.seller-plan-price {
+  font-weight: 700;
+  font-size: 18px;
+}
+.seller-plan-usage {
+  margin-bottom: 18px;
+}
+.seller-plan-usage summary {
+  cursor: pointer;
 }

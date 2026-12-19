@@ -16,6 +16,7 @@ import {
   problem,
   text,
 } from './domain.js';
+import { SELLER_PLANS } from './seller-plans.js';
 import { mailStatus } from './outbox.js';
 import {
   IMAGE_CONTENT_TYPES,
@@ -184,6 +185,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
         makes: [...new Set(vehicles.map((v: any) => v.make))],
         vehicles,
         termsVersion: TERMS_VERSION,
+        sellerPlans: SELLER_PLANS,
         communes: COMMUNES,
         systems: SYSTEMS,
         suggestions: SUGGESTIONS,

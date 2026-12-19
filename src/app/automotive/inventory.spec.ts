@@ -207,3 +207,64 @@ it('adds personal catalog entries to inventory selectors and donor batches', asy
     true,
   );
 });
+
+it('shows the free plan usage and allows saving drafts when active quota is full', async () => {
+  page.data.update((data) => ({
+    ...data,
+    sellerPlan: {
+      id: 'gratis',
+      name: 'Gratis',
+      activeLimit: 50,
+      activeCount: 50,
+      monthlyClp: 0,
+      available: true,
+    },
+  }));
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('50 de 50 piezas');
+  Object.assign(page.batchRows[0], { selected: true, price: 10000 });
+  request.mockClear();
+  await page.saveBatch(true);
+  expect(request).not.toHaveBeenCalled();
+  expect(page.error()).toContain('50 piezas activas');
+  request.mockResolvedValueOnce({ published: 0, drafts: 1 });
+  await page.saveBatch(false);
+  expect(
+    request.mock.calls.find((c) => c[0] === '/inventory/parts')![2].parts[0]
+      .state,
+  ).toBe('borrador');
+});
+
+it('does not warn on closing a saved piece until another change is made', async () => {
+  const saved = {
+    id: 'piece',
+    revision: 2,
+    name: 'Radiador',
+    price: 35000,
+    condition: 'buen_estado',
+    availability: 'disponible',
+    stock: 1,
+    state: 'borrador',
+    details: {},
+    media: [],
+    vehicle_make: 'Toyota',
+    vehicle_model: 'Yaris',
+    vehicle_year: 2014,
+  };
+  page.openPart({ ...saved, revision: 1 });
+  page.partDraft.price = 35000;
+  request
+    .mockResolvedValueOnce({ saved: 1 })
+    .mockResolvedValueOnce({ ...page.data(), parts: [saved] });
+  await page.savePart();
+  expect(page.hasPendingEditorChanges()).toBe(false);
+  expect(page.notice()).toBe('Pieza guardada.');
+  page.partDraft.price = 37000;
+  expect(page.hasPendingEditorChanges()).toBe(true);
+  page.partDraft.price = 35000;
+  const warning = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  page.closeEditor();
+  expect(warning).not.toHaveBeenCalled();
+  expect(page.partDraft).toBeNull();
+  warning.mockRestore();
+});

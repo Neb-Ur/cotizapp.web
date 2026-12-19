@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 export const TERMS_VERSION = 'auto-2026-12-04';
 export const SITE = 'https://trovio.cl';
+export const isActiveListing = (p: any) =>
+  p.state === 'publicado' && p.availability === 'disponible' && p.stock > 0;
 export const COMMUNES = [
   'Santiago',
   'Cerrillos',
@@ -139,7 +141,7 @@ export const integer = (v: unknown, min: number, max: number) =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
 export const phone = (v: unknown) => {
   const n = text(v, 30).replace(/[\s()+-]/g, '');
-  if (n && !/^\d{8,15}$/.test(n))
+  if (n && (!/^\d{8,15}$/.test(n) || /^(56)?0+$/.test(n)))
     problem('PHONE_INVALID', 'Revisa el teléfono en formato internacional.');
   return n;
 };

@@ -20,6 +20,7 @@
     "demo:seed": "node functions/scripts/seed-auto-demo.mjs",
     "demo:expand:production": "node functions/scripts/expand-production-demo.mjs",
     "dev:api": "node functions/scripts/dev-automotive.mjs",
+    "preview:local": "npm run build -- --configuration development --output-path tmp/local-preview && npm run functions:build && node functions/scripts/serve-local-preview.mjs tmp/local-preview/browser",
     "test:e2e": "playwright test"
   },
   "private": true,

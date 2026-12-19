@@ -875,6 +875,29 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
   assert.deepEqual(config.makes, [
     ...new Set(config.vehicles.map((v) => v.make)),
   ]);
+  assert.deepEqual(config.sellerPlans, [
+    {
+      id: "gratis",
+      name: "Gratis",
+      activeLimit: 50,
+      monthlyClp: 0,
+      available: true,
+    },
+    {
+      id: "crecimiento",
+      name: "Crecimiento",
+      activeLimit: 250,
+      monthlyClp: 19990,
+      available: false,
+    },
+    {
+      id: "profesional",
+      name: "Profesional",
+      activeLimit: 1000,
+      monthlyClp: 49990,
+      available: false,
+    },
+  ]);
   assert.ok(!config.makes.includes("TOGG"));
   assert.equal(config.vehicles.filter((v) => v.make === "Mahindra").length, 4);
   await query("SET ROLE findi_backend");
@@ -885,6 +908,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
   }
   for (const [method, path, token, status] of [
     ["PUT", "/api/auto/inventory/parts", "", 401],
+    ["POST", "/api/auto/reports", "", 401],
     ["GET", "/api/auto/quotes", "buyer", 410],
     ["POST", "/api/auto/quotes", "buyer", 410],
     ["POST", "/api/auto/inbox/example/response", "vendor", 410],
@@ -900,6 +924,25 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     });
     assert.equal(r.status, status, `${method} ${path}`);
   }
+  const report = await fetch(base + "/api/auto/reports", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer buyer",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      resource: "/piezas/fixture",
+      message: "Reporte de prueba SQL local",
+    }),
+  });
+  assert.equal(report.status, 200);
+  assert.equal((await report.json()).data.received, true);
+  const savedReport = (
+    await query(
+      "SELECT reporter_id,data FROM findi.auto_reports WHERE reporter_id='buyer'",
+    )
+  ).rows[0];
+  assert.equal(savedReport.data.message, "Reporte de prueba SQL local");
   const response = await fetch(base + "/api/auto/catalog");
   assert.equal(response.status, 200);
   assert.ok(Array.isArray((await response.json()).data.items));
@@ -2122,4 +2165,109 @@ test("each business manages its own reusable catalog without changing existing i
     (await service.catalog({ q: part.name })).items[0].id,
     existing.id,
   );
+});
+
+test("free seller quota counts active listings, handles batch rollback, reactivation and competing requests", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const vendor = actors.vendor;
+  const initial = Array.from({ length: 49 }, () => piece({ stock: 10 }));
+  await service.saveParts(vendor, initial);
+  const usage = async () => (await service.inventory(vendor)).sellerPlan;
+  assert.equal((await usage()).activeCount, 49);
+  assert.equal((await usage()).activeLimit, 50);
+  const last = piece();
+  await service.saveParts(vendor, [last]);
+  assert.equal((await usage()).activeCount, 50);
+  const extra = piece();
+  const draft = piece({ state: "borrador" });
+  await assert.rejects(service.saveParts(vendor, [draft, extra]), {
+    code: "ACTIVE_LISTING_LIMIT",
+  });
+  assert.equal(
+    (
+      await query(
+        "SELECT count(*)::int AS count FROM findi.auto_parts WHERE id IN ($1,$2)",
+        [draft.id, extra.id],
+      )
+    ).rows[0].count,
+    0,
+  );
+  await service.saveParts(vendor, [
+    draft,
+    piece({ state: "archivado" }),
+    piece({ state: "pausado" }),
+    piece({ availability: "vendida", stock: 0 }),
+  ]);
+  assert.equal((await usage()).activeCount, 50);
+  await service.saveParts(vendor, [{ ...last, revision: 1, price: 12000 }]);
+  await assert.rejects(
+    service.saveParts(vendor, [{ ...draft, revision: 1, state: "publicado" }]),
+    { code: "ACTIVE_LISTING_LIMIT" },
+  );
+  // Batch order cannot prevent users from exchanging one active listing for another.
+  await service.saveParts(vendor, [
+    { ...draft, revision: 1, state: "publicado" },
+    { ...last, revision: 2, state: "pausado" },
+  ]);
+  assert.equal((await usage()).activeCount, 50);
+  await assert.rejects(service.saveParts(vendor, [{ ...last, revision: 3 }]), {
+    code: "ACTIVE_LISTING_LIMIT",
+  });
+  await service.saveParts(vendor, [
+    {
+      ...draft,
+      revision: 2,
+      state: "publicado",
+      availability: "vendida",
+      stock: 0,
+    },
+  ]);
+  assert.equal((await usage()).activeCount, 49);
+  const attempts = await Promise.allSettled([
+    service.saveParts(vendor, [{ ...last, revision: 3 }]),
+    service.saveParts(vendor, [piece()]),
+  ]);
+  assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
+  assert.equal(
+    attempts.find((a) => a.status === "rejected").reason.code,
+    "ACTIVE_LISTING_LIMIT",
+  );
+  assert.equal((await usage()).activeCount, 50);
+  await service.saveParts(actors.other, [piece()]);
+  assert.equal(
+    (await service.inventory(actors.other)).sellerPlan.activeCount,
+    1,
+  );
+});
+
+test("existing over-quota inventory stays intact and registration cannot activate paid plans", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const vendor = actors.vendor;
+  const pieces = Array.from({ length: 50 }, () => piece());
+  await service.saveParts(vendor, pieces);
+  const legacy = piece();
+  await query(
+    `INSERT INTO findi.auto_parts (id,store_id,name,system,state,published,availability,stock,condition,vehicle_make,vehicle_model,vehicle_year) VALUES($1,'store','Pieza histórica','Otros','publicado',true,'disponible',1,'buen_estado','Toyota','Yaris',2014)`,
+    [legacy.id],
+  );
+  assert.equal((await service.inventory(vendor)).sellerPlan.activeCount, 51);
+  await service.saveParts(vendor, [
+    { ...pieces[0], revision: 1, price: 10000 },
+  ]);
+  await assert.rejects(service.saveParts(vendor, [piece()]), {
+    code: "ACTIVE_LISTING_LIMIT",
+  });
+  await service.saveParts(vendor, [
+    { ...pieces[0], revision: 2, state: "pausado" },
+  ]);
+  assert.equal((await service.inventory(vendor)).sellerPlan.activeCount, 50);
+  await assert.rejects(
+    service.registerBusiness(actors.buyer, business({ phone: "000000000" })),
+    { code: "PHONE_INVALID" },
+  );
+  await service.registerBusiness(
+    actors.buyer,
+    business({ plan: "profesional", sellerPlan: { activeLimit: 1000 } }),
+  );
+  assert.equal((await service.inventory(actors.buyer)).sellerPlan.id, "gratis");
 });

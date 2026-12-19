@@ -15,6 +15,11 @@ import { AutoClient, ClientError, errorText, uid } from './client';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import {
+  SellerPlanUsage,
+  remainingListings,
+  listingLimitMessage,
+} from './seller-plans';
+import {
   CatalogEntry,
   conditionLabel,
   inventoryOptions,
@@ -40,6 +45,12 @@ import {
         <div>
           <h2 id="loose-title">Agregar repuestos</h2>
           <p>Incorpora nuevas piezas a tu inventario.</p>
+          @if (sellerPlan; as plan) {
+            <p class="muted">
+              Plan {{ plan.name }} · {{ remainingListings(plan) }} cupos
+              disponibles para nuevas piezas activas.
+            </p>
+          }
         </div>
         <button
           type="button"
@@ -518,6 +529,8 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
   client = inject(AutoClient);
   private changeDetector = inject(ChangeDetectorRef);
   @Input() catalog: CatalogEntry[] = [];
+  @Input() sellerPlan?: SellerPlanUsage;
+  remainingListings = remainingListings;
   @Output() saved = new EventEmitter<{ count: number; published: boolean }>();
   @Output() cancelled = new EventEmitter<void>();
   mode: 'single' | 'multiple' = 'single';
@@ -730,6 +743,14 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
   }
   validate(publish: boolean) {
     if (!this.rows.length) return 'Agrega al menos una pieza.';
+    if (
+      publish &&
+      this.sellerPlan &&
+      this.rows.filter(
+        (row) => row.availability === 'disponible' && row.stock > 0,
+      ).length > remainingListings(this.sellerPlan)
+    )
+      return listingLimitMessage(this.sellerPlan);
     if (this.vin && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(this.vin.trim()))
       return 'El VIN debe tener 17 caracteres, sin I, O ni Q.';
     if (

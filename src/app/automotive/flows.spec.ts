@@ -139,9 +139,15 @@ it('keeps a saved business registration and offers email verification when sendi
     name: 'Negocio',
     responsibleName: 'Responsable',
     responsibleRut: '12345678-5',
+    phone: '+56 9 1234 5678',
     agreed: true,
     authority: true,
   };
+  fixture.componentInstance.value.phone = '000000000';
+  await fixture.componentInstance.submit();
+  expect(api.createBusinessAccount).not.toHaveBeenCalled();
+  expect(fixture.componentInstance.error()).toContain('teléfono');
+  fixture.componentInstance.value.phone = '+56 9 1234 5678';
   await fixture.componentInstance.submit();
   expect(api.request).toHaveBeenCalledWith(
     '/business/register',
@@ -153,4 +159,94 @@ it('keeps a saved business registration and offers email verification when sendi
     queryParams: { next: '/mi-negocio' },
   });
   expect(fixture.componentInstance.error()).toBe('');
+});
+
+it('loads the directory and distinguishes pending, failed and empty results', async () => {
+  const api = client();
+  let resolve!: (value: any) => void;
+  let reject!: (error: Error) => void;
+  api.request.mockImplementationOnce(
+    () =>
+      new Promise((r, j) => {
+        resolve = r;
+        reject = j;
+      }),
+  );
+  const { DirectoryPage } = await import('./detail');
+  TestBed.configureTestingModule({
+    imports: [DirectoryPage],
+    providers: [provideRouter([]), { provide: AutoClient, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(DirectoryPage);
+  fixture.detectChanges();
+  expect(api.request).toHaveBeenCalledWith('/stores');
+  expect(fixture.nativeElement.textContent).toContain('Cargando negocios');
+  expect(fixture.nativeElement.textContent).not.toContain(
+    'Estamos incorporando negocios',
+  );
+  reject(new Error('offline'));
+  await fixture.whenStable();
+  fixture.detectChanges();
+  expect(fixture.nativeElement.querySelector('[role=alert]')).not.toBeNull();
+  expect(fixture.nativeElement.textContent).not.toContain(
+    'Estamos incorporando negocios',
+  );
+  api.request.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
+  const retry = fixture.componentInstance.load();
+  resolve([]);
+  await retry;
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain(
+    'Estamos incorporando negocios',
+  );
+  expect(fixture.nativeElement.textContent).not.toContain('Cargando negocios');
+});
+
+it('signs out directly from the home page even when navigation to the same URL would be skipped', async () => {
+  const { AppComponent } = await import('../app.component');
+  const router = { url: '/', navigateByUrl: vi.fn().mockResolvedValue(false) };
+  const client = {
+    logout: vi.fn().mockResolvedValue(undefined),
+    authError: signal(''),
+  };
+  const app = { router, client, signingOut: signal(false) };
+  await AppComponent.prototype.logout.call(app as any);
+  expect(router.navigateByUrl).not.toHaveBeenCalled();
+  expect(client.logout).toHaveBeenCalledOnce();
+  expect(app.signingOut()).toBe(false);
+});
+
+it('displays the generic recovery response without requiring an account or changing a password', async () => {
+  const { AccessPage } = await import('./access');
+  const api = { ...client(), recover: vi.fn().mockResolvedValue(undefined) };
+  TestBed.configureTestingModule({
+    imports: [AccessPage],
+    providers: [
+      provideRouter([]),
+      { provide: AutoClient, useValue: api },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: {
+            data: { mode: 'recover' },
+            queryParamMap: { get: () => null },
+          },
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(AccessPage);
+  fixture.detectChanges();
+  fixture.componentInstance.email = 'fixture@example.test';
+  await fixture.componentInstance.submit();
+  fixture.detectChanges();
+  expect(api.recover).toHaveBeenCalledWith('fixture@example.test');
+  expect(fixture.nativeElement.textContent).toContain(
+    'Si existe una cuenta con ese correo',
+  );
 });

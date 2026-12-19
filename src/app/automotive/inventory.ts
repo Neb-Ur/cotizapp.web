@@ -26,6 +26,11 @@ import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
 import { BusinessLocationInput } from './business-location';
+import {
+  SellerPlans,
+  remainingListings,
+  listingLimitMessage,
+} from './seller-plans';
 
 @Component({
   standalone: true,
@@ -37,6 +42,7 @@ import { BusinessLocationInput } from './business-location';
     InventorySelect,
     LoosePartsEditor,
     BusinessLocationInput,
+    SellerPlans,
   ],
   template: `<section class="container section">
     <div class="section-heading">
@@ -104,6 +110,30 @@ import { BusinessLocationInput } from './business-location';
         </p>
       }
       @if (tab === 'inventory') {
+        @if (d.sellerPlan; as plan) {
+          <section
+            class="panel seller-plan-usage"
+            aria-label="Cupo de publicaciones"
+          >
+            <h2>Plan {{ plan.name }}</h2>
+            <p>
+              <strong
+                >{{ plan.activeCount }} de {{ plan.activeLimit }} piezas
+                activas</strong
+              >
+              · {{ remainingListings(plan) }} disponibles
+            </p>
+            @if (!remainingListings(plan)) {
+              <p class="alert">{{ listingLimitMessage(plan) }}</p>
+            }
+            <details>
+              <summary>Ver planes y cómo se calcula el cupo</summary>
+              @if (client.config()?.sellerPlans; as plans) {
+                <seller-plans [plans]="plans" />
+              }
+            </details>
+          </section>
+        }
         <label class="inventory-search">
           Buscar en mi inventario
           <input
@@ -874,6 +904,10 @@ import { BusinessLocationInput } from './business-location';
             <fieldset
               [disabled]="busy() || data()?.store.status === 'suspendido'"
             >
+              <p class="muted">
+                Puedes guardar un borrador incompleto. Para publicar o cargar
+                piezas, indica marca, modelo y año.
+              </p>
               <div class="form-grid">
                 <label
                   >Marca<app-inventory-select
@@ -957,7 +991,10 @@ import { BusinessLocationInput } from './business-location';
               </div>
               <label class="file-label"
                 >Tomar o agregar una foto real del auto
-                <small>Hasta tres · JPG, PNG, WebP o AVIF</small
+                <small
+                  >Hasta tres · JPG, PNG, WebP o AVIF. Al seleccionar una foto
+                  se guarda inmediatamente y, si el auto es nuevo, se crea como
+                  borrador.</small
                 ><input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
@@ -984,6 +1021,7 @@ import { BusinessLocationInput } from './business-location';
     @if (looseOpen) {
       <app-loose-parts-editor
         [catalog]="data()?.catalog || []"
+        [sellerPlan]="data()?.sellerPlan"
         (cancelled)="looseOpen = false"
         (saved)="looseSaved($event)"
       />
@@ -1015,6 +1053,12 @@ import { BusinessLocationInput } from './business-location';
           }
           @if (notice()) {
             <p role="status" class="alert success">{{ notice() }}</p>
+          }
+          @if (data()?.sellerPlan; as plan) {
+            <p class="muted">
+              Plan {{ plan.name }} · {{ remainingListings(plan) }} cupos
+              disponibles para nuevas piezas activas.
+            </p>
           }
           <form (ngSubmit)="savePart()">
             <fieldset
@@ -1164,7 +1208,10 @@ import { BusinessLocationInput } from './business-location';
               </div>
               <label class="file-label"
                 >Agregar foto real de esta unidad
-                <small>Hasta tres · se puede publicar sin foto</small
+                <small
+                  >Hasta tres · se puede publicar sin foto. Al seleccionar una
+                  foto se guarda inmediatamente y, si la pieza es nueva, se crea
+                  como borrador.</small
                 ><input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
@@ -1199,6 +1246,12 @@ import { BusinessLocationInput } from './business-location';
           <p class="batch-intro">
             Selecciona las piezas que quieres publicar y completa sus datos.
           </p>
+          @if (data()?.sellerPlan; as plan) {
+            <p class="muted">
+              Plan {{ plan.name }} · {{ remainingListings(plan) }} cupos
+              disponibles para nuevas piezas activas.
+            </p>
+          }
           <label class="batch-search"
             ><img src="/assets/icons/magnifying-glass.svg" alt="" /><input
               type="search"
@@ -1369,6 +1422,9 @@ export class InventoryPage extends AsyncPage implements OnInit {
   private changeDetector = inject(ChangeDetectorRef);
   route = inject(ActivatedRoute);
   data = signal<any>(null);
+  remainingListings = remainingListings;
+  listingLimitMessage = listingLimitMessage;
+  private savedEditor = '';
   tab = 'inventory';
   query = '';
   origin = '';
@@ -1627,6 +1683,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
           state: 'borrador',
           media: [],
         };
+    this.savedEditor = JSON.stringify(this.donorDraft);
   }
   inputPart(p: any) {
     return {
@@ -1673,6 +1730,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       return;
     }
     this.partDraft = this.inputPart(p);
+    this.savedEditor = JSON.stringify(this.partDraft);
   }
   async looseSaved(result: { count: number; published: boolean }) {
     this.looseOpen = false;
@@ -1698,14 +1756,19 @@ export class InventoryPage extends AsyncPage implements OnInit {
       'Copia creada como borrador. Confirma los datos de esta unidad.',
     );
   }
+  hasPendingEditorChanges() {
+    const draft = this.donorDraft || this.partDraft;
+    return !!(
+      this.looseOpen ||
+      this.batch.length ||
+      (draft && JSON.stringify(draft) !== this.savedEditor)
+    );
+  }
   closeEditor(ask = true) {
     if (ask && this.busy()) return;
     if (
       ask &&
-      (this.donorDraft ||
-        this.partDraft ||
-        this.looseOpen ||
-        this.batch.length) &&
+      this.hasPendingEditorChanges() &&
       !confirm(
         '¿Cerrar el editor? Guarda primero los cambios que quieras conservar.',
       )
@@ -1718,28 +1781,19 @@ export class InventoryPage extends AsyncPage implements OnInit {
     this.partDraft = null;
     this.batchAuto = null;
     this.batchRows = [];
+    this.savedEditor = '';
   }
   @HostListener('window:beforeunload', ['$event']) warnBeforeUnload(
     event: BeforeUnloadEvent,
   ) {
-    if (
-      this.donorDraft ||
-      this.partDraft ||
-      this.looseOpen ||
-      this.batch.length
-    ) {
+    if (this.hasPendingEditorChanges()) {
       event.preventDefault();
       event.returnValue = '';
     }
   }
   canLeave() {
     return (
-      !(
-        this.donorDraft ||
-        this.partDraft ||
-        this.looseOpen ||
-        this.batch.length
-      ) ||
+      !this.hasPendingEditorChanges() ||
       confirm(
         'Hay un editor abierto. ¿Salir sin guardar los cambios pendientes?',
       )
@@ -1786,6 +1840,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       await this.refresh();
       const saved = this.data().parts.find((p: any) => p.id === draft.id);
       Object.assign(draft, this.inputPart(saved));
+      this.savedEditor = JSON.stringify(draft);
       this.notice.set('Pieza guardada.');
     });
   }
@@ -1930,6 +1985,14 @@ export class InventoryPage extends AsyncPage implements OnInit {
       return;
     }
     if (publish) {
+      const plan = this.data()?.sellerPlan;
+      if (
+        plan &&
+        this.batch.filter((p) => p.available).length > remainingListings(plan)
+      ) {
+        this.error.set(listingLimitMessage(plan));
+        return;
+      }
       const invalid = this.batch.find(
         (p) =>
           !p.name.trim() ||
@@ -2000,9 +2063,11 @@ export class InventoryPage extends AsyncPage implements OnInit {
             true,
           );
         await this.refresh();
-        draft.revision = (
+        const saved = (
           type === 'auto' ? this.data().donors : this.data().parts
-        ).find((x: any) => x.id === draft.id).revision;
+        ).find((x: any) => x.id === draft.id);
+        draft.revision = saved.revision;
+        this.savedEditor = JSON.stringify({ ...draft, state: 'borrador' });
       }
       const photo = await this.client.upload(type, draft.id, file);
       draft.media.push(photo);
@@ -2021,6 +2086,11 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   updateInventoryMedia(type: string, draft: any) {
     const key = type === 'auto' ? 'donors' : 'parts';
+    if (this.savedEditor) {
+      const saved = JSON.parse(this.savedEditor);
+      saved.media = [...draft.media];
+      this.savedEditor = JSON.stringify(saved);
+    }
     this.data.update((current) => ({
       ...current,
       [key]: current[key].map((row: any) =>

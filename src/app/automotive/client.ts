@@ -221,6 +221,7 @@ export class AutoClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
+        signal: path === '/stores' ? AbortSignal.timeout(20000) : undefined,
       });
     } catch {
       throw new ClientError(
@@ -354,6 +355,7 @@ export class AutoClient {
     if (this.user()) await updatePassword(this.user()!, value);
   }
   async logout() {
+    await signOut(await getFirebaseAuthInstance());
     if (typeof sessionStorage !== 'undefined')
       Object.keys(sessionStorage)
         .filter((k) => k.startsWith('trovio.private.'))
@@ -365,7 +367,7 @@ export class AutoClient {
       for (const key of ['cotizapp-session', 'cotizapp-session-activity'])
         localStorage.removeItem(key);
     } catch {}
-    await signOut(await getFirebaseAuthInstance());
+    this.authError.set('');
   }
   upload(type: string, target: string, file: File, mediaId = uid()) {
     return this.activity.run(

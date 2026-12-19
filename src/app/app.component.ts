@@ -9,7 +9,7 @@ import {
   NavigationEnd,
 } from '@angular/router';
 import { Meta, Title } from '@angular/platform-browser';
-import { AutoClient } from './automotive/client';
+import { AutoClient, errorText } from './automotive/client';
 import { RequestFeedback } from './automotive/request-feedback';
 @Component({
   selector: 'app-root',
@@ -37,7 +37,9 @@ import { RequestFeedback } from './automotive/request-feedback';
           <a routerLink="/admin">Administración</a>
         }
         <a routerLink="/cuenta">Mi cuenta</a>
-        <button class="text-link" (click)="logout()">Salir</button>
+        <button class="text-link" [disabled]="signingOut()" (click)="logout()">
+          {{ signingOut() ? 'Cerrando sesión…' : 'Salir' }}
+        </button>
       } @else {
         <a class="button small" routerLink="/login">Ingresar</a>
       }
@@ -311,8 +313,18 @@ export class AppComponent {
   retryAccount() {
     void this.client.refreshProfile().catch(() => {});
   }
+  signingOut = signal(false);
   async logout() {
-    if (await this.router.navigateByUrl('/')) await this.client.logout();
+    if (this.signingOut()) return;
+    this.signingOut.set(true);
+    try {
+      if (this.router.url === '/' || (await this.router.navigateByUrl('/')))
+        await this.client.logout();
+    } catch (error) {
+      this.client.authError.set(errorText(error));
+    } finally {
+      this.signingOut.set(false);
+    }
   }
   choose(yes: boolean) {
     try {

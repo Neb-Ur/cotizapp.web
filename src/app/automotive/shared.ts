@@ -29,9 +29,11 @@ import { errorText, slug } from './client';
         <span class="pill demo-label">DEMO · Pieza de ejemplo</span>
       }
       <h3>
-        <a [routerLink]="['/piezas', part.id, slug(part.name)]">{{
-          part.name
-        }}</a>
+        <a
+          class="part-title-link"
+          [routerLink]="['/piezas', part.id, slug(part.name)]"
+          >{{ part.name }}</a
+        >
       </h3>
       <p class="muted">
         {{ part.vehicle?.make }} {{ part.vehicle?.model }}
