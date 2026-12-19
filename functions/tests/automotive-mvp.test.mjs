@@ -2050,3 +2050,76 @@ test("business GPS coordinates persist privately, publish only with consent, and
     "Dirección manual 123",
   );
 });
+
+test("each business manages its own reusable catalog without changing existing inventory or the shared reference", async (t) => {
+  const { service, actors } = await fixture(t);
+  const owner = actors.vendor;
+  const add = (kind, name, make) =>
+    service.changeCatalog(owner, { kind, name, make });
+  const {
+    catalog: [brand],
+  } = await add("make", "Marca local");
+  const {
+    catalog: [, model],
+  } = await add("model", "Modelo local", "marca local");
+  const {
+    catalog: [, , part],
+  } = await add("part", "Pieza especial");
+  await add("model", "Modelo importado", "Toyota");
+  assert.deepEqual((await service.inventory(actors.other)).catalog, []);
+  assert.ok(
+    !(await service.vehicleOptions()).some((v) => v.make === brand.name),
+  );
+  await assert.rejects(add("make", "TOYOTA"), { code: "FIELDS_REQUIRED" });
+  await assert.rejects(add("part", "PÍEZA especial"), {
+    code: "FIELDS_REQUIRED",
+  });
+  await assert.rejects(add("model", "Otro", "Marca inexistente"), {
+    code: "FIELDS_REQUIRED",
+  });
+  await assert.rejects(
+    service.changeCatalog(actors.other, null, part.id, true),
+    { code: "CATALOG_NOT_FOUND" },
+  );
+  await assert.rejects(
+    service.changeCatalog(actors.buyer, { kind: "part", name: "Pieza" }),
+    { code: "STORE_FORBIDDEN" },
+  );
+  await assert.rejects(
+    service.changeCatalog(
+      { ...owner, verified: false },
+      { kind: "part", name: "Pieza" },
+    ),
+    { code: "EMAIL_UNVERIFIED" },
+  );
+  const existing = piece({
+    name: part.name,
+    vehicle: { make: brand.name, model: model.name, year: 2014 },
+  });
+  await service.saveParts(owner, [existing]);
+  await service.changeCatalog(
+    owner,
+    { kind: "make", name: "Marca actualizada" },
+    brand.id,
+  );
+  assert.equal(
+    (await service.inventory(owner)).catalog.find(
+      (entry) => entry.id === model.id,
+    ).make,
+    "Marca actualizada",
+  );
+  await assert.rejects(service.changeCatalog(owner, null, brand.id, true), {
+    code: "FIELDS_REQUIRED",
+  });
+  await service.changeCatalog(owner, null, model.id, true);
+  await service.changeCatalog(owner, null, brand.id, true);
+  await service.changeCatalog(owner, null, part.id, true);
+  const inventory = await service.inventory(owner);
+  assert.equal(inventory.catalog.length, 1);
+  assert.equal(inventory.parts[0].name, part.name);
+  assert.equal(inventory.parts[0].vehicle_make, brand.name);
+  assert.equal(
+    (await service.catalog({ q: part.name })).items[0].id,
+    existing.id,
+  );
+});

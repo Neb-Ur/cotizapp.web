@@ -34,6 +34,46 @@ export const vehicleModels = (config: any, make: string): string[] =>
     ),
   ].sort((a, b) => a.localeCompare(b, 'es'));
 
+export interface CatalogEntry {
+  id: string;
+  kind: 'make' | 'model' | 'part';
+  name: string;
+  make?: string;
+}
+
+export function inventoryOptions(config: any, catalog: CatalogEntry[] = []) {
+  return {
+    ...config,
+    makes: [
+      ...(config?.makes || []),
+      ...catalog
+        .filter((entry) => entry.kind === 'make')
+        .map((entry) => entry.name),
+    ],
+    vehicles: [
+      ...(config?.vehicles || []),
+      ...catalog
+        .filter((entry) => entry.kind === 'model')
+        .map((entry) => ({ make: entry.make, model: entry.name })),
+    ],
+  };
+}
+
+export function pieceSuggestions(
+  config: any,
+  catalog: CatalogEntry[] = [],
+): string[] {
+  return [
+    ...new Set<string>([
+      'Portalón',
+      ...(Object.values(config?.suggestions || {}).flat() as string[]),
+      ...catalog
+        .filter((entry) => entry.kind === 'part')
+        .map((entry) => entry.name),
+    ]),
+  ];
+}
+
 export const storeStatusLabel = (value: string): string =>
   (
     ({

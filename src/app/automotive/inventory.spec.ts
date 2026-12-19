@@ -180,3 +180,30 @@ it('sends captured GPS and its publication choice when saving an existing busine
     true,
   );
 });
+
+it('adds personal catalog entries to inventory selectors and donor batches', async () => {
+  const catalog = [
+    { id: '1', kind: 'make', name: 'Marca local' },
+    { id: '2', kind: 'model', name: 'Modelo local', make: 'Marca local' },
+    { id: '3', kind: 'part', name: 'Pieza especial' },
+  ];
+  page.closeEditor(false);
+  page.catalogDraft = { kind: 'make', name: 'Marca local' };
+  request.mockResolvedValueOnce({ catalog });
+  await page.saveCatalogEntry();
+  expect(request).toHaveBeenCalledWith(
+    '/inventory/catalog',
+    'POST',
+    { kind: 'make', name: 'Marca local' },
+    true,
+  );
+  expect(page.makes()).toContain('Marca local');
+  expect(page.models('Marca local')).toEqual(['Modelo local']);
+  expect(page.suggestions()).toEqual(
+    expect.arrayContaining(['Alternador', 'Pieza especial']),
+  );
+  page.openBatch(auto);
+  expect(page.batchRows.some((row) => row.name === 'Pieza especial')).toBe(
+    true,
+  );
+});

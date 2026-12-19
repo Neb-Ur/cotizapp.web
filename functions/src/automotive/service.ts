@@ -8,6 +8,7 @@ import {
   COMMUNES,
   MAKES,
   CONDITIONS,
+  SUGGESTIONS,
   AutoError,
   text,
   id,
@@ -35,6 +36,12 @@ export interface Actor {
   secondFactor?: string;
 }
 type Connection = Pick<pg.PoolClient, 'query'>;
+type CatalogEntry = {
+  id: string;
+  kind: 'make' | 'model' | 'part';
+  name: string;
+  make?: string;
+};
 export class AutoService {
   constructor(public pool: pg.Pool) {}
   async tx<T>(fn: (c: Connection) => Promise<T>): Promise<T> {
@@ -261,9 +268,9 @@ export class AutoService {
       )
     ).rows;
   }
-  async vehicleOptions() {
+  async vehicleOptions(c: Connection = this.pool) {
     return (
-      await this.pool.query(
+      await c.query(
         'SELECT make,model FROM findi.auto_vehicle_models WHERE chile_source IS NOT NULL ORDER BY make,model',
       )
     ).rows;
@@ -531,6 +538,104 @@ export class AutoService {
       );
     return s;
   }
+  async changeCatalog(a: Actor, input: any, entryId?: string, remove = false) {
+    return this.tx(async (c) => {
+      const s = await this.owner(a, undefined, true, c);
+      requireFields(
+        s.auto_status !== 'pendiente_activacion',
+        'Completa la activación del negocio.',
+      );
+      const entries: CatalogEntry[] = s.auto_private.catalog || [];
+      const prior = entryId
+        ? entries.find((entry) => entry.id === id(entryId))
+        : undefined;
+      if (entryId && !prior)
+        problem(
+          'CATALOG_NOT_FOUND',
+          'Esta opción ya no existe en tu catálogo.',
+          404,
+        );
+      const others = entries.filter((entry) => entry.id !== prior?.id);
+      if (remove) {
+        requireFields(
+          prior?.kind !== 'make' ||
+            !others.some(
+              (entry) =>
+                entry.kind === 'model' &&
+                normalize(entry.make) === normalize(prior.name),
+            ),
+          'Elimina o cambia de marca sus modelos antes de quitar esta marca.',
+        );
+      } else {
+        const kind = input?.kind;
+        requireFields(
+          ['make', 'model', 'part'].includes(kind) &&
+            (!prior || prior.kind === kind),
+          'Selecciona un tipo de opción válido.',
+        );
+        const name = text(input.name, kind === 'part' ? 120 : 80);
+        requireFields(name, 'Escribe el nombre de la opción.');
+        const base = kind === 'part' ? [] : await this.vehicleOptions(c);
+        const same = (left: unknown, right: unknown) =>
+          normalize(left) === normalize(right);
+        const make =
+          kind === 'model'
+            ? base.find((vehicle) => same(vehicle.make, input.make))?.make ||
+              others.find(
+                (entry) =>
+                  entry.kind === 'make' && same(entry.name, input.make),
+              )?.name
+            : undefined;
+        if (kind === 'model')
+          requireFields(make, 'Selecciona una marca del catálogo.');
+        const duplicate =
+          others.some(
+            (entry) =>
+              entry.kind === kind &&
+              same(entry.name, name) &&
+              same(entry.make, make),
+          ) ||
+          (kind === 'make' &&
+            base.some((vehicle) => same(vehicle.make, name))) ||
+          (kind === 'model' &&
+            base.some(
+              (vehicle) =>
+                same(vehicle.make, make) && same(vehicle.model, name),
+            )) ||
+          (kind === 'part' &&
+            ['Portalón', ...Object.values(SUGGESTIONS).flat()].some((part) =>
+              same(part, name),
+            ));
+        requireFields(
+          !duplicate,
+          'Esta opción ya está disponible en el catálogo.',
+        );
+        if (prior?.kind === 'make') {
+          for (const entry of others)
+            if (entry.kind === 'model' && same(entry.make, prior.name))
+              entry.make = name;
+        }
+        others.push({
+          id: prior?.id || randomUUID(),
+          kind,
+          name,
+          ...(make ? { make } : {}),
+        });
+      }
+      await c.query('UPDATE findi.stores SET auto_private=$2 WHERE id=$1', [
+        s.id,
+        { ...s.auto_private, catalog: others },
+      ]);
+      await this.audit(
+        a,
+        remove ? 'remove_catalog_entry' : 'save_catalog_entry',
+        s.id,
+        '',
+        c,
+      );
+      return { catalog: others };
+    });
+  }
   async inventory(a: Actor) {
     const s = await this.owner(a);
     const donors = (
@@ -569,6 +674,7 @@ export class AutoService {
           responsibleRut: s.auto_responsible_rut,
         },
       },
+      catalog: s.auto_private.catalog || [],
       donors: await Promise.all(
         donors.map(async (d) => ({
           ...d,

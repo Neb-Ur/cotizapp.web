@@ -271,6 +271,25 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     auth(),
     run((_req, res) => service.inventory(actor(res))),
   );
+  router.post(
+    '/inventory/catalog',
+    auth(),
+    run((req, res) => service.changeCatalog(actor(res), req.body)),
+  );
+  router.put(
+    '/inventory/catalog/:id',
+    auth(),
+    run((req, res) =>
+      service.changeCatalog(actor(res), req.body, req.params['id']),
+    ),
+  );
+  router.delete(
+    '/inventory/catalog/:id',
+    auth(),
+    run((req, res) =>
+      service.changeCatalog(actor(res), null, req.params['id'], true),
+    ),
+  );
   router.put(
     '/inventory/donors/:id',
     auth(),

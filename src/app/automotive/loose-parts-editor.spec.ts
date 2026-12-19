@@ -148,3 +148,15 @@ it('retries a failed photo upload on the same draft and only publishes after eve
     ),
   ).toBe(true);
 });
+
+it('offers the business catalog in the loose-parts editor', () => {
+  editor.catalog = [
+    { id: '1', kind: 'make', name: 'Marca local' },
+    { id: '2', kind: 'model', name: 'Modelo local', make: 'Marca local' },
+    { id: '3', kind: 'part', name: 'Pieza especial' },
+  ];
+  editor.vehicle.make = 'Marca local';
+  expect(editor.makes()).toContain('Marca local');
+  expect(editor.models()).toEqual(['Modelo local']);
+  expect(editor.suggestions()).toContain('Pieza especial');
+});

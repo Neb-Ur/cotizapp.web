@@ -4,6 +4,7 @@ import {
   Component,
   ChangeDetectorRef,
   EventEmitter,
+  Input,
   OnDestroy,
   Output,
   inject,
@@ -13,7 +14,14 @@ import { FormsModule } from '@angular/forms';
 import { AutoClient, ClientError, errorText, uid } from './client';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
-import { conditionLabel, vehicleMakes, vehicleModels } from './piece-fields';
+import {
+  CatalogEntry,
+  conditionLabel,
+  inventoryOptions,
+  pieceSuggestions,
+  vehicleMakes,
+  vehicleModels,
+} from './piece-fields';
 
 @Component({
   selector: 'app-loose-parts-editor',
@@ -509,6 +517,7 @@ import { conditionLabel, vehicleMakes, vehicleModels } from './piece-fields';
 export class LoosePartsEditor extends AsyncPage implements OnDestroy {
   client = inject(AutoClient);
   private changeDetector = inject(ChangeDetectorRef);
+  @Input() catalog: CatalogEntry[] = [];
   @Output() saved = new EventEmitter<{ count: number; published: boolean }>();
   @Output() cancelled = new EventEmitter<void>();
   mode: 'single' | 'multiple' = 'single';
@@ -546,20 +555,16 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
   rows: any[] = [this.newRow()];
   private urls = new Set<string>();
   makes() {
-    return vehicleMakes(this.client.config());
+    return vehicleMakes(inventoryOptions(this.client.config(), this.catalog));
   }
   models() {
-    return vehicleModels(this.client.config(), this.vehicle.make);
+    return vehicleModels(
+      inventoryOptions(this.client.config(), this.catalog),
+      this.vehicle.make,
+    );
   }
   suggestions() {
-    return [
-      ...new Set<string>([
-        'Portalón',
-        ...(Object.values(
-          this.client.config()?.suggestions || {},
-        ).flat() as string[]),
-      ]),
-    ];
+    return pieceSuggestions(this.client.config(), this.catalog);
   }
   newRow() {
     return {

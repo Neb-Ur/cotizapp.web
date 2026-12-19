@@ -1,5 +1,8 @@
 import {
   conditionLabel,
+  CatalogEntry,
+  inventoryOptions,
+  pieceSuggestions,
   normalized,
   publicationLabel,
   storeStatusLabel,
@@ -65,6 +68,11 @@ import { BusinessLocationInput } from './business-location';
         [queryParams]="{ tab: 'inventory' }"
         [class.active]="tab === 'inventory'"
         >Inventario</a
+      ><a
+        routerLink="/mi-negocio"
+        [queryParams]="{ tab: 'catalog' }"
+        [class.active]="tab === 'catalog'"
+        >Mi catálogo</a
       ><a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'profile' }"
@@ -286,6 +294,152 @@ import { BusinessLocationInput } from './business-location';
             </tbody>
           </table>
         </div>
+      } @else if (tab === 'catalog') {
+        <section aria-labelledby="own-catalog-title">
+          <h2 id="own-catalog-title">Mi catálogo</h2>
+          <p class="muted">
+            Tienes a disposición las marcas, modelos y piezas de Trovio. Agrega
+            las opciones que necesites para tu negocio y reutilízalas al cargar
+            inventario.
+          </p>
+          <div class="business-profile-grid">
+            <form class="panel" (ngSubmit)="saveCatalogEntry()">
+              <h3>
+                {{ catalogDraft.id ? 'Editar opción' : 'Agregar opción' }}
+              </h3>
+              <fieldset [disabled]="!canEdit()">
+                <label
+                  >Tipo de opción
+                  <select
+                    name="catalogKind"
+                    [(ngModel)]="catalogDraft.kind"
+                    [disabled]="!!catalogDraft.id"
+                    (ngModelChange)="
+                      catalogDraft.make = ''; catalogDraft.name = ''
+                    "
+                  >
+                    <option value="make">Marca</option>
+                    <option value="model">Modelo</option>
+                    <option value="part">Nombre de pieza</option>
+                  </select>
+                </label>
+                @if (catalogDraft.kind === 'model') {
+                  <label
+                    >Marca
+                    <select
+                      name="catalogMake"
+                      [(ngModel)]="catalogDraft.make"
+                      required
+                    >
+                      <option value="">Selecciona la marca</option>
+                      @for (make of makes(); track make) {
+                        <option [value]="make">{{ make }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+                <label
+                  >Nombre<input
+                    name="catalogName"
+                    [(ngModel)]="catalogDraft.name"
+                    [maxlength]="catalogDraft.kind === 'part' ? 120 : 80"
+                    required
+                /></label>
+                <div class="actions">
+                  <button
+                    class="button"
+                    [disabled]="
+                      !catalogDraft.name.trim() ||
+                      (catalogDraft.kind === 'model' && !catalogDraft.make)
+                    "
+                  >
+                    {{
+                      catalogDraft.id
+                        ? 'Guardar cambios'
+                        : 'Agregar al catálogo'
+                    }}
+                  </button>
+                  @if (catalogDraft.id) {
+                    <button
+                      type="button"
+                      class="text-link"
+                      (click)="resetCatalogDraft()"
+                    >
+                      Cancelar
+                    </button>
+                  }
+                </div>
+              </fieldset>
+            </form>
+            <section class="panel">
+              <h3>Mis opciones</h3>
+              <label
+                >Filtrar opciones
+                <select
+                  [(ngModel)]="catalogFilter"
+                  aria-label="Filtrar opciones"
+                >
+                  <option value="all">Todas</option>
+                  <option value="make">Marcas</option>
+                  <option value="model">Modelos</option>
+                  <option value="part">Piezas</option>
+                </select>
+              </label>
+              <p class="muted">
+                Los cambios en estas opciones se aplican a las listas de
+                selección. Las publicaciones existentes conservan sus datos.
+              </p>
+              <div class="stock-table">
+                <table aria-label="Mis opciones de catálogo">
+                  <thead>
+                    <tr>
+                      <th>Nombre</th>
+                      <th>Tipo</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (entry of catalogEntries(); track entry.id) {
+                      <tr>
+                        <td>
+                          {{ entry.make ? entry.make + ' · ' : ''
+                          }}{{ entry.name }}
+                        </td>
+                        <td>{{ catalogLabels[entry.kind] }}</td>
+                        <td>
+                          <div class="actions">
+                            <button
+                              type="button"
+                              class="text-link"
+                              [disabled]="!canEdit()"
+                              (click)="editCatalogEntry(entry)"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              class="text-link"
+                              [disabled]="!canEdit()"
+                              (click)="removeCatalogEntry(entry)"
+                            >
+                              Quitar
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="3">
+                          Todavía no hay opciones propias en esta lista.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
       } @else {
         <section
           class="business-profile"
@@ -829,6 +983,7 @@ import { BusinessLocationInput } from './business-location';
     }
     @if (looseOpen) {
       <app-loose-parts-editor
+        [catalog]="data()?.catalog || []"
         (cancelled)="looseOpen = false"
         (saved)="looseSaved($event)"
       />
@@ -1242,21 +1397,69 @@ export class InventoryPage extends AsyncPage implements OnInit {
   condition = conditionLabel;
   publication = publicationLabel;
   statusLabel = storeStatusLabel;
+  catalogDraft: {
+    id?: string;
+    kind: CatalogEntry['kind'];
+    name: string;
+    make?: string;
+  } = { kind: 'make', name: '', make: '' };
+  catalogFilter = 'all';
+  catalogLabels = { make: 'Marca', model: 'Modelo', part: 'Pieza' };
+  catalogEntries(): CatalogEntry[] {
+    return (this.data()?.catalog || []).filter(
+      (entry: CatalogEntry) =>
+        this.catalogFilter === 'all' || entry.kind === this.catalogFilter,
+    );
+  }
+  resetCatalogDraft() {
+    this.catalogDraft = { kind: this.catalogDraft.kind, name: '', make: '' };
+  }
+  editCatalogEntry(entry: CatalogEntry) {
+    this.catalogDraft = { ...entry };
+    this.error.set('');
+  }
+  async saveCatalogEntry() {
+    if (!this.canEdit()) return;
+    const { id, ...entry } = this.catalogDraft;
+    await this.task(async () => {
+      const result = await this.client.request(
+        '/inventory/catalog' + (id ? '/' + id : ''),
+        id ? 'PUT' : 'POST',
+        entry,
+        true,
+      );
+      this.data.update((data) => ({ ...data, catalog: result.catalog }));
+      this.resetCatalogDraft();
+      this.notice.set('Opción guardada en tu catálogo.');
+    });
+  }
+  async removeCatalogEntry(entry: CatalogEntry) {
+    if (!this.canEdit()) return;
+    await this.task(async () => {
+      const result = await this.client.request(
+        '/inventory/catalog/' + entry.id,
+        'DELETE',
+        undefined,
+        true,
+      );
+      this.data.update((data) => ({ ...data, catalog: result.catalog }));
+      if (this.catalogDraft.id === entry.id) this.resetCatalogDraft();
+      this.notice.set('Opción quitada de tu catálogo.');
+    });
+  }
   makes() {
-    return vehicleMakes(this.client.config());
+    return vehicleMakes(
+      inventoryOptions(this.client.config(), this.data()?.catalog),
+    );
   }
   models(make: string) {
-    return vehicleModels(this.client.config(), make);
+    return vehicleModels(
+      inventoryOptions(this.client.config(), this.data()?.catalog),
+      make,
+    );
   }
   suggestions() {
-    return [
-      'Portalón',
-      ...new Set<string>(
-        Object.values(
-          this.client.config()?.suggestions || {},
-        ).flat() as string[],
-      ),
-    ];
+    return pieceSuggestions(this.client.config(), this.data()?.catalog);
   }
   changeDonor() {
     const d = this.data()?.donors.find(
@@ -1271,7 +1474,9 @@ export class InventoryPage extends AsyncPage implements OnInit {
   ngOnInit() {
     if (typeof window === 'undefined') return;
     this.route.queryParams.subscribe((params) => {
-      this.tab = params['tab'] === 'profile' ? 'profile' : 'inventory';
+      this.tab = ['profile', 'catalog'].includes(params['tab'])
+        ? params['tab']
+        : 'inventory';
     });
     void this.load();
   }
@@ -1666,16 +1871,14 @@ export class InventoryPage extends AsyncPage implements OnInit {
     this.closeEditor(false);
     this.batchAuto = structuredClone(auto);
     this.batchQuery = '';
-    this.batchRows = this.suggestions()
-      .slice(0, 100)
-      .map((name) => ({
-        ...this.newPart(),
-        name,
-        selected: false,
-        expanded: false,
-        available: true,
-        donorId: auto.id,
-      }));
+    this.batchRows = this.suggestions().map((name) => ({
+      ...this.newPart(),
+      name,
+      selected: false,
+      expanded: false,
+      available: true,
+      donorId: auto.id,
+    }));
   }
   visibleBatchRows() {
     const query = normalized(this.batchQuery);
@@ -1703,7 +1906,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     });
   }
   addCustomBatch() {
-    if (this.batchRows.length >= 100) {
+    if (this.batch.length >= 100) {
       this.error.set('Guarda este lote antes de continuar.');
       return;
     }
@@ -1722,6 +1925,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   async saveBatch(publish = true) {
     if (!this.batch.length) return;
+    if (this.batch.length > 100) {
+      this.error.set('Selecciona hasta 100 piezas por lote.');
+      return;
+    }
     if (publish) {
       const invalid = this.batch.find(
         (p) =>
