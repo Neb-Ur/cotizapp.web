@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { AutoService } from "../lib/automotive/service.js";
+import { MercadoPagoBilling } from "../lib/automotive/billing.js";
 import { createAutoApp } from "../lib/automotive/http.js";
 import {
   TERMS_VERSION,
@@ -887,14 +888,14 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "crecimiento",
       name: "Crecimiento",
       activeLimit: 250,
-      monthlyClp: 19990,
+      monthlyClp: 200,
       available: false,
     },
     {
       id: "profesional",
       name: "Profesional",
       activeLimit: 1000,
-      monthlyClp: 49990,
+      monthlyClp: 500,
       available: false,
     },
   ]);
@@ -2270,4 +2271,125 @@ test("existing over-quota inventory stays intact and registration cannot activat
     business({ plan: "profesional", sellerPlan: { activeLimit: 1000 } }),
   );
   assert.equal((await service.inventory(actors.buyer)).sellerPlan.id, "gratis");
+});
+
+test("Mercado Pago subscription confirms the individual payment before increasing quota and supports cancellation", async (t) => {
+  const { service, actors } = await fixture(t);
+  await assert.rejects(
+    service.startSubscription(actors.vendor, "crecimiento"),
+    { code: "BILLING_NOT_CONFIGURED" },
+  );
+  let externalReference,
+    remoteStatus = "pending",
+    paymentStatus = "pending",
+    paymentAmount = 200;
+  let creations = 0;
+  const now = new Date().toISOString();
+  const remote = () => ({
+    id: "remote-subscription",
+    status: remoteStatus,
+    external_reference: externalReference,
+    init_point:
+      "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=remote-subscription",
+    auto_recurring: {
+      frequency: 1,
+      frequency_type: "months",
+      currency_id: "CLP",
+      transaction_amount: 200,
+    },
+  });
+  service.billing = new MercadoPagoBilling(
+    "fake-token",
+    async (url, options) => {
+      const path = new URL(url).pathname;
+      if (path === "/preapproval/search") return Response.json({ results: [] });
+      if (path === "/preapproval" && options.method === "POST") {
+        const body = JSON.parse(options.body);
+        assert.equal(body.auto_recurring.transaction_amount, 200);
+        assert.equal(body.auto_recurring.currency_id, "CLP");
+        assert.equal(body.status, "pending");
+        externalReference = body.external_reference;
+        creations++;
+        return Response.json(remote());
+      }
+      if (path === "/preapproval/remote-subscription") {
+        if (options.method === "PUT")
+          remoteStatus = JSON.parse(options.body).status;
+        return Response.json(remote());
+      }
+      if (path === "/authorized_payments/search")
+        return Response.json({
+          results: [
+            {
+              preapproval_id: "remote-subscription",
+              currency_id: "CLP",
+              transaction_amount: 200,
+              debit_date: now,
+              payment: { id: 1, status: paymentStatus },
+            },
+          ],
+          paging: { total: 1 },
+        });
+      if (path === "/v1/payments/1")
+        return Response.json({
+          id: 1,
+          status: paymentStatus,
+          currency_id: "CLP",
+          transaction_amount: paymentAmount,
+          date_approved: now,
+          transaction_amount_refunded: 0,
+        });
+      throw new Error("Unexpected provider call");
+    },
+  );
+  const checkout = await service.startSubscription(
+    actors.vendor,
+    "crecimiento",
+  );
+  assert.match(checkout.checkoutUrl, /^https:\/\/www\.mercadopago\.cl/);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    50,
+  );
+  await service.startSubscription(actors.vendor, "crecimiento");
+  assert.equal(creations, 1);
+  await assert.rejects(
+    service.startSubscription(actors.vendor, "profesional"),
+    { code: "BILLING_ALREADY_EXISTS" },
+  );
+  remoteStatus = "authorized";
+  await service.refreshSubscription(actors.vendor);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    50,
+  );
+  paymentStatus = "approved";
+  paymentAmount = 500;
+  await service.refreshSubscription(actors.vendor);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    50,
+  );
+  paymentAmount = 200;
+  await service.refreshSubscription(actors.vendor);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    250,
+  );
+  assert.equal(
+    (await service.inventory(actors.other)).sellerPlan.activeLimit,
+    50,
+  );
+  const cancelled = await service.refreshSubscription(actors.vendor, true);
+  assert.equal(cancelled.subscription.status, "cancelled");
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    250,
+  );
+  paymentStatus = "refunded";
+  await service.refreshSubscription(actors.vendor);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    50,
+  );
 });

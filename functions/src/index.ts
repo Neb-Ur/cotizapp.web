@@ -6,18 +6,28 @@ import { sqlPool, databaseSecrets } from './database/pool.js';
 import { AutoService } from './automotive/service.js';
 import { createAutoApp } from './automotive/http.js';
 import { publicPages } from './automotive/pages.js';
+import { MercadoPagoBilling } from './automotive/billing.js';
 import { maintenance } from './automotive/outbox.js';
 const firebase = getApps()[0] || initializeApp();
 const secrets = [
   ...databaseSecrets(),
   'FINDI_R2_ACCESS_KEY_ID',
   'FINDI_R2_SECRET_ACCESS_KEY',
+  'TROVIO_MERCADOPAGO_TOKEN',
 ];
+function billingProvider() {
+  const token = process.env['TROVIO_MERCADOPAGO_TOKEN'];
+  return token && token !== 'disabled'
+    ? new MercadoPagoBilling(token)
+    : undefined;
+}
 let pending: ReturnType<typeof initialize> | undefined;
 async function initialize() {
-  const service = new AutoService(await sqlPool());
-  const app = createAutoApp(service, (token) =>
-    getAuth(firebase).verifyIdToken(token, true),
+  const service = new AutoService(await sqlPool(), billingProvider());
+  const app = createAutoApp(
+    service,
+    (token) => getAuth(firebase).verifyIdToken(token, true),
+    process.env['TROVIO_PILOT_GATE'] || '{}',
   );
   app.use(publicPages(service));
   return app;
@@ -29,7 +39,7 @@ export const api = onRequest(
     maxInstances: 10,
     memory: '1GiB',
     concurrency: 4,
-    secrets,
+    secrets: [...secrets, 'TROVIO_PILOT_GATE'],
   },
   async (req, res) => {
     try {
@@ -59,6 +69,8 @@ export const automotiveMaintenance = onSchedule(
     secrets,
   },
   async () => {
-    await maintenance(new AutoService(await sqlPool()));
+    const service = new AutoService(await sqlPool(), billingProvider());
+    await maintenance(service);
+    await service.syncSubscriptions();
   },
 );

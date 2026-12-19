@@ -22,14 +22,14 @@ const plans = [
     id: 'crecimiento',
     name: 'Crecimiento',
     activeLimit: 250,
-    monthlyClp: 19990,
+    monthlyClp: 200,
     available: false,
   },
   {
     id: 'profesional',
     name: 'Profesional',
     activeLimit: 1000,
-    monthlyClp: 49990,
+    monthlyClp: 500,
     available: false,
   },
 ];
@@ -69,12 +69,12 @@ test('registration shows free signup and keeps proposed paid plans informational
   const cards = page.locator('.seller-plan-card');
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(0)).toContainText('50 piezas activas');
-  await expect(cards.nth(1)).toContainText('CLP 19.990');
+  await expect(cards.nth(1)).toContainText('CLP 200');
   await expect(cards.nth(1)).toContainText('250 piezas activas');
-  await expect(cards.nth(2)).toContainText('CLP 49.990');
+  await expect(cards.nth(2)).toContainText('CLP 500');
   await expect(cards.nth(2)).toContainText('1.000 piezas activas');
   await expect(page.getByText('Próximamente', { exact: true })).toHaveCount(2);
-  await expect(page.getByText(/deben validarse/)).toBeVisible();
+  await expect(page.getByText(/Precios de prueba del piloto/)).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Crear mi negocio gratis' }),
   ).toBeVisible();

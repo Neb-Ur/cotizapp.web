@@ -69,7 +69,10 @@ import { AsyncPage } from './shared';
         </p>
         <p>
           Cada cuenta administra un negocio. Las credenciales son personales. El
-          registro no tiene cobro ni suscripción durante el piloto.
+          registro es gratuito. Los planes pagados del piloto se contratan
+          voluntariamente mediante Mercado Pago y tienen renovación mensual
+          hasta su cancelación. El cupo pagado se activa después de confirmar el
+          cobro.
         </p>
         <h2>Moderación y soporte</h2>
         <p>

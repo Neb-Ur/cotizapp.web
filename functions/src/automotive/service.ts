@@ -27,7 +27,14 @@ import {
   effectiveAvailability,
   normalize,
 } from './domain.js';
-import { ACTIVE_SELLER_PLAN } from './seller-plans.js';
+import { SELLER_PLANS } from './seller-plans.js';
+import {
+  MercadoPagoBilling,
+  currentSellerPlan,
+  publicSubscription,
+  type Subscription,
+  type PaidPlan,
+} from './billing.js';
 
 export interface Actor {
   uid: string;
@@ -45,7 +52,10 @@ type CatalogEntry = {
   make?: string;
 };
 export class AutoService {
-  constructor(public pool: pg.Pool) {}
+  constructor(
+    public pool: pg.Pool,
+    public billing?: MercadoPagoBilling,
+  ) {}
   async tx<T>(fn: (c: Connection) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
     try {
@@ -638,6 +648,157 @@ export class AutoService {
       return { catalog: others };
     });
   }
+  sellerPlans() {
+    return SELLER_PLANS.map((plan) => ({
+      ...plan,
+      available: plan.id === 'gratis' || !!this.billing,
+    }));
+  }
+  async saveSubscription(
+    c: Connection,
+    store: any,
+    subscription: Subscription,
+  ) {
+    await c.query('UPDATE findi.stores SET auto_private=$2 WHERE id=$1', [
+      store.id,
+      { ...store.auto_private, subscription },
+    ]);
+  }
+  async startSubscription(a: Actor, planId: string) {
+    const billing = this.billing;
+    if (!billing)
+      return problem(
+        'BILLING_NOT_CONFIGURED',
+        'Los cobros de prueba aún no están habilitados.',
+        503,
+      );
+    const plan = SELLER_PLANS.find(
+      (item): item is PaidPlan => item.id !== 'gratis' && item.id === planId,
+    );
+    if (!plan) return problem('PLAN_INVALID', 'Selecciona un plan pagado.');
+    // Reserve a unique reference before the provider call so uncertain outcomes can be recovered.
+    const reserved = await this.tx(async (c) => {
+      const store = await this.owner(a, undefined, true, c);
+      requireFields(
+        store.auto_status !== 'pendiente_activacion',
+        'Completa la activación del negocio.',
+      );
+      const prior: Subscription | undefined = store.auto_private.subscription;
+      if (
+        prior &&
+        (prior.status !== 'cancelled' ||
+          currentSellerPlan(prior).id !== 'gratis')
+      ) {
+        if (
+          prior.planId === plan.id &&
+          ['creating', 'pending'].includes(prior.status)
+        )
+          return prior;
+        problem(
+          'BILLING_ALREADY_EXISTS',
+          'Cancela la suscripción anterior y espera a que termine el período pagado antes de contratar otro plan.',
+          409,
+        );
+      }
+      const subscription: Subscription = {
+        reference: randomUUID(),
+        planId: plan.id,
+        amount: plan.monthlyClp,
+        payerEmail: a.email,
+        status: 'creating',
+      };
+      await this.saveSubscription(c, store, subscription);
+      return subscription;
+    });
+    return this.tx(async (c) => {
+      const store = await this.owner(a, undefined, true, c);
+      const prior: Subscription = store.auto_private.subscription;
+      if (
+        prior?.reference !== reserved.reference ||
+        !['creating', 'pending'].includes(prior.status)
+      )
+        problem(
+          'BILLING_CHANGED',
+          'La suscripción cambió. Actualiza su estado.',
+          409,
+        );
+      const next = prior.remoteId
+        ? await billing.refresh(prior)
+        : await billing.create(prior, plan);
+      await this.saveSubscription(c, store, next);
+      return {
+        checkoutUrl: next.status === 'pending' ? next.checkoutUrl : null,
+        subscription: publicSubscription(next),
+      };
+    });
+  }
+  async refreshSubscription(a: Actor, cancel = false) {
+    const billing = this.billing;
+    if (!billing)
+      return problem(
+        'BILLING_NOT_CONFIGURED',
+        'Los cobros de prueba aún no están habilitados.',
+        503,
+      );
+    if (!a.verified)
+      return problem(
+        'EMAIL_UNVERIFIED',
+        'Verifica tu correo para administrar tu suscripción.',
+        403,
+      );
+    return this.tx(async (c) => {
+      const owned = await this.owner(a, undefined, false, c);
+      const store = await this.one(
+        'SELECT * FROM findi.stores WHERE id=$1 FOR UPDATE',
+        [owned.id],
+        c,
+      );
+      const prior: Subscription | undefined = store.auto_private.subscription;
+      if (!prior) return { subscription: null };
+      const plan = SELLER_PLANS.find(
+        (item): item is PaidPlan => item.id === prior.planId,
+      );
+      if (!plan) return problem('PLAN_INVALID', 'El plan no está disponible.');
+      let next = prior.remoteId
+        ? await billing.refresh(prior)
+        : await billing.create(prior, plan);
+      if (cancel && next.status !== 'cancelled')
+        next = await billing.cancel(next);
+      await this.saveSubscription(c, store, next);
+      return { subscription: publicSubscription(next) };
+    });
+  }
+  async syncSubscriptions() {
+    const billing = this.billing;
+    if (!billing) return;
+    const stores = (
+      await this.pool.query(
+        `SELECT id FROM findi.stores WHERE auto_private->'subscription'->>'remoteId' IS NOT NULL AND (auto_private->'subscription'->>'status'<>'cancelled' OR auto_private->'subscription'->>'paidUntil' > $1) ORDER BY coalesce(auto_private->'subscription'->>'checkedAt',''),id LIMIT 30`,
+        [new Date().toISOString()],
+      )
+    ).rows;
+    for (const row of stores) {
+      try {
+        await this.tx(async (c) => {
+          const store = await this.one(
+            'SELECT * FROM findi.stores WHERE id=$1 FOR UPDATE',
+            [row.id],
+            c,
+          );
+          const subscription: Subscription = store.auto_private.subscription;
+          if (subscription?.remoteId)
+            await this.saveSubscription(
+              c,
+              store,
+              await billing.refresh(subscription),
+            );
+        });
+      } catch {
+        // Leave the last verified paid period in place until it expires; retry on the next sync.
+        console.warn('Mercado Pago subscription synchronization failed');
+      }
+    }
+  }
   async inventory(a: Actor) {
     const s = await this.owner(a);
     const donors = (
@@ -677,9 +838,11 @@ export class AutoService {
         },
       },
       sellerPlan: {
-        ...ACTIVE_SELLER_PLAN,
+        ...currentSellerPlan(s.auto_private.subscription),
+        available: true,
         activeCount: parts.filter(isActiveListing).length,
       },
+      subscription: publicSubscription(s.auto_private.subscription),
       catalog: s.auto_private.catalog || [],
       donors: await Promise.all(
         donors.map(async (d) => ({
@@ -801,6 +964,7 @@ export class AutoService {
         c,
       );
       let activeAfter = activeBefore;
+      const sellerPlan = currentSellerPlan(s.auto_private.subscription);
       for (const p of parts) {
         const prior = await this.one(
           'SELECT * FROM findi.auto_parts WHERE id=$1 FOR UPDATE',
@@ -866,13 +1030,10 @@ export class AutoService {
           ],
         );
       }
-      if (
-        activeAfter > ACTIVE_SELLER_PLAN.activeLimit &&
-        activeAfter > activeBefore
-      )
+      if (activeAfter > sellerPlan.activeLimit && activeAfter > activeBefore)
         problem(
           'ACTIVE_LISTING_LIMIT',
-          `Tu plan ${ACTIVE_SELLER_PLAN.name} permite hasta ${ACTIVE_SELLER_PLAN.activeLimit} piezas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
+          `Tu plan ${sellerPlan.name} permite hasta ${sellerPlan.activeLimit} piezas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
           409,
         );
       await this.audit(a, 'save_parts', s.id, String(parts.length), c);

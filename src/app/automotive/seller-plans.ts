@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, Output, EventEmitter } from '@angular/core';
 
 export interface SellerPlan {
   id: string;
@@ -37,13 +37,28 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
             {{ money(plan.monthlyClp) }} <small>/ mes</small>
           </p>
           <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
+          @if (manage && plan.id !== 'gratis' && plan.available) {
+            <button
+              type="button"
+              class="button secondary full"
+              [disabled]="disabled || !selectable(plan.id)"
+              (click)="choose.emit(plan.id)"
+            >
+              {{
+                subscription?.planId === plan.id &&
+                ['creating', 'pending'].includes(subscription?.status || '')
+                  ? 'Continuar pago'
+                  : 'Contratar plan'
+              }}
+            </button>
+          }
         </article>
       }
     </div>
     <p class="muted">
-      Los precios de Crecimiento y Profesional son preliminares y deben
-      validarse, incluido el IVA, antes de cobrar. Por ahora todas las cuentas
-      usan Gratis.
+      Precios de prueba del piloto. Crecimiento y Profesional corresponden a
+      cobros mensuales mediante Mercado Pago, cuando esté habilitado. El cupo se
+      amplía tras la confirmación del pago.
     </p>
     <p class="muted">
       Cada pieza publicada y disponible ocupa un cupo, aunque tenga varias
@@ -53,6 +68,20 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
 })
 export class SellerPlans {
   @Input({ required: true }) plans: readonly SellerPlan[] = [];
+  @Input() manage = false;
+  @Input() disabled = false;
+  @Input() currentPlanId = 'gratis';
+  @Input() subscription: { planId: string; status: string } | null = null;
+  @Output() choose = new EventEmitter<string>();
+  selectable(planId: string) {
+    return (
+      !this.subscription ||
+      (this.subscription.status === 'cancelled' &&
+        this.currentPlanId === 'gratis') ||
+      (this.subscription.planId === planId &&
+        ['creating', 'pending'].includes(this.subscription.status))
+    );
+  }
   moneyNumber(value: number) {
     return new Intl.NumberFormat('es-CL').format(value);
   }

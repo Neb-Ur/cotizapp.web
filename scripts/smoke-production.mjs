@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 const canonical = "https://trovio.cl";
 const base = process.env.PRODUCTION_URL || canonical;
+let cookie = "";
 async function get(path) {
   const response = await fetch(base + path, {
     redirect: "manual",
-    headers: { Accept: "text/html, application/json" },
+    headers: {
+      Accept: "text/html, application/json",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
     signal: AbortSignal.timeout(45000),
   });
   return {
@@ -12,6 +16,45 @@ async function get(path) {
     body: await response.text(),
     headers: response.headers,
   };
+}
+if (process.env.GITHUB_ACTIONS || process.env.TROVIO_PILOT_CODE) {
+  const config = process.env.TROVIO_PILOT_CODE
+    ? { enabled: true, code: process.env.TROVIO_PILOT_CODE }
+    : await (async () => {
+        const { cloudAuth, secretValue } =
+          await import("../functions/scripts/lib/sql-cloud.mjs");
+        return JSON.parse(
+          await secretValue(await cloudAuth(), "TROVIO_PILOT_GATE"),
+        );
+      })();
+  if (config.enabled !== false) {
+    for (const path of [
+      "/",
+      "/index.html",
+      "/index.csr.html",
+      "/mi-negocio",
+      "/negocios",
+      "/demo-repuestos",
+      "/api/auto/catalog",
+      "/sitemap.xml",
+    ]) {
+      const response = await get(path);
+      assert.equal(response.status, 403, path + " gated");
+      assert.match(response.headers.get("cache-control") || "", /no-store/);
+    }
+    const unlock = await fetch(base + "/api/pilot-access", {
+      method: "POST",
+      redirect: "manual",
+      body: new URLSearchParams({ code: config.code, next: "/" }),
+      signal: AbortSignal.timeout(45000),
+    });
+    assert.equal(unlock.status, 303, "valid access code");
+    const session = unlock.headers.get("set-cookie") || "";
+    if (!session.startsWith("__session="))
+      throw new Error("Access cookie missing");
+    cookie = session.split(";")[0];
+    console.log("Production pilot access enforced on documents and APIs.");
+  }
 }
 for (const path of [
   "/",
@@ -36,6 +79,10 @@ const config = await get("/api/auto/config");
 assert.equal(config.status, 200);
 const options = JSON.parse(config.body).data;
 assert.equal(options.version, "automotive-mvp-v2");
+assert.deepEqual(
+  options.sellerPlans.map((plan) => plan.monthlyClp),
+  [0, 200, 500],
+);
 assert.ok(options.makes.includes("Toyota"));
 assert.ok(
   options.vehicles.some((v) => v.make === "Toyota" && v.model === "Yaris"),

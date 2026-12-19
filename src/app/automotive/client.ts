@@ -239,6 +239,12 @@ export class AutoClient {
         response.status,
       );
     }
+    if (
+      result.error?.code === 'PILOT_ACCESS_REQUIRED' &&
+      typeof window !== 'undefined'
+    ) {
+      window.location.reload();
+    }
     if (secure && response.status === 401) await this.logout();
     if (secure && response.status === 423 && this.profile())
       this.profile.set({ ...this.profile(), status: 'restringida' });

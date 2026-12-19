@@ -14,13 +14,19 @@
     "public": "dist/cotizacion-web/browser",
     "trailingSlash": false,
     "predeploy": ["node scripts/preserve-hosted-bundles.mjs"],
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/*.html"],
     "headers": [
       {
         "source": "/demo-repuestos",
         "headers": [
-          { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-          { "key": "Cache-Control", "value": "no-cache" }
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
         ]
       },
       {
@@ -270,10 +276,6 @@
     ],
     "rewrites": [
       {
-        "source": "/demo-repuestos",
-        "destination": "/assets/demo-repuestos.html"
-      },
-      {
         "source": "/api/**",
         "function": {
           "functionId": "api",
@@ -286,62 +288,6 @@
           "functionId": "api",
           "region": "southamerica-west1"
         }
-      },
-      {
-        "source": "/mi-negocio",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/admin",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/cuenta",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/cuenta/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/login",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/login/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/registro",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/registro/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/recuperar-clave",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/recuperar-clave/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/verificar-correo",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/verificar-correo/**",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/invitacion",
-        "destination": "/index.csr.html"
-      },
-      {
-        "source": "/invitacion/**",
-        "destination": "/index.csr.html"
       },
       {
         "source": "**",

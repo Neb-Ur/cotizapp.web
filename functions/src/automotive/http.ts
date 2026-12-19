@@ -16,7 +16,7 @@ import {
   problem,
   text,
 } from './domain.js';
-import { SELLER_PLANS } from './seller-plans.js';
+import { pilotAccess } from './pilot-access.js';
 import { mailStatus } from './outbox.js';
 import {
   IMAGE_CONTENT_TYPES,
@@ -30,10 +30,15 @@ export type TokenVerifier = (token: string) => Promise<{
   email_verified?: boolean;
   firebase?: { sign_in_second_factor?: string };
 }>;
-export function createAutoApp(service: AutoService, verify: TokenVerifier) {
+export function createAutoApp(
+  service: AutoService,
+  verify: TokenVerifier,
+  pilotConfig?: string,
+) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  if (pilotConfig !== undefined) app.use(pilotAccess(pilotConfig));
   app.use(
     cors({
       origin(origin, cb) {
@@ -185,7 +190,7 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
         makes: [...new Set(vehicles.map((v: any) => v.make))],
         vehicles,
         termsVersion: TERMS_VERSION,
-        sellerPlans: SELLER_PLANS,
+        sellerPlans: service.sellerPlans(),
         communes: COMMUNES,
         systems: SYSTEMS,
         suggestions: SUGGESTIONS,
@@ -272,6 +277,24 @@ export function createAutoApp(service: AutoService, verify: TokenVerifier) {
     '/inventory',
     auth(),
     run((_req, res) => service.inventory(actor(res))),
+  );
+  router.post(
+    '/inventory/billing/checkout',
+    auth(),
+    limited('billing', 12),
+    run((req, res) => service.startSubscription(actor(res), req.body?.planId)),
+  );
+  router.post(
+    '/inventory/billing/refresh',
+    auth(true, true),
+    limited('billing', 60),
+    run((_req, res) => service.refreshSubscription(actor(res))),
+  );
+  router.post(
+    '/inventory/billing/cancel',
+    auth(true, true),
+    limited('billing', 12),
+    run((_req, res) => service.refreshSubscription(actor(res), true)),
   );
   router.post(
     '/inventory/catalog',

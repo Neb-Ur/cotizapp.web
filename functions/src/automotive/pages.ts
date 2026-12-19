@@ -47,6 +47,24 @@ function shell(
 }
 export function publicPages(service: AutoService) {
   const router = Router();
+  router.get(['/index.html', '/index.csr.html'], (_req, res) =>
+    res.redirect(302, '/'),
+  );
+  router.get(
+    ['/demo-repuestos', '/assets/demo-repuestos.html'],
+    (_req, res) => {
+      res.set('X-Robots-Tag', 'noindex, nofollow');
+      res.set('Cache-Control', 'private, no-store');
+      res
+        .type('html')
+        .send(
+          readFileSync(
+            new URL('../../assets/demo-repuestos.html', import.meta.url),
+            'utf8',
+          ),
+        );
+    },
+  );
   router.get('/sitemap.xml', async (_req, res) => {
     try {
       const stores = (await service.stores()).filter((s) => !s.demo);
@@ -213,17 +231,27 @@ export function publicPages(service: AutoService) {
           : 'Estamos preparando el catálogo';
       body = `<h1>${title}</h1><p>Vuelve a intentar o busca otra pieza.</p><a href="/buscar">Buscar repuestos</a>`;
     }
-    if (noindex) res.set('X-Robots-Tag', 'noindex,follow');
+    if (noindex && !res.locals.pilotAccess)
+      res.set('X-Robots-Tag', 'noindex,follow');
     res.set(
       'Cache-Control',
-      noindex
+      noindex || res.locals.pilotAccess
         ? 'private, no-store'
         : 'public, max-age=0, s-maxage=30, must-revalidate',
     );
     res
       .status(status)
       .type('html')
-      .send(shell(title, description, canonicalPath, body, noindex, schema));
+      .send(
+        shell(
+          title,
+          description,
+          canonicalPath,
+          body,
+          noindex || !!res.locals.pilotAccess,
+          schema,
+        ),
+      );
   });
   return router;
 }

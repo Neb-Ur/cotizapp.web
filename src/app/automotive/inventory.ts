@@ -126,10 +126,44 @@ import {
             @if (!remainingListings(plan)) {
               <p class="alert">{{ listingLimitMessage(plan) }}</p>
             }
-            <details>
+            @if (d.subscription; as subscription) {
+              <p>
+                Suscripción {{ subscriptionStatus(subscription.status) }}.
+                @if (subscription.paidUntil) {
+                  Cupo pagado hasta
+                  {{ subscription.paidUntil | date: 'dd/MM/yyyy' }}.
+                }
+              </p>
+              <div class="actions">
+                <button
+                  class="button secondary"
+                  [disabled]="busy()"
+                  (click)="updateBilling()"
+                >
+                  Actualizar estado del pago
+                </button>
+                @if (subscription.status !== 'cancelled') {
+                  <button
+                    class="text-link"
+                    [disabled]="busy()"
+                    (click)="cancelBilling()"
+                  >
+                    Cancelar renovación
+                  </button>
+                }
+              </div>
+            }
+            <details [open]="billingReturn">
               <summary>Ver planes y cómo se calcula el cupo</summary>
               @if (client.config()?.sellerPlans; as plans) {
-                <seller-plans [plans]="plans" />
+                <seller-plans
+                  [plans]="plans"
+                  [manage]="true"
+                  [disabled]="!canEdit()"
+                  [currentPlanId]="plan.id"
+                  [subscription]="d.subscription || null"
+                  (choose)="startBilling($event)"
+                />
               }
             </details>
           </section>
@@ -1527,14 +1561,68 @@ export class InventoryPage extends AsyncPage implements OnInit {
   profile: any = {};
   editingProfile = false;
   maxYear = new Date().getFullYear() + 1;
+  billingReturn = false;
   ngOnInit() {
     if (typeof window === 'undefined') return;
     this.route.queryParams.subscribe((params) => {
+      this.billingReturn = params['billing'] === 'return';
       this.tab = ['profile', 'catalog'].includes(params['tab'])
         ? params['tab']
         : 'inventory';
     });
-    void this.load();
+    void this.load().then(() => {
+      if (this.billingReturn && this.data()?.subscription)
+        void this.updateBilling();
+    });
+  }
+  subscriptionStatus(status: string) {
+    return (
+      (
+        {
+          creating: 'en preparación',
+          pending: 'pendiente de pago',
+          authorized: 'autorizada por Mercado Pago',
+          paused: 'pausada',
+          cancelled: 'cancelada',
+        } as Record<string, string>
+      )[status] || status
+    );
+  }
+  async startBilling(planId: string) {
+    if (!this.canEdit()) return;
+    await this.task(async () => {
+      const result = await this.client.request(
+        '/inventory/billing/checkout',
+        'POST',
+        { planId },
+        true,
+      );
+      if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
+      else {
+        await this.refresh();
+        this.notice.set('Consulta el estado de tu pago.');
+      }
+    });
+  }
+  async updateBilling() {
+    await this.task(async () => {
+      await this.client.request('/inventory/billing/refresh', 'POST', {}, true);
+      await this.refresh();
+      this.notice.set('Estado de suscripción actualizado.');
+    });
+  }
+  async cancelBilling() {
+    if (
+      !window.confirm(
+        '¿Cancelar la renovación mensual? Conservarás el período que ya pagaste.',
+      )
+    )
+      return;
+    await this.task(async () => {
+      await this.client.request('/inventory/billing/cancel', 'POST', {}, true);
+      await this.refresh();
+      this.notice.set('Renovación cancelada.');
+    });
   }
   async refresh() {
     await this.client.loadConfig(true);
