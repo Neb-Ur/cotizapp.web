@@ -17,7 +17,11 @@ async function get(path) {
     headers: response.headers,
   };
 }
-if (process.env.GITHUB_ACTIONS || process.env.TROVIO_PILOT_CODE) {
+if (
+  process.env.GITHUB_ACTIONS ||
+  process.env.TROVIO_PILOT_CODE ||
+  process.env.TROVIO_LOCAL_DEPLOY === "1"
+) {
   const config = process.env.TROVIO_PILOT_CODE
     ? { enabled: true, code: process.env.TROVIO_PILOT_CODE }
     : await (async () => {
@@ -74,6 +78,8 @@ for (const path of [
 }
 const health = await get("/api/health");
 assert.equal(health.status, 200);
+if (process.env.TROVIO_LOCAL_DEPLOY === "1")
+  assert.equal(JSON.parse(health.body).data.release, process.env.GITHUB_SHA);
 assert.equal(JSON.parse(health.body).data.catalogSchema, "automotive-mvp-v2");
 const config = await get("/api/auto/config");
 assert.equal(config.status, 200);

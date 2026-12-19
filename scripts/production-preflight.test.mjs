@@ -137,3 +137,26 @@ test("prerendered sitemap pages use URLs without trailing-slash redirects", () =
     .split(/\r?\n/);
   assert.ok(routes.every((path) => path === "/" || !path.endsWith("/")));
 });
+
+test("push validates without deploying and local releases preserve config before Firebase", () => {
+  const workflow = readFileSync(
+    new URL(".github/workflows/firebase-mvp-ci.yml", root),
+    "utf8",
+  );
+  const deploy = workflow.slice(workflow.indexOf("\n  deploy:"));
+  assert.doesNotMatch(deploy, /github.event_name == 'push'/);
+  assert.match(deploy, /github.event_name == 'workflow_dispatch'/);
+  const local = readFileSync(new URL("scripts/deploy-local.mjs", root), "utf8");
+  let last = -1;
+  for (const stage of [
+    "preserve-storage-config.mjs",
+    "test:ssr",
+    '"deploy"',
+    "--prune-legacy",
+    "smoke-production.mjs",
+  ]) {
+    const index = local.indexOf(stage);
+    assert.ok(index > last, stage);
+    last = index;
+  }
+});

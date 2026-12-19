@@ -7,7 +7,10 @@ export const projectId = process.env.FIREBASE_PROJECT_ID || "cotizapp-d71c8";
 export const instanceId = "cotizapp-d71c8-instance";
 export const database = "cotizapp-d71c8-database";
 export async function cloudAuth() {
-  if (process.argv.includes("--firebase-cli-auth")) {
+  if (
+    process.argv.includes("--firebase-cli-auth") ||
+    process.env.TROVIO_LOCAL_DEPLOY === "1"
+  ) {
     const config = JSON.parse(
       await readFile(
         homedir() + "/.config/configstore/firebase-tools.json",

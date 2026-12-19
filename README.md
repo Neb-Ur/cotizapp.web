@@ -131,7 +131,11 @@ CONFIRM_PROJECT_ID=cotizapp-d71c8 npm run demo:expand:production -- --production
 
 Se aplican las mismas validaciones y garantías de conservación de inventario e identidades de la ampliación anterior. No se crean cuentas ni solicitudes. Para probar búsqueda y filtros: `https://trovio.cl/buscar?q=DEMO-COMP-2014&make=Toyota&model=Yaris&year=2014`.
 
-Los pushes a `main` ejecutan el workflow `firebase-mvp-ci.yml`: pruebas, build, conservación de conexiones desplegadas, migraciones verificadas por hash, despliegue, limpieza de tablas retiradas y smoke de producción. La migración destructiva `031` se difiere hasta comprobar que la API publicada corresponde al commit del despliegue. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
+Desde la raíz del proyecto, en la terminal de VS Code con Node 22, Firebase CLI y las dependencias instaladas (`npm ci` y `npm --prefix functions ci`), ejecuta `npm run deploy:local`. Si la sesión expiró, usa `firebase login --reauth`.
+
+El comando publica el último commit local de `main` directamente en Firebase. Guarda tus cambios en un commit antes de ejecutar el comando. No necesita push ni espera a GitHub. Compila en una carpeta temporal, conserva la configuración del servidor, verifica las migraciones SQL por hash, publica Functions y Hosting y comprueba la versión en producción. Agrega `-- --firestore` solo para incluir las reglas de Firestore. Usa `npm run preflight:production` para la batería completa de pruebas.
+
+Los pushes a `main` ejecutan validaciones sin publicar. GitHub Actions conserva la opción manual `publish`. La migración destructiva `031` se difiere hasta comprobar que la API publicada corresponde al commit del despliegue. La API permanece en `southamerica-west1` y `automotiveMaintenance` se ejecuta en `southamerica-east1`, una región compatible con Cloud Scheduler. La rama histórica no se publica automáticamente.
 
 Antes del corte se requiere un respaldo de Neon y la comprobación de las conexiones actuales. `functions/scripts/configure-automotive-deploy.mjs` prepara el secreto de migración y los permisos del despliegue existente, con aplicación explícita; nunca imprime sus valores. No sobrescribir la configuración desplegada con un `.env` local incompleto.
 

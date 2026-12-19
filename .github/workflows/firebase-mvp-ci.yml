@@ -92,8 +92,8 @@ jobs:
             else
               echo "- Requested action: validate"
             fi
-            echo "- Push behavior: validate + deploy to production"
-            echo "- Production deploy: automatic on push to main; manual publish also available"
+            echo "- Push behavior: validate only"
+            echo "- Production deploy: npm run deploy:local or manual publish"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
@@ -101,10 +101,7 @@ jobs:
     if: >-
       needs.ci.result == 'success' &&
       github.ref == 'refs/heads/main' &&
-      (
-        github.event_name == 'push' ||
-        (github.event_name == 'workflow_dispatch' && inputs.action == 'publish')
-      )
+      github.event_name == 'workflow_dispatch' && inputs.action == 'publish'
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -167,18 +164,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "${{ github.event_name }}" == "push" && "${{ contains(github.event.head_commit.message, '[hosting-only]') }}" == "true" ]]; then
-            DEPLOY_TARGETS="hosting"
-            export PRESERVE_HOSTED_BUNDLES=true
-            echo "Hosting-only push: deploying only Hosting."
-          elif [[ "${{ github.event_name }}" == "push" && "${{ contains(github.event.head_commit.message, '[firestore-deploy]') }}" == "true" ]]; then
-            DEPLOY_TARGETS="functions,hosting,firestore:rules"
-            echo "Firestore-deploy push: deploying application plus Firestore denial rules."
-          else
-            DEPLOY_TARGETS="functions,hosting"
-            echo "Standard push: deploying Functions and Hosting. Firestore rules are unchanged."
-          fi
-
+          DEPLOY_TARGETS="functions,hosting"
           npm exec --yes --package=firebase-tools@15.32.1 -- firebase deploy \
             --only "$DEPLOY_TARGETS" \
             --project "$FIREBASE_PROJECT_ID" \
