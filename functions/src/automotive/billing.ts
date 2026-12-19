@@ -1,3 +1,4 @@
+import { resources, type EventType } from './billing-webhook.js';
 import { problem } from './domain.js';
 import { SELLER_PLANS } from './seller-plans.js';
 export type PaidPlan = (typeof SELLER_PLANS)[1 | 2];
@@ -11,6 +12,22 @@ export type Subscription = {
   status: 'creating' | 'pending' | 'authorized' | 'paused' | 'cancelled';
   paidUntil?: string;
   checkedAt?: string;
+  nextPayment?: string;
+  paymentState?: string;
+  template?: string;
+  consentAt?: string;
+  deliveries?: string[];
+  version?: number;
+  attemptedAt?: string;
+  legacyUntil?: string;
+  periods?: Record<
+    string,
+    {
+      debit: number;
+      until: string;
+      state: 'approved' | 'refunded' | 'charged_back' | 'partial';
+    }
+  >;
 };
 export function currentSellerPlan(subscription?: Subscription) {
   return subscription?.paidUntil &&
@@ -22,7 +39,17 @@ export function currentSellerPlan(subscription?: Subscription) {
 export function publicSubscription(subscription?: Subscription) {
   if (!subscription) return null;
   const { planId, status, paidUntil, checkedAt } = subscription;
-  return { planId, status, paidUntil, checkedAt };
+  return {
+    planId,
+    status,
+    paidUntil,
+    checkedAt,
+    amount: subscription.amount,
+    payerEmail:
+      subscription.status === 'pending' ? subscription.payerEmail : undefined,
+    nextPayment: subscription.nextPayment,
+    paymentState: subscription.paymentState,
+  };
 }
 function paidMonthEnd(value: string) {
   const date = new Date(value);
@@ -35,16 +62,114 @@ function paidMonthEnd(value: string) {
   return date.toISOString();
 }
 
+export interface BillingConfig {
+  collector: string;
+  application: string;
+  mode: 'off' | 'hosted' | 'card';
+  publicKey?: string;
+  templates?: Partial<Record<PaidPlan['id'], string>>;
+}
+export type CardInput = { token: string; device?: string };
 export class MercadoPagoBilling {
   constructor(
     private accessToken: string,
     private transport = fetch,
+    readonly config: BillingConfig = {
+      collector: '',
+      application: '',
+      mode: 'off',
+    },
   ) {}
+  enabled(plan: PaidPlan) {
+    const c = this.config;
+    return !!(
+      c.collector &&
+      c.application &&
+      (c.mode === 'hosted' ||
+        (c.mode === 'card' &&
+          c.publicKey &&
+          c.publicKey !== this.accessToken &&
+          c.templates?.[plan.id]))
+    );
+  }
+  private merchant(resource: any, application = true) {
+    if (
+      !this.config.collector ||
+      String(resource?.collector_id) !== this.config.collector ||
+      (application &&
+        (!this.config.application ||
+          String(resource.application_id) !== this.config.application)) ||
+      resource.live_mode === false
+    )
+      problem('BILLING_MISMATCH', 'No se pudo verificar el comercio.', 502);
+  }
+  async notification(type: EventType, id: string) {
+    const obj = await this.request(resources[type] + encodeURIComponent(id));
+    if (String(obj.id) !== id)
+      return problem('BILLING_MISMATCH', 'Recurso no válido.', 502);
+    if (type === 'subscription_preapproval_plan') {
+      const plan = SELLER_PLANS.find(
+        (p) => p.id !== 'gratis' && this.config.templates?.[p.id] === id,
+      );
+      if (plan && plan.id !== 'gratis') this.checkTemplate(obj, plan);
+      return null;
+    }
+    if (type === 'subscription_authorized_payment') {
+      if (!obj.preapproval_id) throw Error('BILLING_UNMATCHED');
+      return {
+        remote: String(obj.preapproval_id),
+        payment: obj.payment?.id ? String(obj.payment.id) : undefined,
+      };
+    }
+    if (type === 'payment') {
+      this.merchant(obj, false);
+      const linked = await this.request(
+        '/authorized_payments/search?' +
+          new URLSearchParams({ payment_id: id, limit: '15' }),
+      );
+      const matches = linked.results?.filter(
+        (charge: any) =>
+          String(charge.payment?.id) === id && charge.preapproval_id,
+      );
+      if (matches?.length > 1) throw Error('BILLING_AMBIGUOUS');
+      return {
+        remote: matches?.[0]?.preapproval_id
+          ? String(matches[0].preapproval_id)
+          : undefined,
+        payment: id,
+        reference: obj.external_reference
+          ? String(obj.external_reference)
+          : undefined,
+      };
+    }
+    this.merchant(obj);
+    return { remote: id, reference: String(obj.external_reference || '') };
+  }
+  checkTemplate(obj: any, plan: PaidPlan) {
+    this.merchant(obj);
+    const cycle = obj.auto_recurring;
+    if (
+      obj.id !== this.config.templates?.[plan.id] ||
+      obj.status !== 'active' ||
+      cycle?.frequency !== 1 ||
+      cycle.frequency_type !== 'months' ||
+      cycle.currency_id !== 'CLP' ||
+      Number(cycle.transaction_amount) !== plan.monthlyClp ||
+      cycle.free_trial ||
+      cycle.repetitions ||
+      obj.back_url !== 'https://trovio.cl/mi-negocio?billing=return'
+    )
+      problem(
+        'BILLING_PLAN_INVALID',
+        'El plan no coincide con las condiciones publicadas.',
+        409,
+      );
+  }
   async request(
     path: string,
     method = 'GET',
     body?: any,
-    idempotencyKey?: string,
+    device?: string,
   ): Promise<any> {
     let response: Response;
     try {
@@ -53,7 +178,7 @@ export class MercadoPagoBilling {
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           'Content-Type': 'application/json',
-          ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}),
+          ...(device ? { 'X-Meli-Session-Id': device } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(12000),
@@ -77,6 +202,25 @@ export class MercadoPagoBilling {
         .filter((value) => typeof value === 'string')
         .join(' ')
         .toLowerCase();
+      if (
+        body?.card_token_id &&
+        path === '/preapproval' &&
+        method === 'POST' &&
+        response.status === 400 &&
+        (['invalid_card_token', 'invalid_card_token_id'].includes(
+          details?.code,
+        ) ||
+          [
+            'invalid card_token_id',
+            'card_token_id is required',
+            'invalid card token',
+          ].includes(String(details?.message).toLowerCase()))
+      )
+        return problem(
+          'BILLING_CARD_REJECTED',
+          'Mercado Pago rechazó la tarjeta. Vuelve a ingresar los datos.',
+          422,
+        );
       const operation = path.startsWith('/preapproval/search')
         ? 'búsqueda de suscripción'
         : path === '/preapproval'
@@ -136,9 +280,12 @@ export class MercadoPagoBilling {
     return response.json();
   }
   validRemote(subscription: Subscription, remote: any) {
+    this.merchant(remote);
     const recurrence = remote.auto_recurring;
     if (
       !remote.id ||
+      (remote.preapproval_plan_id || undefined) !== subscription.template ||
+      (subscription.template && remote.status === 'pending') ||
       remote.external_reference !== subscription.reference ||
       (subscription.remoteId && remote.id !== subscription.remoteId) ||
       recurrence?.currency_id !== 'CLP' ||
@@ -195,28 +342,45 @@ export class MercadoPagoBilling {
     const recovered = this.withCheckout(subscription, remote);
     return recovered.status === 'pending' ? recovered : this.refresh(recovered);
   }
-  async create(subscription: Subscription, plan: PaidPlan) {
-    // A reserved reference is persisted before contacting the provider. Look for it on retries.
-    const remote =
-      (await this.findRemote(subscription)) ||
-      (await this.request(
+  async verifyTemplate(plan: PaidPlan) {
+    const id = this.config.templates?.[plan.id];
+    if (!id) return problem('BILLING_PLAN_INVALID', 'Plan sin configurar.');
+    this.checkTemplate(
+      await this.request('/preapproval_plan/' + encodeURIComponent(id)),
+      plan,
+    );
+  }
+  async create(subscription: Subscription, plan: PaidPlan, card?: CardInput) {
+    if (subscription.template) {
+      if (!card)
+        return problem('BILLING_TOKEN_REQUIRED', 'Ingresa una tarjeta válida.');
+      const result = await this.request(
         '/preapproval',
         'POST',
         {
-          reason: `Trovio · ${plan.name}`,
+          preapproval_plan_id: subscription.template,
+          card_token_id: card.token,
           external_reference: subscription.reference,
           payer_email: subscription.payerEmail,
-          auto_recurring: {
-            frequency: 1,
-            frequency_type: 'months',
-            transaction_amount: subscription.amount,
-            currency_id: 'CLP',
-          },
-          back_url: 'https://trovio.cl/mi-negocio?billing=return',
-          status: 'pending',
+          status: 'authorized',
         },
-        subscription.reference,
-      ));
+        card.device,
+      );
+      return this.withCheckout(subscription, result);
+    }
+    const remote = await this.request('/preapproval', 'POST', {
+      reason: `Trovio · ${plan.name}`,
+      external_reference: subscription.reference,
+      payer_email: subscription.payerEmail,
+      auto_recurring: {
+        frequency: 1,
+        frequency_type: 'months',
+        transaction_amount: subscription.amount,
+        currency_id: 'CLP',
+      },
+      back_url: 'https://trovio.cl/mi-negocio?billing=return',
+      status: 'pending',
+    });
     return this.withCheckout(subscription, remote);
   }
   private withCheckout(subscription: Subscription, remote: any): Subscription {
@@ -233,7 +397,10 @@ export class MercadoPagoBilling {
       remote.status === 'pending' &&
       (!checkout ||
         checkout.protocol !== 'https:' ||
-        !/^www\.mercadopago\.(cl|com|com\.ar)$/.test(checkout.hostname))
+        checkout.origin !== 'https://www.mercadopago.cl' ||
+        checkout.username ||
+        checkout.password ||
+        checkout.searchParams.get('preapproval_id') !== String(remote.id))
     )
       problem(
         'BILLING_CHECKOUT_INVALID',
@@ -243,22 +410,36 @@ export class MercadoPagoBilling {
     return {
       ...subscription,
       remoteId: remote.id as string,
-      checkoutUrl: checkout?.href,
+      checkoutUrl: remote.status === 'pending' ? checkout?.href : undefined,
+      nextPayment:
+        remote.status === 'authorized' ? remote.next_payment_date : undefined,
       status: remote.status as Subscription['status'],
       checkedAt: new Date().toISOString(),
     };
   }
-  async refresh(subscription: Subscription): Promise<Subscription> {
+  async refresh(
+    subscription: Subscription,
+    notifiedPayment?: string,
+  ): Promise<Subscription> {
     if (!subscription.remoteId) return subscription;
     const remote = await this.request(
       '/preapproval/' + encodeURIComponent(subscription.remoteId),
     );
-    this.validRemote(subscription, remote);
-    let paidUntil: string | undefined;
+    const updated = this.withCheckout(subscription, remote);
+    const periods = { ...subscription.periods };
+    const candidates = new Map<string, number>();
+    const credited = new Set<string>();
+    // Keep previous evidence when search is stale. Re-read every current payment
+    // independently, including older IDs when handling a late reversal.
+    for (const [id, p] of Object.entries(periods)) {
+      if (Date.parse(p.until) > Date.now() || id === notifiedPayment)
+        candidates.set(id, p.debit);
+    }
+    let latest = -Infinity;
+    let paymentState = subscription.paymentState;
     let offset = 0;
-    // Verify the individual payment as well as the subscription charge; authorization alone grants no quota.
     while (true) {
-      const charges = await this.request(
+      const page = await this.request(
         '/authorized_payments/search?' +
           new URLSearchParams({
             preapproval_id: subscription.remoteId,
@@ -266,71 +447,177 @@ export class MercadoPagoBilling {
             offset: String(offset),
           }),
       );
-      if (!Array.isArray(charges.results))
-        problem(
+      if (!Array.isArray(page.results))
+        return problem(
           'BILLING_MISMATCH',
           'No fue posible comprobar los cobros.',
           502,
         );
-      for (const charge of charges.results) {
+      for (const charge of page.results) {
+        const date = Date.parse(charge.debit_date);
         if (
+          !Number.isFinite(date) ||
+          date > Date.now() ||
           charge.preapproval_id !== subscription.remoteId ||
           charge.currency_id !== 'CLP' ||
-          Number(charge.transaction_amount) !== subscription.amount ||
-          charge.payment?.status !== 'approved' ||
-          !charge.payment.id ||
-          !Number.isFinite(Date.parse(charge.debit_date))
+          Number(charge.transaction_amount) !== subscription.amount
         )
           continue;
-        const end = paidMonthEnd(charge.debit_date);
-        if (Date.parse(end) <= Date.now() || (paidUntil && end <= paidUntil))
-          continue;
-        const payment = await this.request(
-          '/v1/payments/' + encodeURIComponent(charge.payment.id),
-        );
+        const id = String(charge.payment?.id);
+        if (date > latest) {
+          latest = date;
+          paymentState =
+            charge.payment?.status === 'rejected' ? 'rejected' : 'pending';
+        }
+        if (!/^\d+$/.test(id)) continue;
+        if (charge.payment.status === 'approved') credited.add(id);
         if (
-          String(payment.id) === String(charge.payment.id) &&
-          payment.status === 'approved' &&
-          payment.currency_id === 'CLP' &&
-          Number(payment.transaction_amount) === subscription.amount &&
-          Number(payment.transaction_amount_refunded || 0) === 0 &&
-          Number.isFinite(Date.parse(payment.date_approved)) &&
-          Date.parse(payment.date_approved) <= Date.now()
+          (!periods[id] && charge.payment.status === 'approved') ||
+          id === notifiedPayment
         )
-          paidUntil = end;
+          candidates.set(id, date);
       }
-      offset += charges.results.length;
+      offset += page.results.length;
+      const total = Number(page.paging?.total);
       if (
-        !charges.results.length ||
-        offset >= Number(charges.paging?.total || 0)
+        !page.results.length ||
+        (Number.isFinite(total) ? offset >= total : page.results.length < 15)
       )
         break;
+      if (offset > 1500) throw Error('BILLING_PAGE_LIMIT');
     }
+    if (notifiedPayment && !candidates.has(notifiedPayment))
+      throw Error('BILLING_PAYMENT_NOT_INDEXED');
+    for (const [id, debit] of candidates) {
+      const payment = await this.request(
+        '/v1/payments/' + encodeURIComponent(id),
+      );
+      if (
+        String(payment.id) !== id ||
+        String(payment.collector_id) !== this.config.collector ||
+        payment.live_mode !== true ||
+        payment.currency_id !== 'CLP' ||
+        payment.transaction_amount !== subscription.amount ||
+        (payment.external_reference &&
+          payment.external_reference !== subscription.reference)
+      ) {
+        if (notifiedPayment === id) throw Error('BILLING_INCOMPLETE_PAYMENT');
+        continue;
+      }
+      if (
+        notifiedPayment === id &&
+        payment.status === 'approved' &&
+        !credited.has(id) &&
+        !periods[id]
+      )
+        throw Error('BILLING_PAYMENT_NOT_INDEXED');
+      const refunded = payment.transaction_amount_refunded;
+      const approved = Date.parse(payment.date_approved);
+      const reversal =
+        ['refunded', 'charged_back'].includes(payment.status) ||
+        refunded === subscription.amount;
+      if (reversal) {
+        // Remember a reversal even if it arrived before the first approval.
+        periods[id] = {
+          debit,
+          until: periods[id]?.until ?? new Date(debit).toISOString(),
+          state:
+            payment.status === 'charged_back' ? 'charged_back' : 'refunded',
+        };
+        if (debit >= latest)
+          paymentState =
+            payment.status === 'charged_back' ? 'charged_back' : 'refunded';
+      } else if (
+        typeof refunded === 'number' &&
+        refunded > 0 &&
+        refunded < subscription.amount
+      ) {
+        // No automatic upgrade or loss of an already verified period on a partial refund.
+        if (periods[id]?.state === 'approved')
+          periods[id] = { ...periods[id], state: 'partial' };
+        if (debit >= latest) paymentState = 'partial';
+      } else if (
+        credited.has(id) &&
+        remote.status !== 'pending' &&
+        payment.status === 'approved' &&
+        refunded === 0 &&
+        (!payment.refunds ||
+          (Array.isArray(payment.refunds) && payment.refunds.length === 0)) &&
+        Number.isFinite(approved) &&
+        approved <= Date.now() &&
+        !['refunded', 'charged_back'].includes(periods[id]?.state)
+      ) {
+        periods[id] = {
+          debit,
+          until: paidMonthEnd(payment.date_approved),
+          state: 'approved',
+        };
+        if (debit >= latest) paymentState = 'approved';
+      } else if (
+        notifiedPayment === id &&
+        payment.status === 'approved' &&
+        !periods[id]
+      ) {
+        throw Error('BILLING_INCOMPLETE_PAYMENT');
+      }
+    }
+    // A legacy verified expiry without a payment ID survives incomplete snapshots.
+    const legacyUntil =
+      subscription.periods === undefined
+        ? subscription.paidUntil
+        : subscription.legacyUntil;
+    const paidUntil = [
+      ...Object.values(periods)
+        .filter((p) => ['approved', 'partial'].includes(p.state))
+        .map((p) => p.until),
+      legacyUntil || '',
+    ]
+      .filter((end) => Date.parse(end) > Date.now())
+      .sort()
+      .at(-1);
     return {
-      ...subscription,
-      status: remote.status,
+      ...updated,
+      periods,
+      paymentState,
       paidUntil,
+      legacyUntil,
       checkedAt: new Date().toISOString(),
     };
   }
-  async cancel(subscription: Subscription) {
-    if (!subscription.remoteId)
-      return { ...subscription, status: 'cancelled' as const };
-    const result = await this.request(
-      '/preapproval/' + encodeURIComponent(subscription.remoteId),
-      'PUT',
-      { status: 'cancelled' },
-    );
-    this.validRemote(subscription, result);
+  async cancel(subscription: Subscription): Promise<Subscription> {
+    const remote = subscription.remoteId
+      ? await this.request(
+          '/preapproval/' + encodeURIComponent(subscription.remoteId),
+        )
+      : await this.findRemote(subscription);
+    if (!remote)
+      return problem(
+        'BILLING_PENDING',
+        'Mercado Pago aún no confirma el intento. La cancelación no está confirmada.',
+        409,
+      );
+    this.validRemote(subscription, remote);
+    const known = { ...subscription, remoteId: remote.id };
+    const result =
+      remote.status === 'cancelled'
+        ? remote
+        : await this.request(
+            '/preapproval/' + encodeURIComponent(remote.id),
+            'PUT',
+            { status: 'cancelled' },
+          );
+    this.validRemote(known, result);
     if (result.status !== 'cancelled')
-      problem(
+      return problem(
         'BILLING_CANCEL_PENDING',
         'Mercado Pago todavía no confirmó la cancelación.',
         502,
       );
     return {
-      ...subscription,
-      status: 'cancelled' as const,
+      ...known,
+      status: 'cancelled',
+      nextPayment: undefined,
+      checkoutUrl: undefined,
       checkedAt: new Date().toISOString(),
     };
   }

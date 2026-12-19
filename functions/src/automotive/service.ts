@@ -1,3 +1,4 @@
+import type { EventType } from './billing-webhook.js';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import {
@@ -33,6 +34,7 @@ import {
   currentSellerPlan,
   publicSubscription,
   type Subscription,
+  type CardInput,
   type PaidPlan,
 } from './billing.js';
 
@@ -651,7 +653,12 @@ export class AutoService {
   sellerPlans() {
     return SELLER_PLANS.map((plan) => ({
       ...plan,
-      available: plan.id === 'gratis' || !!this.billing,
+      available: plan.id === 'gratis' || !!this.billing?.enabled(plan),
+      ...(plan.id !== 'gratis' &&
+      this.billing?.enabled(plan) &&
+      this.billing.config.mode === 'card'
+        ? { publicKey: this.billing.config.publicKey }
+        : {}),
     }));
   }
   async saveSubscription(
@@ -664,20 +671,88 @@ export class AutoService {
       { ...store.auto_private, subscription },
     ]);
   }
-  async startSubscription(a: Actor, planId: string) {
+  private async commitBilling(
+    storeId: string,
+    expected: Subscription,
+    next: Subscription,
+  ) {
+    return this.tx(async (c) => {
+      const store = await this.one(
+        'SELECT id,auto_private FROM findi.stores WHERE id=$1 FOR UPDATE',
+        [storeId],
+        c,
+      );
+      const current: Subscription | undefined =
+        store?.auto_private.subscription;
+      if (!current || current.reference !== expected.reference)
+        return problem(
+          'BILLING_CHANGED',
+          'La suscripción cambió. Actualiza el estado.',
+          409,
+        );
+      if ((current.version ?? 0) !== (expected.version ?? 0)) {
+        // A confirmed cancellation can merge with a newer payment check, never vice versa.
+        if (
+          next.status === 'cancelled' &&
+          next.remoteId &&
+          current.remoteId === next.remoteId
+        )
+          next = {
+            ...current,
+            status: 'cancelled',
+            checkoutUrl: undefined,
+            nextPayment: undefined,
+          };
+        else
+          return problem(
+            'BILLING_CHANGED',
+            'Actualiza el estado para ver el último cambio.',
+            409,
+          );
+      }
+      next.version = (current.version ?? 0) + 1;
+      await this.saveSubscription(c, store, next);
+      return next;
+    });
+  }
+  async startSubscription(
+    a: Actor,
+    planId: string,
+    card?: CardInput,
+    payerEmail = a.email,
+  ) {
+    const payer = email(payerEmail);
     const billing = this.billing;
     if (!billing)
       return problem(
         'BILLING_NOT_CONFIGURED',
-        'Los cobros de prueba aún no están habilitados.',
+        'Los cobros no están habilitados.',
         503,
       );
     const plan = SELLER_PLANS.find(
-      (item): item is PaidPlan => item.id !== 'gratis' && item.id === planId,
+      (p): p is PaidPlan => p.id !== 'gratis' && p.id === planId,
     );
     if (!plan) return problem('PLAN_INVALID', 'Selecciona un plan pagado.');
-    // Reserve a unique reference before the provider call so uncertain outcomes can be recovered.
-    const reserved = await this.tx(async (c) => {
+    if (!billing.enabled(plan))
+      return problem(
+        'BILLING_DISABLED',
+        'El plan aún no está habilitado.',
+        503,
+      );
+    if (billing.config.mode === 'card') {
+      requireFields(
+        typeof card?.token === 'string' &&
+          /^[a-zA-Z0-9_-]{16,128}$/.test(card.token) &&
+          (card.device === undefined ||
+            (typeof card.device === 'string' &&
+              /^[a-zA-Z0-9_-]{1,160}$/.test(card.device))),
+        'Verifica la tarjeta en el formulario seguro.',
+      );
+      await this.owner(a);
+      await billing.verifyTemplate(plan);
+    } else requireFields(!card, 'Este plan se autoriza en Mercado Pago.');
+    const reference = randomUUID();
+    const { storeId, reserved } = await this.tx(async (c) => {
       const store = await this.owner(a, undefined, true, c);
       requireFields(
         store.auto_status !== 'pendiente_activacion',
@@ -689,68 +764,93 @@ export class AutoService {
         (prior.status !== 'cancelled' ||
           currentSellerPlan(prior).id !== 'gratis')
       ) {
+        if (prior.status === 'creating')
+          return problem(
+            'BILLING_PENDING',
+            'Estamos verificando el intento anterior. Actualiza el estado antes de contratar.',
+            409,
+          );
+        if (prior.status === 'pending' && prior.payerEmail !== payer)
+          return problem(
+            'BILLING_PAYER_CHANGED',
+            'El enlace pendiente corresponde a otro correo. Cancela esa solicitud antes de cambiarlo.',
+            409,
+          );
         if (
+          prior.status === 'pending' &&
           prior.planId === plan.id &&
-          ['creating', 'pending'].includes(prior.status)
-        ) {
-          if (prior.amount === plan.monthlyClp) return prior;
-          // Rotate the idempotency key only for a local, unfulfilled reservation.
-          if (
-            prior.status !== 'creating' ||
-            prior.remoteId ||
-            prior.paidUntil ||
-            (await billing.findRemote(prior))
-          )
-            return problem(
-              'BILLING_PRICE_CHANGED',
-              'Existe una suscripción con el precio anterior. Actualiza su estado antes de volver a contratar.',
-              409,
-            );
-        } else
-          problem(
-            'BILLING_ALREADY_EXISTS',
-            'Cancela la suscripción anterior y espera a que termine el período pagado antes de contratar otro plan.',
+          prior.remoteId &&
+          prior.amount === plan.monthlyClp &&
+          !card
+        )
+          return { storeId: store.id, reserved: prior };
+        return problem(
+          'BILLING_ALREADY_EXISTS',
+          'Cancela la solicitud anterior y espera a que termine el período pagado antes de contratar otro plan.',
+          409,
+        );
+      }
+      if (card) {
+        // A one-way fingerprint prevents replay across stores, tabs and new reservations.
+        const claim = await c.query(
+          "INSERT INTO findi.auto_outbox(event_key,email,subject,payload,state,sent_at) VALUES($1,'','',$2,'enviado',now()) ON CONFLICT(event_key) DO NOTHING RETURNING id",
+          ['card-used:' + hash(card.token), { kind: 'card-used' }],
+        );
+        if (!claim.rows.length)
+          return problem(
+            'BILLING_TOKEN_USED',
+            'Vuelve a ingresar la tarjeta en el formulario seguro.',
             409,
           );
       }
-      const subscription: Subscription = {
-        reference: randomUUID(),
+      if (prior?.remoteId) {
+        const { remoteId, reference, amount, planId, periods, template } =
+          prior;
+        store.auto_private.billingHistory = [
+          ...(store.auto_private.billingHistory || []),
+          { remoteId, reference, amount, planId, periods, template },
+        ];
+      }
+      const reserved: Subscription = {
+        reference,
         planId: plan.id,
         amount: plan.monthlyClp,
-        payerEmail: a.email,
+        payerEmail: payer,
         status: 'creating',
+        consentAt: new Date().toISOString(),
+        template: card ? billing.config.templates?.[plan.id] : undefined,
       };
-      await this.saveSubscription(c, store, subscription);
-      return subscription;
+      await this.saveSubscription(c, store, reserved);
+      return { storeId: store.id, reserved };
     });
-    return this.tx(async (c) => {
-      const store = await this.owner(a, undefined, true, c);
-      const prior: Subscription = store.auto_private.subscription;
-      if (
-        prior?.reference !== reserved.reference ||
-        !['creating', 'pending'].includes(prior.status)
-      )
-        problem(
-          'BILLING_CHANGED',
-          'La suscripción cambió. Actualiza su estado.',
-          409,
-        );
-      const next = prior.remoteId
-        ? await billing.refresh(prior)
-        : await billing.create(prior, plan);
-      await this.saveSubscription(c, store, next);
-      return {
-        checkoutUrl: next.status === 'pending' ? next.checkoutUrl : null,
-        subscription: publicSubscription(next),
-      };
-    });
+    // Only the request that committed this reservation may ever POST. A timeout
+    // leaves it under reconciliation, even when the search index is still empty.
+    let next: Subscription;
+    try {
+      next = reserved.remoteId
+        ? await billing.refresh(reserved)
+        : await billing.create(reserved, plan, card);
+    } catch (e) {
+      if (e instanceof AutoError && e.code === 'BILLING_CARD_REJECTED')
+        await this.commitBilling(storeId, reserved, {
+          ...reserved,
+          status: 'cancelled',
+          paymentState: 'rejected',
+        });
+      throw e;
+    }
+    const saved = await this.commitBilling(storeId, reserved, next);
+    return {
+      checkoutUrl: saved.status === 'pending' ? saved.checkoutUrl : null,
+      subscription: publicSubscription(saved),
+    };
   }
   async refreshSubscription(a: Actor, cancel = false) {
     const billing = this.billing;
     if (!billing)
       return problem(
         'BILLING_NOT_CONFIGURED',
-        'Los cobros de prueba aún no están habilitados.',
+        'Los cobros no están habilitados.',
         503,
       );
     if (!a.verified)
@@ -759,60 +859,120 @@ export class AutoService {
         'Verifica tu correo para administrar tu suscripción.',
         403,
       );
-    return this.tx(async (c) => {
-      const owned = await this.owner(a, undefined, false, c);
-      const store = await this.one(
-        'SELECT * FROM findi.stores WHERE id=$1 FOR UPDATE',
-        [owned.id],
-        c,
-      );
-      const prior: Subscription | undefined = store.auto_private.subscription;
-      if (!prior) return { subscription: null };
-      let next = prior.remoteId
+    const store = await this.owner(a);
+    const prior: Subscription | undefined = store.auto_private.subscription;
+    if (!prior || (prior.status === 'cancelled' && (!prior.remoteId || cancel)))
+      return { subscription: publicSubscription(prior) };
+    const next = cancel
+      ? await billing.cancel(prior)
+      : prior.remoteId
         ? await billing.refresh(prior)
         : await billing.recover(prior);
-      // A failed checkout can leave a reservation without a provider subscription.
-      // Refresh and cancellation must never create a new checkout.
-      if (!next) {
-        if (!cancel) return { subscription: publicSubscription(prior) };
-        next = await billing.cancel(prior);
-      } else if (cancel && next.status !== 'cancelled') {
-        next = await billing.cancel(next);
-      }
-      await this.saveSubscription(c, store, next);
-      return { subscription: publicSubscription(next) };
-    });
+    if (!next) return { subscription: publicSubscription(prior) };
+    return {
+      subscription: publicSubscription(
+        await this.commitBilling(store.id, prior, next),
+      ),
+    };
+  }
+  async billingEvent(event: { type: EventType; id: string; key: string }) {
+    const billing = this.billing;
+    if (!billing) throw Error('BILLING_DISABLED');
+    const locator = await billing.notification(event.type, event.id);
+    if (!locator) return;
+    const params = [
+      locator.remote ?? null,
+      locator.reference || null,
+      locator.payment ?? null,
+    ];
+    const store = await this.one(
+      `SELECT id,auto_private FROM findi.stores WHERE
+      auto_private->'subscription'->>'remoteId'=$1 OR auto_private->'subscription'->>'reference'=$2 OR
+      (auto_private->'subscription'->'periods') ? $3`,
+      params,
+    );
+    const prior: Subscription | undefined = store?.auto_private.subscription;
+    if (!prior) {
+      // Late reversals are recorded against the original contract, never the new quota.
+      const archived = await this.one(
+        `SELECT id,h FROM findi.stores CROSS JOIN LATERAL jsonb_array_elements(auto_private->'billingHistory') h
+        WHERE h->>'remoteId'=$1 OR h->>'reference'=$2 OR (h->'periods') ? $3`,
+        params,
+      );
+      if (
+        !archived ||
+        (locator.remote && archived.h.remoteId !== locator.remote)
+      )
+        throw Error('BILLING_UNMATCHED');
+      const checked = await billing.refresh(archived.h, locator.payment);
+      await this.tx(async (c) => {
+        const row = await this.one(
+          'SELECT auto_private FROM findi.stores WHERE id=$1 FOR UPDATE',
+          [archived.id],
+          c,
+        );
+        const history = row.auto_private.billingHistory;
+        const old = history.find(
+          (x: Subscription) => x.reference === checked.reference,
+        );
+        if (!old || (old.version ?? 0) !== (archived.h.version ?? 0))
+          throw Error('BILLING_HISTORY_CHANGED');
+        old.periods = checked.periods;
+        old.version = (old.version ?? 0) + 1;
+        await c.query('UPDATE findi.stores SET auto_private=$2 WHERE id=$1', [
+          archived.id,
+          row.auto_private,
+        ]);
+      });
+      return;
+    }
+    if (prior.deliveries?.includes(event.key)) return;
+    const remoteId = prior.remoteId || locator.remote;
+    if (
+      !remoteId ||
+      (locator.remote && prior.remoteId && prior.remoteId !== locator.remote)
+    )
+      throw Error('BILLING_UNMATCHED');
+    const next = await billing.refresh({ ...prior, remoteId }, locator.payment);
+    next.deliveries = [event.key, ...(prior.deliveries || [])].slice(0, 32);
+    await this.commitBilling(store.id, prior, next);
   }
   async syncSubscriptions() {
     const billing = this.billing;
     if (!billing) return;
+    const cutoff = new Date().toISOString();
+    // Claim a fair batch in one short statement. Failed and slow merchants rotate too.
     const stores = (
       await this.pool.query(
-        `SELECT id FROM findi.stores WHERE auto_private->'subscription'->>'remoteId' IS NOT NULL AND (auto_private->'subscription'->>'status'<>'cancelled' OR auto_private->'subscription'->>'paidUntil' > $1) ORDER BY coalesce(auto_private->'subscription'->>'checkedAt',''),id LIMIT 30`,
-        [new Date().toISOString()],
+        `WITH batch AS (
+      SELECT id FROM findi.stores WHERE
+       (auto_private->'subscription'->>'status' IN ('creating','pending','authorized','paused')
+       OR auto_private->'subscription'->>'paidUntil'>$1)
+       ORDER BY coalesce(auto_private->'subscription'->>'attemptedAt',''),id LIMIT 30 FOR UPDATE SKIP LOCKED
+    ) UPDATE findi.stores s SET auto_private=jsonb_set(s.auto_private,'{subscription,attemptedAt}',to_jsonb($1::text))
+       FROM batch WHERE s.id=batch.id RETURNING s.id,s.auto_private`,
+        [cutoff],
       )
     ).rows;
     for (const row of stores) {
+      const prior: Subscription = row.auto_private.subscription;
       try {
-        await this.tx(async (c) => {
-          const store = await this.one(
-            'SELECT * FROM findi.stores WHERE id=$1 FOR UPDATE',
-            [row.id],
-            c,
-          );
-          const subscription: Subscription = store.auto_private.subscription;
-          if (subscription?.remoteId)
-            await this.saveSubscription(
-              c,
-              store,
-              await billing.refresh(subscription),
-            );
-        });
+        const next = prior.remoteId
+          ? await billing.refresh(prior)
+          : await billing.recover(prior);
+        if (next) await this.commitBilling(row.id, prior, next);
       } catch {
-        // Leave the last verified paid period in place until it expires; retry on the next sync.
         console.warn('Mercado Pago subscription synchronization failed');
       }
     }
+    await this.pool.query(
+      `UPDATE findi.auto_outbox SET state='enviado',sent_at=now()
+      WHERE payload->>'kind'='billing_reconcile' AND state='pendiente' AND created_at<=$1
+      AND NOT EXISTS (SELECT 1 FROM findi.stores WHERE
+        (auto_private->'subscription'->>'status' IN ('creating','pending','authorized','paused') OR auto_private->'subscription'->>'paidUntil' > $2)
+        AND coalesce(auto_private->'subscription'->>'checkedAt','') < to_char(findi.auto_outbox.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))`,
+      [cutoff, cutoff],
+    );
   }
   async inventory(a: Actor) {
     const s = await this.owner(a);
@@ -846,6 +1006,8 @@ export class AutoService {
         email: a.email,
         private: {
           ...s.auto_private,
+          subscription: undefined,
+          billingHistory: undefined,
           address:
             s.auto_private.address || s.auto_profile.address || s.address || '',
           responsibleName: s.auto_responsible_name,
@@ -1551,7 +1713,7 @@ export class AutoService {
     return {
       stores: (
         await this.pool.query(
-          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
+          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
         )
       ).rows,
       reports: (

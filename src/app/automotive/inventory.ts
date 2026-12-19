@@ -22,6 +22,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AutoClient, uid } from './client';
+import { SubscriptionCard } from './subscription-card';
+import type { SellerPlan } from './seller-plans';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
@@ -43,6 +45,7 @@ import {
     LoosePartsEditor,
     BusinessLocationInput,
     SellerPlans,
+    SubscriptionCard,
   ],
   template: `<section class="container section">
     <div class="section-heading">
@@ -129,6 +132,40 @@ import {
             @if (d.subscription; as subscription) {
               <p>
                 Suscripción {{ subscriptionStatus(subscription.status) }}.
+                @if (subscription.status === 'pending') {
+                  Falta autorizar el medio de pago en Mercado Pago.
+                }
+                @if (
+                  subscription.status === 'authorized' &&
+                  !subscription.paidUntil
+                ) {
+                  El cupo se activa al confirmar el cobro.
+                }
+                @if (
+                  subscription.nextPayment &&
+                  subscription.status === 'authorized'
+                ) {
+                  Próximo cobro previsto el
+                  {{ subscription.nextPayment | date: 'dd/MM/yyyy' }}.
+                }
+                @if (subscription.paymentState === 'rejected') {
+                  Cobro rechazado. Revisa el medio de pago en Mercado Pago antes
+                  del próximo intento.
+                }
+                @if (
+                  subscription.paymentState === 'refunded' ||
+                  subscription.paymentState === 'charged_back'
+                ) {
+                  Cobro revertido. Revisa la vigencia del plan.
+                }
+                @if (subscription.paymentState === 'partial') {
+                  Reembolso parcial en revisión. Se conserva el período ya
+                  confirmado.
+                }
+                @if (subscription.status === 'creating') {
+                  Estamos verificando tu solicitud. Si no cambia, contacta a
+                  soporte antes de volver a contratar.
+                }
                 @if (subscription.paidUntil) {
                   Cupo pagado hasta
                   {{ subscription.paidUntil | date: 'dd/MM/yyyy' }}.
@@ -148,10 +185,23 @@ import {
                     [disabled]="busy()"
                     (click)="cancelBilling()"
                   >
-                    Cancelar renovación
+                    {{
+                      ['pending', 'creating'].includes(subscription.status)
+                        ? 'Cancelar solicitud'
+                        : 'Cancelar renovación'
+                    }}
                   </button>
                 }
               </div>
+            }
+            @if (
+              d.subscription &&
+              (d.subscription.status !== 'cancelled' || plan.id !== 'gratis')
+            ) {
+              <p class="muted">
+                Para cambiar de plan, cancela la renovación y espera a que
+                termine el período pagado. Tus piezas se conservan.
+              </p>
             }
             <details [open]="billingReturn">
               <summary>Ver planes y cómo se calcula el cupo</summary>
@@ -162,10 +212,75 @@ import {
                   [disabled]="!canEdit()"
                   [currentPlanId]="plan.id"
                   [subscription]="d.subscription || null"
-                  (choose)="startBilling($event)"
+                  (choose)="selectBilling($event)"
                 />
               }
             </details>
+            @if (selection(); as selected) {
+              <section class="panel" aria-label="Confirmar suscripción">
+                <h3>
+                  {{ selected.name }} · CLP
+                  {{ selected.monthlyClp.toLocaleString('es-CL') }} al mes
+                </h3>
+                <p>
+                  El cobro se repite cada mes hasta que canceles. Puedes
+                  cancelar en Mi negocio y conservar el período pagado.
+                </p>
+                <label
+                  >Correo del pagador
+                  <input
+                    type="email"
+                    required
+                    maxlength="160"
+                    autocomplete="email"
+                    [ngModel]="payerEmail()"
+                    (ngModelChange)="payerEmail.set($event); consent.set(false)"
+                    [readonly]="d.subscription?.status === 'pending'"
+                  />
+                </label>
+                <p class="muted">
+                  Si usas una cuenta de Mercado Pago, indica su correo. Si
+                  continúas como invitado, usa el mismo correo al pagar. Puede
+                  ser distinto del de Trovio.
+                </p>
+                @if (d.subscription?.status === 'pending') {
+                  <p>
+                    Para cambiar el correo, cancela primero la solicitud
+                    pendiente.
+                  </p>
+                }
+                <label
+                  ><input
+                    type="checkbox"
+                    [disabled]="!validPayer()"
+                    [checked]="consent()"
+                    (change)="consent.set($any($event.target).checked)"
+                  />
+                  Acepto el cobro mensual automático de CLP
+                  {{ selected.monthlyClp.toLocaleString('es-CL') }}.</label
+                >
+                @if (selected.publicKey) {
+                  @if (consent()) {
+                    <subscription-card
+                      [publicKey]="selected.publicKey"
+                      [amount]="selected.monthlyClp"
+                      (tokenized)="startBilling(selected, $event)"
+                    />
+                  }
+                } @else {
+                  <button
+                    class="button"
+                    [disabled]="!consent() || busy()"
+                    (click)="startBilling(selected)"
+                  >
+                    Autorizar en Mercado Pago
+                  </button>
+                }
+                <button class="text-link" (click)="selection.set(null)">
+                  Volver
+                </button>
+              </section>
+            }
           </section>
         }
         <label class="inventory-search">
@@ -1588,15 +1703,43 @@ export class InventoryPage extends AsyncPage implements OnInit {
       )[status] || status
     );
   }
-  async startBilling(planId: string) {
-    if (!this.canEdit()) return;
+  selection = signal<SellerPlan | null>(null);
+  consent = signal(false);
+  payerEmail = signal('');
+  validPayer() {
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.payerEmail().trim());
+  }
+  selectBilling(plan: SellerPlan) {
+    this.payerEmail.set(this.data()?.subscription?.payerEmail || '');
+    this.consent.set(false);
+    this.selection.set(plan);
+  }
+  async startBilling(
+    plan: SellerPlan,
+    card?: { token: string; device?: string },
+  ) {
+    if (
+      !this.canEdit() ||
+      !this.validPayer() ||
+      !this.consent() ||
+      this.selection() !== plan
+    )
+      return;
+    this.selection.set(null);
+    this.consent.set(false);
     await this.task(async () => {
       let result: any;
       try {
         result = await this.client.request(
           '/inventory/billing/checkout',
           'POST',
-          { planId },
+          {
+            planId: plan.id,
+            monthlyClp: plan.monthlyClp,
+            recurringConsent: true,
+            payerEmail: this.payerEmail().trim(),
+            ...card,
+          },
           true,
         );
       } catch (error) {
@@ -1613,6 +1756,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     });
   }
   async updateBilling() {
+    this.selection.set(null);
     await this.task(async () => {
       await this.client.request('/inventory/billing/refresh', 'POST', {}, true);
       await this.refresh();
@@ -1620,16 +1764,24 @@ export class InventoryPage extends AsyncPage implements OnInit {
     });
   }
   async cancelBilling() {
+    this.selection.set(null);
+    const pending = ['creating', 'pending'].includes(
+      this.data()?.subscription?.status,
+    );
     if (
       !window.confirm(
-        '¿Cancelar la renovación mensual? Conservarás el período que ya pagaste.',
+        pending
+          ? '¿Cancelar la solicitud de suscripción en Mercado Pago?'
+          : '¿Cancelar la renovación mensual? Conservarás el período que ya pagaste.',
       )
     )
       return;
     await this.task(async () => {
       await this.client.request('/inventory/billing/cancel', 'POST', {}, true);
       await this.refresh();
-      this.notice.set('Renovación cancelada.');
+      this.notice.set(
+        pending ? 'Solicitud cancelada.' : 'Renovación cancelada.',
+      );
     });
   }
   async refresh() {

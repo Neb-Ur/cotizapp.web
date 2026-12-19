@@ -16,7 +16,9 @@ import {
   problem,
   text,
 } from './domain.js';
+import { verifiedEvent } from './billing-webhook.js';
 import { pilotAccess } from './pilot-access.js';
+import { SELLER_PLANS } from './seller-plans.js';
 import { mailStatus } from './outbox.js';
 import {
   IMAGE_CONTENT_TYPES,
@@ -34,10 +36,36 @@ export function createAutoApp(
   service: AutoService,
   verify: TokenVerifier,
   pilotConfig?: string,
+  webhookSecret?: string,
 ) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  // Only this signed endpoint is public while the pilot gate is active.
+  app.post(
+    '/api/auto/billing/webhook',
+    express.json({ limit: '32kb' }),
+    async (req, res) => {
+      if (!webhookSecret || !service.billing) return res.sendStatus(503);
+      const event = verifiedEvent(req, webhookSecret);
+      if (!event) return res.sendStatus(401);
+      try {
+        await service.pool.query(
+          "INSERT INTO findi.auto_outbox(event_key,email,subject,payload) VALUES($1,'','',$2) ON CONFLICT(event_key) DO NOTHING",
+          [
+            'billing:' + event.key,
+            event.id
+              ? { kind: 'billing', ...event }
+              : { kind: 'billing_reconcile' },
+          ],
+        );
+        return res.sendStatus(200);
+      } catch {
+        console.warn('BILLING_WEBHOOK_RETRY', event.type);
+        return res.sendStatus(503);
+      }
+    },
+  );
   if (pilotConfig !== undefined) app.use(pilotAccess(pilotConfig));
   app.use(
     cors({
@@ -282,7 +310,36 @@ export function createAutoApp(
     '/inventory/billing/checkout',
     auth(),
     limited('billing', 12),
-    run((req, res) => service.startSubscription(actor(res), req.body?.planId)),
+    run((req, res) => {
+      const body = req.body;
+      requireFields(
+        body?.recurringConsent === true &&
+          typeof body.payerEmail === 'string' &&
+          body.payerEmail.length <= 160 &&
+          Object.keys(body).every((k) =>
+            [
+              'planId',
+              'recurringConsent',
+              'monthlyClp',
+              'payerEmail',
+              'token',
+              'device',
+            ].includes(k),
+          ) &&
+          SELLER_PLANS.some(
+            (p) => p.id === body.planId && p.monthlyClp === body.monthlyClp,
+          ),
+        'Revisa el monto y acepta la renovación mensual.',
+      );
+      return service.startSubscription(
+        actor(res),
+        body.planId,
+        body.token === undefined
+          ? undefined
+          : { token: body.token, device: body.device },
+        body.payerEmail,
+      );
+    }),
   );
   router.post(
     '/inventory/billing/refresh',

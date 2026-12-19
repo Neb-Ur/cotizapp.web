@@ -18,7 +18,23 @@ const secrets = [
 function billingProvider() {
   const token = process.env['TROVIO_MERCADOPAGO_TOKEN'];
   return token && token !== 'disabled'
-    ? new MercadoPagoBilling(token)
+    ? new MercadoPagoBilling(token, fetch, {
+        collector: process.env.TROVIO_MP_COLLECTOR || '',
+        application: process.env.TROVIO_MP_APPLICATION || '',
+        mode:
+          process.env.TROVIO_MP_WEBHOOK_ENABLED === 'true' &&
+          !!process.env.TROVIO_MP_WEBHOOK_SECRET &&
+          process.env.TROVIO_MP_WEBHOOK_SECRET !== 'disabled' &&
+          (process.env.TROVIO_MP_MODE === 'card' ||
+            process.env.TROVIO_MP_MODE === 'hosted')
+            ? process.env.TROVIO_MP_MODE
+            : 'off',
+        publicKey: process.env.TROVIO_MP_PUBLIC_KEY,
+        templates: {
+          crecimiento: process.env.TROVIO_MP_GROWTH_PLAN,
+          profesional: process.env.TROVIO_MP_PRO_PLAN,
+        },
+      })
     : undefined;
 }
 let pending: ReturnType<typeof initialize> | undefined;
@@ -28,6 +44,10 @@ async function initialize() {
     service,
     (token) => getAuth(firebase).verifyIdToken(token, true),
     process.env['TROVIO_PILOT_GATE'] || '{}',
+    process.env.TROVIO_MP_WEBHOOK_ENABLED === 'true' &&
+      process.env.TROVIO_MP_WEBHOOK_SECRET !== 'disabled'
+      ? process.env.TROVIO_MP_WEBHOOK_SECRET
+      : undefined,
   );
   app.use(publicPages(service));
   return app;
@@ -39,7 +59,13 @@ export const api = onRequest(
     maxInstances: 10,
     memory: '1GiB',
     concurrency: 4,
-    secrets: [...secrets, 'TROVIO_PILOT_GATE'],
+    secrets: [
+      ...secrets,
+      'TROVIO_PILOT_GATE',
+      ...(process.env.TROVIO_MP_WEBHOOK_ENABLED === 'true'
+        ? ['TROVIO_MP_WEBHOOK_SECRET']
+        : []),
+    ],
   },
   async (req, res) => {
     try {

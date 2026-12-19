@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { AutoService } from "../lib/automotive/service.js";
@@ -2287,6 +2287,8 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   const now = new Date().toISOString();
   const remote = () => ({
     id: "remote-subscription",
+    collector_id: 123,
+    application_id: 456,
     status: remoteStatus,
     external_reference: externalReference,
     init_point:
@@ -2333,6 +2335,8 @@ test("Mercado Pago subscription confirms the individual payment before increasin
       if (path === "/v1/payments/1")
         return Response.json({
           id: 1,
+          collector_id: 123,
+          live_mode: true,
           status: paymentStatus,
           currency_id: "CLP",
           transaction_amount: paymentAmount,
@@ -2341,6 +2345,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
         });
       throw new Error("Unexpected provider call");
     },
+    { collector: "123", application: "456", mode: "hosted" },
   );
   const checkout = await service.startSubscription(
     actors.vendor,
@@ -2394,48 +2399,586 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   );
 });
 
-test("checkout replaces only unfulfilled old prices and never creates on refresh or cancel", async (t) => {
-  const { service, actors, query } = await fixture(t);
-  const prior = {
-    reference: randomUUID(),
-    planId: "crecimiento",
-    amount: 200,
-    payerEmail: actors.vendor.email,
-    status: "creating",
+const merchant = { collector: "123", application: "456", mode: "hosted" };
+const cycle = {
+  transaction_amount: 1000,
+  currency_id: "CLP",
+  frequency: 1,
+  frequency_type: "months",
+};
+const timeAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
+function provider(service, config = merchant) {
+  const state = {
+    posts: 0,
+    puts: 0,
+    paths: [],
+    matches: [],
+    remote: {
+      id: "sub",
+      collector_id: 123,
+      application_id: 456,
+      status: "pending",
+      auto_recurring: { ...cycle },
+      init_point:
+        "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=sub",
+    },
+    charges: [],
+    payments: {},
   };
-  await query("UPDATE findi.stores SET auto_private=$1 WHERE id='store'", [
-    { subscription: prior },
-  ]);
-  let exists = true;
-  const posts = [];
-  service.billing = new MercadoPagoBilling("fake", async (url, options) => {
-    if (options.method === "GET")
-      return Response.json({
-        results: exists
-          ? [{ external_reference: prior.reference, id: "existing" }]
-          : [],
-      });
-    posts.push(JSON.parse(options.body));
-    return Response.json(
-      { message: "Invalid transaction_amount" },
-      { status: 400 },
-    );
-  });
-  const start = () => service.startSubscription(actors.vendor, "crecimiento");
-  await assert.rejects(start, { code: "BILLING_PRICE_CHANGED" });
-  exists = false;
-  await service.refreshSubscription(actors.vendor);
-  assert.equal(posts.length, 0);
-  for (let i = 0; i < 2; i++)
-    await assert.rejects(start, {
-      code: "BILLING_PROVIDER_ERROR",
-      message: /monto o la moneda/,
+  service.billing = new MercadoPagoBilling(
+    "fixture",
+    async (url, options) => {
+      const u = new URL(url),
+        path = u.pathname;
+      state.paths.push(path);
+      const reply = Response.json.bind(Response);
+      if (path === "/preapproval/search")
+        return reply({ results: state.matches });
+      if (path === "/preapproval_plan/template")
+        return reply({
+          id: "template",
+          collector_id: 123,
+          application_id: 456,
+          status: "active",
+          auto_recurring: { ...cycle, transaction_amount: 1100 },
+          back_url: "https://trovio.cl/mi-negocio?billing=return",
+        });
+      if (path === "/preapproval") {
+        state.posts++;
+        const body = JSON.parse(options.body);
+        state.remote.external_reference = body.external_reference;
+        state.payer = body.payer_email;
+        if (body.card_token_id) {
+          state.card =
+            body.status === "authorized" &&
+            body.preapproval_plan_id === "template" &&
+            !body.auto_recurring;
+          state.remote.preapproval_plan_id = "template";
+          state.remote.auto_recurring.transaction_amount = 1100;
+          state.remote.status = "authorized";
+        }
+        if (state.reject)
+          return reply({ code: "invalid_card_token" }, { status: 400 });
+        if (state.wait) await state.wait;
+        if (state.timeout) throw Error("timeout");
+        return reply(state.remote);
+      }
+      if (path === "/preapproval/sub") {
+        if (options.method === "PUT") {
+          state.puts++;
+          state.remote.status = "cancelled";
+        }
+        return reply(state.remote);
+      }
+      if (path === "/authorized_payments/search") {
+        if (state.fail) throw Error("temporary");
+        state.limit = u.searchParams.get("limit");
+        const offset = Number(u.searchParams.get("offset"));
+        return reply({
+          results: state.charges.slice(offset, offset + (state.size || 15)),
+          paging: { total: state.total ?? state.charges.length },
+        });
+      }
+      if (path === "/authorized_payments/91")
+        return reply({ id: 91, preapproval_id: "sub" });
+      if (path.startsWith("/v1/payments/"))
+        return reply(state.payments[path.split("/").at(-1)]);
+      throw Error("unexpected request");
+    },
+    config,
+  );
+  state.add = (id, days = 0) => {
+    state.remote.status = "authorized";
+    state.charges.push({
+      id: 91,
+      status: "processed",
+      preapproval_id: "sub",
+      debit_date: timeAgo(days),
+      currency_id: "CLP",
+      transaction_amount: 1000,
+      payment: { id, status: "approved" },
     });
-  assert.equal(posts.length, 2);
-  assert.equal(posts[0].auto_recurring.transaction_amount, 1000);
-  assert.notEqual(posts[0].external_reference, prior.reference);
-  assert.equal(posts[0].external_reference, posts[1].external_reference);
+    state.payments[id] = {
+      id,
+      collector_id: 123,
+      live_mode: true,
+      external_reference: state.remote.external_reference,
+      status: "approved",
+      date_approved: timeAgo(days),
+      currency_id: "CLP",
+      transaction_amount: 1000,
+      transaction_amount_refunded: 0,
+    };
+  };
+  return state;
+}
+test("uncertain POST cannot be repeated or locally cancelled, delayed recovery succeeds", async (t) => {
+  const { service, actors } = await fixture(t);
+  const mp = provider(service);
+  const start = () =>
+    service.startSubscription(
+      actors.vendor,
+      "crecimiento",
+      undefined,
+      "payer@example.test",
+    );
+  let release;
+  mp.wait = new Promise((r) => (release = r));
+  mp.timeout = true;
+  const initial = start();
+  while (!mp.posts) await new Promise((r) => setTimeout(r, 5));
+  const check = await service.tx((c) =>
+    service.owner(actors.vendor, undefined, true, c),
+  );
+  assert.equal(check.auto_private.subscription.status, "creating");
+  await assert.rejects(start, { code: "BILLING_PENDING" });
+  release();
+  await assert.rejects(initial, { code: "BILLING_UNAVAILABLE" });
+  await assert.rejects(service.refreshSubscription(actors.vendor, true), {
+    code: "BILLING_PENDING",
+  });
+  await assert.rejects(start, { code: "BILLING_PENDING" });
+  assert.equal(mp.posts, 1);
+  mp.matches = [mp.remote];
+  await service.syncSubscriptions();
+  assert.equal(
+    (await service.inventory(actors.vendor)).subscription.status,
+    "pending",
+  );
+  assert.equal(mp.payer, "payer@example.test");
+  await assert.rejects(
+    service.startSubscription(actors.vendor, "crecimiento"),
+    { code: "BILLING_PAYER_CHANGED" },
+  );
+  mp.fail = true;
+  await service.refreshSubscription(actors.vendor, true);
+  assert.equal(mp.puts, 1);
+});
+test("card plan, explicit rejection, token reuse, lost response and recovery", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const mp = provider(service, {
+    ...merchant,
+    mode: "card",
+    templates: { profesional: "template" },
+    publicKey: "fixture-public",
+  });
+  const start = (token, who = actors.vendor) =>
+    service.startSubscription(who, "profesional", { token });
+  await assert.rejects(start("bad"), { code: "FIELDS_REQUIRED" });
+  const first = randomUUID(),
+    second = randomUUID();
+  mp.reject = true;
+  await assert.rejects(start(first), { code: "BILLING_CARD_REJECTED" });
+  await assert.rejects(start(first), { code: "BILLING_TOKEN_USED" });
+  mp.reject = false;
+  mp.timeout = true;
+  await assert.rejects(start(second), { code: "BILLING_UNAVAILABLE" });
+  await assert.rejects(start(second, actors.other), {
+    code: "BILLING_TOKEN_USED",
+  });
+  await assert.rejects(start(randomUUID()), { code: "BILLING_PENDING" });
+  assert.equal(mp.posts, 2);
+  assert.equal(mp.card, true);
+  mp.matches = [mp.remote];
+  await service.refreshSubscription(actors.vendor);
+  const inv = await service.inventory(actors.vendor);
+  assert.equal(inv.subscription.status, "authorized");
+  assert.equal(inv.sellerPlan.activeLimit, 50);
+  const persisted = JSON.stringify(
+    (await query("select auto_private from findi.stores")).rows,
+  );
+  assert.ok(!persisted.includes(first) && !persisted.includes(second));
+});
+test("payment ledger handles pagination, processed without capture, late approval, renewal, sparse history, partial refund and chargeback", async (t) => {
+  const { service, actors } = await fixture(t);
+  const mp = provider(service);
+  await service.startSubscription(actors.vendor, "crecimiento");
+  const refresh = async () =>
+    (await service.refreshSubscription(actors.vendor)).subscription;
+  mp.add(1, 10);
+  mp.charges[0].payment.status = "authorized";
+  assert.ok(!(await refresh()).paidUntil);
+  mp.charges[0].payment.status = "rejected";
+  assert.equal((await refresh()).paymentState, "rejected");
+  mp.charges[0].payment.status = "approved";
+  const payment = mp.payments[1];
+  payment.status = "authorized";
+  assert.ok(!(await refresh()).paidUntil);
+  payment.status = "approved";
+  for (const [key, value] of Object.entries({
+    transaction_amount_refunded: undefined,
+    collector_id: 99,
+    live_mode: undefined,
+    external_reference: "other",
+    currency_id: "USD",
+    transaction_amount: 1100,
+    id: 99,
+    date_approved: "invalid",
+  })) {
+    const old = payment[key];
+    payment[key] = value;
+    assert.ok(!(await refresh()).paidUntil, key);
+    payment[key] = old;
+  }
+  payment.date_approved = timeAgo(6);
+  const first = (await refresh()).paidUntil;
+  assert.ok(Date.parse(first) > Date.now() + 20 * 86400000);
+  mp.add(2);
+  mp.size = 1;
+  const second = (await refresh()).paidUntil;
+  assert.ok(second > first);
+  assert.equal(mp.limit, "15");
+  mp.charges = [];
+  mp.total = 2;
+  assert.equal((await refresh()).paidUntil, second);
+  mp.payments[2].transaction_amount_refunded = 100;
+  const partial = await refresh();
+  assert.equal(partial.paymentState, "partial");
+  assert.equal(partial.paidUntil, second);
+  mp.payments[2].status = "charged_back";
+  assert.equal((await refresh()).paidUntil, first);
+  payment.status = "refunded";
+  assert.ok(!(await refresh()).paidUntil);
+});
+
+test("signed webhook queues before GET, quarantines unsigned IDs, retries, and ignores forged state", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const mp = provider(service);
+  await service.startSubscription(actors.vendor, "crecimiento");
+  const secret = randomUUID();
+  const app = createAutoApp(
+    service,
+    async () => actors.vendor,
+    JSON.stringify({ code: "123456", signingKey: randomUUID().repeat(2) }),
+    secret,
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const base = "http://127.0.0.1:" + server.address().port;
+  const old = String(Date.now() - 3600000);
+  async function send({
+    id = "SUB",
+    signed = id,
+    body = id,
+    rid = "req",
+    ts = old,
+    type = "subscription_preapproval",
+    bad = false,
+    extra = "",
+  } = {}) {
+    const manifest =
+      (signed ? "id:" + signed.toLowerCase() + ";" : "") +
+      (rid ? "request-id:" + rid + ";" : "") +
+      "ts:" +
+      ts +
+      ";";
+    const mac = createHmac("sha256", bad ? "wrong" : secret)
+      .update(manifest)
+      .digest("hex");
+    const r = await fetch(
+      base +
+        "/api/auto/billing/webhook?type=" +
+        type +
+        (id ? "&data.id=" + id : "") +
+        extra,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-signature": "ts=" + ts + ", v1=" + mac,
+          ...(rid ? { "x-request-id": rid } : {}),
+        },
+        body: JSON.stringify({
+          type,
+          data: { id: body },
+          status: "approved",
+          transaction_amount: 999999,
+        }),
+      },
+    );
+    return r.status;
+  }
+  assert.equal((await fetch(base + "/api/auto/config")).status, 403);
+  for (const forged of [
+    { bad: true },
+    { id: "other", signed: "SUB" },
+    { body: "other" },
+    { extra: "&data.id=SUB" },
+    { extra: "&type=payment" },
+  ])
+    assert.equal(await send(forged), 401);
+  const real = service.pool.query;
+  service.pool.query = async () => {
+    throw Error("offline");
+  };
+  assert.equal(await send(), 503);
+  service.pool.query = real;
+  const count = mp.paths.length;
+  assert.equal(await send(), 200);
+  assert.equal(await send(), 200);
+  assert.equal(
+    await send({ rid: "", ts: String(Math.floor(Date.now() / 1000)) }),
+    200,
+  );
+  assert.equal(await send({ id: "", body: "arbitrary" }), 200);
+  assert.equal(await send({ id: "", body: "different" }), 200);
+  assert.equal(mp.paths.length, count);
+  const queue = (await query("SELECT payload FROM findi.auto_outbox")).rows;
+  assert.equal(queue.length, 3);
+  assert.deepEqual(
+    queue.find((x) => x.payload.kind === "billing_reconcile").payload,
+    { kind: "billing_reconcile" },
+  );
+  mp.fail = true;
+  assert.equal((await dispatchOutbox(service)).failed, 2);
+  mp.fail = false;
+  await query("UPDATE findi.auto_outbox SET available_at=now()");
+  assert.equal((await dispatchOutbox(service)).sent, 2);
+  await service.syncSubscriptions();
+  assert.equal(
+    (await query("SELECT id FROM findi.auto_outbox WHERE state<>'enviado'"))
+      .rows.length,
+    0,
+  );
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    50,
+  );
+  assert.ok(!mp.paths.some((p) => p.includes("arbitrary")));
+  mp.add(1);
+  for (const [type, id] of [
+    ["subscription_authorized_payment", "91"],
+    ["payment", "1"],
+    ["subscription_preapproval_plan", "template"],
+  ]) {
+    assert.equal(await send({ type, id, rid: randomUUID() }), 200);
+  }
+  assert.equal((await dispatchOutbox(service)).sent, 3);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    250,
+  );
+  assert.ok(
+    mp.paths.includes("/authorized_payments/91") &&
+      mp.paths.includes("/preapproval_plan/template"),
+  );
+  mp.payments[1].status = "charged_back";
+  await send({ type: "payment", id: "1", rid: "late" });
+  await send({ rid: "out-of-order" });
+  await dispatchOutbox(service);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
+    50,
+  );
+  assert.equal(await send({ type: "payment", id: "1", rid: "late" }), 200);
+  assert.equal((await dispatchOutbox(service)).sent, 0);
+});
+test("unmatched event retries after the remote subscription becomes visible; checkout rejects client overrides", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const mp = provider(service);
+  const app = createAutoApp(service, async () => ({
+    uid: "vendor",
+    email: actors.vendor.email,
+    email_verified: true,
+  }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const post = async (body) =>
+    (
+      await fetch(
+        "http://127.0.0.1:" +
+          server.address().port +
+          "/api/auto/inventory/billing/checkout",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer fixture",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            planId: "crecimiento",
+            payerEmail: "user@example.test",
+            monthlyClp: 1000,
+            recurringConsent: true,
+            ...body,
+          }),
+        },
+      )
+    ).status;
+  for (const patch of [
+    { monthlyClp: 1 },
+    { recurringConsent: false },
+    { payerEmail: "bad" },
+    { amount: 0 },
+    { cardNumber: "invalid" },
+  ])
+    assert.equal(await post(patch), 400);
+  assert.equal(mp.posts, 0);
+  await query(
+    "INSERT INTO findi.auto_outbox(event_key,email,subject,payload) VALUES('early','','',$1)",
+    [
+      {
+        kind: "billing",
+        type: "subscription_authorized_payment",
+        id: "91",
+        key: "early",
+      },
+    ],
+  );
+  assert.equal((await dispatchOutbox(service)).failed, 1);
+  assert.equal(await post({}), 200);
+  assert.equal(mp.payer, "user@example.test");
+  mp.add(1);
+  await query("UPDATE findi.auto_outbox SET available_at=now()");
+  assert.equal((await dispatchOutbox(service)).sent, 1);
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.id,
+    "crecimiento",
+  );
+});
+test("failed sync batch rotates past 30 failing stores", async (t) => {
+  const { service, query } = await fixture(t);
+  const mp = provider(service);
+  await query(
+    "INSERT INTO findi.users(id,role,name,email) SELECT 'rot'||i,'comprador','test','batch'||i||'@example.test' FROM generate_series(1,31) i",
+  );
+  await query(`INSERT INTO findi.stores(id,owner_id,business_name,business_type,auto_private)
+    SELECT 'rot'||i,'rot'||i,'Test','desarmaduria',jsonb_build_object('subscription',jsonb_build_object('status','creating','reference','r'||i,'payerEmail','batch'||i||'@example.test')) FROM generate_series(1,31) i`);
+  service.billing.recover = async (s) => {
+    mp.paths.push(s.reference);
+    throw Error("timeout");
+  };
+  t.mock.method(console, "warn", () => {});
+  await service.syncSubscriptions();
+  assert.equal(new Set(mp.paths).size, 30);
+  await service.syncSubscriptions();
+  assert.equal(new Set(mp.paths).size, 31);
+});
+test("slow reconciliation does not block inventory or override cancellation; expiration permits changing plan and late reversal stays archived", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const mp = provider(service);
+  await service.startSubscription(actors.vendor, "crecimiento");
+  mp.add(1);
+  await service.refreshSubscription(actors.vendor);
+  const real = service.billing.refresh.bind(service.billing);
+  let release, signal;
+  const block = new Promise((r) => (release = r)),
+    ready = new Promise((r) => (signal = r));
+  service.billing.refresh = async (s) => {
+    const result = await real(s);
+    signal();
+    await block;
+    return result;
+  };
+  const delayed = service.refreshSubscription(actors.vendor);
+  await ready;
+  await service.tx((c) => service.owner(actors.vendor, undefined, true, c));
   const cancelled = await service.refreshSubscription(actors.vendor, true);
-  assert.equal(cancelled.subscription.status, "cancelled");
-  assert.equal(posts.length, 2);
+  assert.ok(cancelled.subscription.paidUntil);
+  release();
+  await assert.rejects(delayed, { code: "BILLING_CHANGED" });
+  await assert.rejects(
+    service.startSubscription(actors.vendor, "profesional"),
+    { code: "BILLING_ALREADY_EXISTS" },
+  );
+  await query(
+    "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription,paidUntil}',to_jsonb($1::text)) WHERE id='store'",
+    [timeAgo(1)],
+  );
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.id,
+    "gratis",
+  );
+  const old = structuredClone(mp.remote);
+  mp.remote = {
+    ...mp.remote,
+    id: "new",
+    status: "pending",
+    auto_recurring: { ...cycle, transaction_amount: 1100 },
+    init_point:
+      "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=new",
+  };
+  const changed = await service.startSubscription(actors.vendor, "profesional");
+  assert.equal(changed.subscription.planId, "profesional");
+  service.billing.refresh = real;
+  mp.remote = old;
+  mp.payments[1].status = "charged_back";
+  await service.billingEvent({ type: "payment", id: "1", key: "late" });
+  const data = (
+    await query("select auto_private from findi.stores where id='store'")
+  ).rows[0].auto_private;
+  assert.equal(data.billingHistory[0].periods[1].state, "charged_back");
+  assert.equal(data.subscription.remoteId, "new");
+});
+test("early reversal is terminal even if approval later arrives out of order; a legacy unconfirmed price stays locked", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const mp = provider(service);
+  await service.startSubscription(actors.vendor, "crecimiento");
+  mp.add(9);
+  mp.payments[9].status = "refunded";
+  await service.refreshSubscription(actors.vendor);
+  mp.payments[9].status = "approved";
+  assert.equal(
+    (await service.refreshSubscription(actors.vendor)).subscription.paidUntil,
+    undefined,
+  );
+  await query("UPDATE findi.stores SET auto_private=$1 WHERE id='store2'", [
+    {
+      subscription: {
+        amount: 200,
+        reference: randomUUID(),
+        planId: "crecimiento",
+        status: "creating",
+        payerEmail: actors.other.email,
+      },
+    },
+  ]);
+  await assert.rejects(service.startSubscription(actors.other, "crecimiento"), {
+    code: "BILLING_PENDING",
+  });
+  await assert.rejects(service.refreshSubscription(actors.other, true), {
+    code: "BILLING_PENDING",
+  });
+  assert.equal(mp.posts, 1);
+  assert.equal(mp.puts, 0);
+});
+test("new sales are disabled by default and templates must match the configured collector, app and conditions", () => {
+  const plan = { id: "crecimiento", monthlyClp: 1000 };
+  const billing = new MercadoPagoBilling("fixture");
+  assert.equal(billing.enabled(plan), false);
+  const enabled = new MercadoPagoBilling("fixture", fetch, {
+    ...merchant,
+    mode: "card",
+    templates: { crecimiento: "plan" },
+    publicKey: "fixture-public",
+  });
+  const template = {
+    id: "plan",
+    collector_id: 123,
+    application_id: 456,
+    status: "active",
+    auto_recurring: cycle,
+    back_url: "https://trovio.cl/mi-negocio?billing=return",
+  };
+  enabled.checkTemplate(template, plan);
+  const unsafe = new MercadoPagoBilling(
+    "fixture-public",
+    fetch,
+    enabled.config,
+  );
+  assert.equal(unsafe.enabled(plan), false);
+  for (const invalid of [
+    { id: "other" },
+    { application_id: 100 },
+    { collector_id: 100 },
+    { status: "inactive" },
+    { auto_recurring: { ...cycle, transaction_amount: 10 } },
+    { auto_recurring: { ...cycle, frequency: 2 } },
+    { back_url: "https://example.test" },
+  ])
+    assert.throws(() =>
+      enabled.checkTemplate({ ...template, ...invalid }, plan),
+    );
 });

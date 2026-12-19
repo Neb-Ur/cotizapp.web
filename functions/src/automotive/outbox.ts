@@ -18,7 +18,7 @@ export async function dispatchOutbox(service: AutoService) {
   for (let i = 0; i < 30; i++) {
     const item = await service.tx(async (c) => {
       const row = await service.one(
-        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND payload->>'kind'='cleanup' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND payload->>'kind' IN ('cleanup','billing') ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
         [],
         c,
       );
@@ -31,13 +31,17 @@ export async function dispatchOutbox(service: AutoService) {
     });
     if (!item) break;
     try {
-      await cleanupObjects(item.payload.paths);
+      if (item.payload.kind === 'billing')
+        await service.billingEvent(item.payload);
+      else await cleanupObjects(item.payload.paths);
       await service.pool.query(
         "UPDATE findi.auto_outbox SET state='enviado',sent_at=now(),last_error=NULL WHERE id=$1",
         [item.id],
       );
       sent++;
     } catch (e) {
+      if (item.payload.kind === 'billing')
+        console.warn('BILLING_RECONCILE_FAILED', item.attempts);
       const error =
         e instanceof Error &&
         /^MAIL_(NOT_CONFIGURED|PROVIDER_\d+)$/.test(e.message)

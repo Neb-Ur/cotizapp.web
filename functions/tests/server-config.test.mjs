@@ -87,3 +87,27 @@ test("deployed selectors reject unknown values rather than silently falling back
   );
   assert.equal(preserveServerConfig({}, "test").SQL_PROVIDER, "cloudsql");
 });
+
+test("subscription selectors survive config preservation without credentials", () => {
+  const selectors = {
+    TROVIO_MP_COLLECTOR: "123",
+    TROVIO_MP_APPLICATION: "456",
+    TROVIO_MP_WEBHOOK_ENABLED: "true",
+    TROVIO_MP_MODE: "card",
+    TROVIO_MP_PUBLIC_KEY: "public-fixture",
+    TROVIO_MP_GROWTH_PLAN: "first",
+    TROVIO_MP_PRO_PLAN: "second",
+  };
+  const preserved = preserveServerConfig(
+    {
+      ...selectors,
+      TROVIO_MP_WEBHOOK_SECRET: "excluded",
+      TROVIO_MERCADOPAGO_TOKEN: "excluded",
+    },
+    "local",
+  );
+  for (const [key, value] of Object.entries(selectors))
+    assert.equal(preserved[key], value);
+  assert.ok(!("TROVIO_MP_WEBHOOK_SECRET" in preserved));
+  assert.ok(!("TROVIO_MERCADOPAGO_TOKEN" in preserved));
+});

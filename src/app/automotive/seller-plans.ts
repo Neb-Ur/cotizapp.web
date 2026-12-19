@@ -6,6 +6,7 @@ export interface SellerPlan {
   activeLimit: number;
   monthlyClp: number;
   available: boolean;
+  publicKey?: string;
 }
 export interface SellerPlanUsage extends SellerPlan {
   activeCount: number;
@@ -42,11 +43,11 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
               type="button"
               class="button secondary full"
               [disabled]="disabled || !selectable(plan.id)"
-              (click)="choose.emit(plan.id)"
+              (click)="choose.emit(plan)"
             >
               {{
                 subscription?.planId === plan.id &&
-                ['creating', 'pending'].includes(subscription?.status || '')
+                subscription?.status === 'pending'
                   ? 'Continuar pago'
                   : 'Contratar plan'
               }}
@@ -72,14 +73,15 @@ export class SellerPlans {
   @Input() disabled = false;
   @Input() currentPlanId = 'gratis';
   @Input() subscription: { planId: string; status: string } | null = null;
-  @Output() choose = new EventEmitter<string>();
+  @Output() choose = new EventEmitter<SellerPlan>();
   selectable(planId: string) {
     return (
       !this.subscription ||
       (this.subscription.status === 'cancelled' &&
         this.currentPlanId === 'gratis') ||
       (this.subscription.planId === planId &&
-        ['creating', 'pending'].includes(this.subscription.status))
+        this.subscription.status === 'pending' &&
+        !this.plans.find((p) => p.id === planId)?.publicKey)
     );
   }
   moneyNumber(value: number) {
