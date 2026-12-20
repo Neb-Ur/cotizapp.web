@@ -9,6 +9,13 @@ const existing=result.data.serviceConfig?.environmentVariables||{};
 const config=preserveServerConfig(existing,project,process.env.REQUESTED_USE_SQL_DATABASE);
 if(process.env.TROVIO_LOCAL_DEPLOY === '1')
   initializeMerchant(config, process.env.REQUESTED_MP_COLLECTOR, process.env.REQUESTED_MP_APPLICATION);
+if(process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_WEBHOOK === 'true') {
+  if(!config.TROVIO_MP_COLLECTOR || !config.TROVIO_MP_APPLICATION)
+    throw Error('MISSING_MP_MERCHANT');
+  const version = await auth.request({url: `https://secretmanager.googleapis.com/v1/projects/${project}/secrets/TROVIO_MP_WEBHOOK_SECRET/versions/latest`});
+  if(version.data.state !== 'ENABLED') throw Error('MISSING_MP_WEBHOOK_SECRET');
+  config.TROVIO_MP_WEBHOOK_ENABLED = 'true';
+}
 if(process.env.GITHUB_SHA)config.TROVIO_RELEASE=process.env.GITHUB_SHA;
 await writeFile(new URL('../.env',import.meta.url),Object.entries(config).map(([key,value])=>`${key}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600});
 console.log(`Preserving server storage configuration: USE_SQL_DATABASE=${config.USE_SQL_DATABASE}`);

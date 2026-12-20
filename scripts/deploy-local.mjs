@@ -9,8 +9,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const args = process.argv.slice(2);
-if (args.some((arg) => arg !== "--firestore"))
-  throw Error("Uso: npm run deploy:local [-- --firestore]");
+if (args.some((arg) => arg !== "--firestore" && arg !== "--mp-webhook"))
+  throw Error("Uso: npm run deploy:local [-- --firestore --mp-webhook]");
 if (
   git("branch", "--show-current") !== "main" ||
   git("status", "--porcelain", "--untracked-files=no")
@@ -25,12 +25,13 @@ const env = {
   GCLOUD_PROJECT: project,
   GITHUB_SHA: release,
   TROVIO_LOCAL_DEPLOY: "1",
+  REQUESTED_MP_WEBHOOK: args.includes("--mp-webhook") ? "true" : "",
   PRESERVE_HOSTED_BUNDLES: "false",
   PRODUCTION_URL: "https://trovio.cl",
 };
 for (const key of Object.keys(env)) {
   if (
-    /^(SQL_|USE_SQL_DATABASE$|REQUESTED_USE_SQL_DATABASE$|DATABASE_URL|TROVIO_PILOT_CODE$|FIREBASE_TOKEN$|GOOGLE_APPLICATION_CREDENTIALS$)/.test(
+    /^(TROVIO_MP_|SQL_|USE_SQL_DATABASE$|REQUESTED_USE_SQL_DATABASE$|DATABASE_URL|TROVIO_PILOT_CODE$|FIREBASE_TOKEN$|GOOGLE_APPLICATION_CREDENTIALS$)/.test(
       key,
     )
   )
@@ -61,12 +62,14 @@ try {
   });
   run("node", "functions/scripts/preserve-storage-config.mjs");
   // Older Firebase CLI versions discover secret bindings before loading .env.
-  const { SQL_PROVIDER } = parseEnv(
+  const { SQL_PROVIDER, TROVIO_MP_WEBHOOK_ENABLED } = parseEnv(
     readFileSync(join(cwd, "functions/.env"), "utf8"),
   );
   if (!["neon", "cloudsql"].includes(SQL_PROVIDER))
     throw Error("SQL_PROVIDER_INVALID");
   env.SQL_PROVIDER = SQL_PROVIDER;
+  if (TROVIO_MP_WEBHOOK_ENABLED === "true")
+    env.TROVIO_MP_WEBHOOK_ENABLED = "true";
   run("npm", "run", "test:scripts");
   run("npm", "run", "build");
   run("npm", "run", "test:ssr");
