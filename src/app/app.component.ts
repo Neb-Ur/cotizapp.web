@@ -33,6 +33,9 @@ import { RequestFeedback } from './automotive/request-feedback';
         @if (client.profile()?.store) {
           <a routerLink="/mi-negocio">Mi negocio</a>
         }
+        @if (client.profile()?.contexts?.length) {
+          <a routerLink="/sucursales">Sucursales</a>
+        }
         @if (client.profile()?.admin) {
           <a routerLink="/admin">Administración</a>
         }
@@ -249,15 +252,19 @@ export class AppComponent {
       if (event instanceof NavigationEnd) {
         this.menu.set(false);
         this.blockedArea.set(
-          /^\/(mi-negocio|admin)(\/|$)/.test(event.urlAfterRedirects),
+          /^\/(sucursales|mi-negocio|admin)(\/|$)/.test(
+            event.urlAfterRedirects,
+          ),
         );
         const path = event.urlAfterRedirects.split(/[?#]/)[0];
         const privatePage =
-          /^\/(mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)/.test(
+          /^\/(sucursales|mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)/.test(
             event.urlAfterRedirects,
           );
         this.privatePage.set(
-          /^\/(mi-negocio|admin|cuenta)/.test(event.urlAfterRedirects),
+          /^\/(sucursales|mi-negocio|admin|cuenta)/.test(
+            event.urlAfterRedirects,
+          ),
         );
         this.meta.updateTag({
           name: 'robots',

@@ -7,6 +7,7 @@ type Stats = {
   today: string;
   days: number;
   totals: Counts;
+  inventory?: { products: number; units: string };
   daily?: (Counts & { ago: number })[];
   parts?: (Counts & { id: string; name: string })[];
 };
@@ -118,6 +119,23 @@ type Stats = {
     }
     @if (stats(); as s) {
       <p>Últimos {{ s.days }} días · Hora de Chile</p>
+      @if (s.inventory; as inventory) {
+        <p>
+          {{ inventory.products }} productos distintos ·
+          {{ inventory.units }} unidades publicadas
+        </p>
+        <p>
+          Tasa de clics
+          {{
+            s.totals.views
+              ? (
+                  ((s.totals.whatsapp + s.totals.calls) * 100) /
+                  s.totals.views
+                ).toFixed(1) + ' %'
+              : 'sin vistas'
+          }}. Puede superar el 100 % si hay más de un clic por vista.
+        </p>
+      }
       <div class="totals">
         <div>
           Visitas<strong>{{ s.totals.views }}</strong>

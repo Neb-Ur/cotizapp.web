@@ -95,6 +95,9 @@ import { A11yModule } from '@angular/cdk/a11y';
             }}</span>
             <h1>{{ value.name }}</h1>
             <p class="detail-price">
+              @if (value.fromPrice && value.price && !chosen()) {
+                Desde
+              }
               {{
                 value.price
                   ? (value.price | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
@@ -166,12 +169,42 @@ import { A11yModule } from '@angular/cdk/a11y';
                 Confirma con el negocio que esta pieza sirve para tu vehículo.
               </p>
             </div>
+            @if (value.offers?.length > 1) {
+              <fieldset>
+                <legend>Elige una sucursal para contactar</legend>
+                @for (o of value.offers; track o.id) {
+                  <label
+                    style="display:flex;gap:10px;align-items:center;padding:12px 0"
+                  >
+                    <input
+                      style="width:auto"
+                      type="radio"
+                      name="sede"
+                      [checked]="chosen() === o.id"
+                      (change)="choose(o)"
+                    />
+                    <span
+                      ><strong>{{ o.name }} · {{ o.commune }}</strong
+                      ><br />{{ o.address }} {{ o.hours }}<br />{{
+                        o.price
+                          ? (o.price
+                            | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
+                          : 'Consultar'
+                      }}
+                      · {{ o.stock }} disponibles</span
+                    >
+                  </label>
+                }
+              </fieldset>
+            }
             @if (store(); as business) {
               <store-contact
                 [business]="business"
                 [message]="message()"
                 [sticky]="true"
-                (contact)="client.event($event, value.id, business.id)"
+                (contact)="
+                  client.event($event, value.id, business.id, chosen())
+                "
               />
             }
           </article>
@@ -290,6 +323,28 @@ export class DetailPage extends AsyncPage implements OnInit {
   title = inject(Title);
   route = inject(ActivatedRoute);
   router = inject(Router);
+  chosen = signal<string | undefined>(undefined);
+  choose(o: any, update = true) {
+    const p = this.item(),
+      business = p.store;
+    this.chosen.set(o.id);
+    this.item.set({ ...p, price: o.price, stock: o.stock });
+    this.store.set({
+      ...business,
+      city: o.city,
+      commune: o.commune,
+      phone: o.phone,
+      whatsappPhone: o.whatsapp,
+      branchName: o.name,
+      profile: { address: o.address, whatsapp: !!o.whatsapp },
+    });
+    if (update)
+      history.replaceState(
+        history.state,
+        '',
+        location.pathname + '?sede=' + o.id,
+      );
+  }
   item = signal<any>(null);
   store = signal<any>(null);
   selectedPhoto = signal(0);
@@ -351,14 +406,31 @@ export class DetailPage extends AsyncPage implements OnInit {
         this.meta.updateTag({ name: 'robots', content: 'noindex,follow' });
       }
       this.store.set(this.kind === 'negocios' ? value : value.store);
-      this.client.event('view', value.id, this.store()?.id);
+      this.chosen.set(undefined);
+      if (this.kind === 'piezas' && value.offers?.length) {
+        const o =
+          value.offers.length === 1
+            ? value.offers[0]
+            : value.offers.find(
+                (o: any) =>
+                  o.id === this.route.snapshot.queryParamMap.get('sede'),
+              );
+        if (o) this.choose(o, false);
+        else this.store.set(null);
+      }
+      this.client.event(
+        'view',
+        value.id,
+        value.store?.id ?? this.store()?.id,
+        this.chosen(),
+      );
     });
   }
   condition = conditionLabel;
   availability = availabilityLabel;
   message() {
     const value = this.item();
-    return `Hola, consulto por ${value.name || [value.make, value.model, value.year].filter(Boolean).join(' ')}${value.partNumber ? ' · Referencia ' + value.partNumber : ''}. ¿Me confirman precio, disponibilidad y aplicación? ${location.origin}${location.pathname}`;
+    return `Hola, consulto por ${value.name || [value.make, value.model, value.year].filter(Boolean).join(' ')}${value.partNumber ? ' · Referencia ' + value.partNumber : ''}. ¿Me confirman precio, disponibilidad y aplicación? ${this.store()?.branchName || ''} ${location.origin}${location.pathname}${this.chosen() ? '?sede=' + this.chosen() : ''}`;
   }
   whatsapp(s: any) {
     return `https://wa.me/${s.phone}?text=${encodeURIComponent(this.message())}`;

@@ -41,13 +41,12 @@ import {
       >
         <h2>Plan {{ plan.name }}</h2>
         <p>
-          <strong
-            >{{ plan.activeCount }} de {{ plan.activeLimit }} piezas
-            activas</strong
-          >
-          · {{ remainingListings(plan) }} disponibles
+          <strong>{{ plan.activeCount }}{{ plan.activeLimit === null ? '' : ' de ' + plan.activeLimit }} piezas activas</strong>
+          @if (plan.activeLimit !== null) {
+            · {{ remainingListings(plan) }} disponibles
+          }
         </p>
-        @if (plan.activeCount > plan.activeLimit) {
+        @if (plan.activeLimit !== null && plan.activeCount > plan.activeLimit) {
           <p class="alert">
             Hay {{ plan.activeCount - plan.activeLimit }} piezas ocultas por el
             límite del plan. Se conservan en tu inventario.

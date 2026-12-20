@@ -94,5 +94,6 @@ export async function maintenance(service: AutoService) {
   await service.pool.query(
     "DELETE FROM findi.auto_events WHERE created_at<now()-interval '90 days'",
   );
+  await service.pool.query("DELETE FROM findi.auto_branch_daily WHERE day < (now() AT TIME ZONE 'America/Santiago')::date-364");
   return dispatchOutbox(service);
 }

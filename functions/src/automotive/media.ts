@@ -10,9 +10,46 @@ import {
 
 export class AutoMedia {
   constructor(private service: AutoService) {}
+  private async pieceStore(
+    a: Actor,
+    target: string,
+    c: Parameters<AutoService['one']>[2] = this.service.pool,
+  ) {
+    if (!a.verified)
+      return problem('EMAIL_UNVERIFIED', 'Verifica tu correo.', 403);
+    const s = await this.service.one(
+      `SELECT s.* FROM findi.stores s JOIN findi.auto_parts p ON p.store_id=s.id JOIN findi.users u ON u.id=s.owner_id
+    WHERE p.id=$1 AND u.account_status='activo' AND NOT u.processing_blocked AND s.auto_status<>'suspendido' FOR UPDATE OF s`,
+      [target],
+      c,
+    );
+    if (!s)
+      return problem(
+        'MEDIA_TARGET',
+        'Guarda el elemento antes de subir fotos.',
+        404,
+      );
+    if (s.owner_id !== a.uid) {
+      if (
+        s.auto_status !== 'activo' ||
+        currentSellerPlan(s.auto_private.subscription).id !== 'business' ||
+        !(await this.service.one(
+          `SELECT 1 FROM findi.auto_parts p
+       JOIN findi.auto_branches b ON b.id=p.origin_branch AND b.store_id=p.store_id JOIN findi.auto_branch_members m ON m.branch_id=b.id
+       WHERE p.id=$1 AND p.store_id=$2 AND m.user_id=$3 AND m.revoked_at IS NULL AND m.role IN ('vendedor','encargado')
+       AND b.status='active' AND NOT b.suspended`,
+          [target, s.id, a.uid],
+          c,
+        ))
+      )
+        return problem('MEDIA_FORBIDDEN', 'No puedes editar estas fotos.', 403);
+    }
+    return s;
+  }
   async canWrite(a: Actor, type: string, target: string) {
     id(target);
-    if (type === 'auto' || type === 'pieza') {
+    if (type === 'pieza') return (await this.pieceStore(a, target)).id;
+    if (type === 'auto') {
       const s = await this.service.owner(a, undefined, true);
       const table = type === 'auto' ? 'auto_donors' : 'auto_parts';
       if (
@@ -94,7 +131,7 @@ export class AutoMedia {
         ]);
         let limit = type === 'respuesta' ? 30 : 3;
         if (type === 'pieza') {
-          const store = await this.service.owner(a, undefined, true, c);
+          const store = await this.pieceStore(a, target, c);
           const part = await this.service.one(
             'SELECT id FROM findi.auto_parts WHERE store_id=$1 AND id=$2',
             [store.id, target],
@@ -246,9 +283,14 @@ export class AutoMedia {
         c,
       );
       if (!m) problem('MEDIA_NOT_FOUND', 'Imagen no encontrada.', 404);
-      if (m.owner_id !== a.uid && !a.admin)
-        problem('MEDIA_FORBIDDEN', 'No puedes retirar esta imagen.', 403);
-      await this.canWrite(a, m.target_type, m.target_id);
+      if (m.target_type === 'pieza' && !m.private) {
+        const store = await this.pieceStore(a, m.target_id, c);
+        requireFields(store.id === m.store_id);
+      } else {
+        if (m.owner_id !== a.uid && !a.admin)
+          problem('MEDIA_FORBIDDEN', 'No puedes retirar esta imagen.', 403);
+        await this.canWrite(a, m.target_type, m.target_id);
+      }
       if (m.private && m.target_type === 'respuesta') {
         const used = await this.service.one(
           'SELECT id FROM findi.auto_responses WHERE data::text LIKE $1 LIMIT 1',

@@ -18,6 +18,7 @@ import {
 } from './domain.js';
 import { verifiedEvent } from './billing-webhook.js';
 import { pilotAccess } from './pilot-access.js';
+import { branches } from './branches.js';
 import { SELLER_PLANS } from './seller-plans.js';
 import { mailStatus } from './outbox.js';
 import {
@@ -310,6 +311,33 @@ export function createAutoApp(
       ),
     ),
   );
+  for (const [verb, path, action] of [
+    ['post', '/inventory/parts', 'piece'],
+    ['get', '/inventory/contexts', 'contexts'],
+    ['get', '/inventory/branches', 'list'],
+    ['get', '/inventory/stock', 'stock'],
+    ['get', '/inventory/metrics', 'metrics'],
+    ['post', '/inventory/branches', 'create'],
+    ['patch', '/inventory/branches/:branchId', 'edit'],
+    ['get', '/inventory/members', 'members'],
+    ['post', '/inventory/invites', 'invite'],
+    ['post', '/invites/accept', 'accept'],
+    ['delete', '/inventory/invites/:inviteId', 'cancel'],
+    ['delete', '/inventory/branches/:branchId/members/:uid', 'revoke'],
+    ['patch', '/inventory/branches/:branchId/members/:uid', 'role'],
+    ['patch', '/inventory/parts/:partId/offers', 'offers'],
+    ['post', '/inventory/parts/:partId/offers/:branchId/movements', 'movement'],
+  ] as const)
+    router[verb](
+      path,
+      auth(),
+      run((req, res) =>
+        branches(service, actor(res), action, {
+          ...(verb === 'get' ? req.query : req.body),
+          ...req.params,
+        }),
+      ),
+    );
   router.get(
     '/inventory/statistics',
     auth(),
@@ -572,9 +600,21 @@ export function createAutoApp(
           req.body.name,
         ),
       );
+      const resource = text(req.body.resource, 160) || null;
+      let branch = null;
+      if (req.body.branchId) {
+        const part = await service.part(resource || '');
+        const offer = part.offers.find((o: any) => o.id === req.body.branchId);
+        requireFields(
+          offer &&
+            ['view', 'call', 'whatsapp'].includes(req.body.name) &&
+            (req.body.name !== 'whatsapp' || offer.whatsapp),
+        );
+        branch = offer.id;
+      }
       await service.pool.query(
-        'INSERT INTO findi.auto_events(name,resource) VALUES($1,$2)',
-        [req.body.name, text(req.body.resource, 160) || null],
+        'INSERT INTO findi.auto_events(name,resource,branch_id) VALUES($1,$2,$3)',
+        [req.body.name, resource, branch],
       );
       return { recorded: true };
     }),

@@ -20,6 +20,9 @@ import { slug } from './client';
               business.name
             }}</a>
           </h2>
+          @if (business.branchName && business.branchName !== business.name) {
+            <p>{{ business.branchName }}</p>
+          }
           @if (business.emailVerified) {
             <p class="store-verified">
               <img
@@ -143,6 +146,6 @@ export class StoreContact {
       : `+${phone}`;
   }
   whatsapp() {
-    return `https://wa.me/${this.business.phone}?text=${encodeURIComponent(this.message)}`;
+    return `https://wa.me/${this.business.whatsappPhone ?? this.business.phone}?text=${encodeURIComponent(this.message)}`;
   }
 }

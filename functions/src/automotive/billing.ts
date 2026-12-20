@@ -1,6 +1,6 @@
 import { resources, type EventType } from './billing-webhook.js';
 import { problem } from './domain.js';
-import { SELLER_PLANS } from './seller-plans.js';
+import { entitlementPlans, SELLER_PLANS } from './seller-plans.js';
 export type PaidPlan = (typeof SELLER_PLANS)[1 | 2];
 export type Subscription = {
   reference: string;
@@ -43,7 +43,7 @@ export function needsSettlement(s: Subscription) {
 export function currentSellerPlan(subscription?: Subscription) {
   return subscription?.paidUntil &&
     Date.parse(subscription.paidUntil) > Date.now()
-    ? SELLER_PLANS.find((plan) => plan.id === subscription.planId) ||
+    ? entitlementPlans.find((plan) => plan.id === subscription.planId) ||
         SELLER_PLANS[0]
     : SELLER_PLANS[0];
 }

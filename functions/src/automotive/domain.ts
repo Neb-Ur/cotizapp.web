@@ -30,6 +30,7 @@ export const COMMUNES = [
   'Providencia',
   'Pudahuel',
   'Quilicura',
+  'Rancagua',
   'Quinta Normal',
   'Recoleta',
   'Renca',

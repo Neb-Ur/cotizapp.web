@@ -420,7 +420,7 @@ export class AutoClient {
       );
     return result.data;
   }
-  event(name: string, resource = '', storeId?: string) {
+  event(name: string, resource = '', storeId?: string, branchId?: string) {
     if (typeof window === 'undefined') return;
     void this.ready()
       .then(async () => {
@@ -432,14 +432,19 @@ export class AutoClient {
           /bot|crawler|spider/i.test(navigator.userAgent)
         )
           return;
-        const key = 'trovio.event.' + name + '.' + resource;
+        const key =
+          'trovio.event.' +
+          name +
+          '.' +
+          resource +
+          (name === 'view' || !branchId ? '' : '.' + branchId);
         if (
           resource &&
           Date.now() - Number(sessionStorage.getItem(key)) < 30 * 60000
         )
           return;
         if (resource) sessionStorage.setItem(key, String(Date.now()));
-        await this.request('/events', 'POST', { name, resource });
+        await this.request('/events', 'POST', { name, resource, branchId });
       })
       .catch(() => {});
   }

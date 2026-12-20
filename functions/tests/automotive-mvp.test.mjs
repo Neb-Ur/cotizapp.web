@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql",
+            "038-seller-benefits.sql", ...(prune?["039-business.sql"]:[]),
           ]
         : []),
     ],
@@ -1542,6 +1542,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
+  await applySchemaMigrations(client,{migrations:["039-business.sql"]});
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await service.part(p.id)).id, p.id);
@@ -1684,6 +1685,8 @@ test("mobile demo inventory stays scoped, covers five conditions and repeated pi
     4,
   );
   const foreign = mobileDemoId("a-portalon");
+  await assert.rejects(query("UPDATE findi.auto_parts SET store_id='store2',donor_id=NULL WHERE id=$1",[foreign]),{code:'23503'});
+  await query("DELETE FROM findi.auto_part_offers WHERE part_id=$1",[foreign]);
   await query(
     "UPDATE findi.auto_parts SET store_id='store2',donor_id=NULL WHERE id=$1",
     [foreign],
@@ -3472,11 +3475,11 @@ async function localBillingHttp(t, service) {
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   t.after(() => server.close());
-  return async (path, body, key = "admin.yes.totp") => {
+  return async (path, body, key = "admin.yes.totp", method=body?"POST":"GET") => {
     const response = await fetch(
       "http://127.0.0.1:" + server.address().port + "/api/auto/" + path,
       {
-        method: body ? "POST" : "GET",
+        method,
         headers: {
           Authorization: "Bearer " + key,
           "Content-Type": "application/json",
@@ -4194,4 +4197,315 @@ test("MVP benefits enforce paid access, photo caps, feature quotas, statistics a
     (await service.inventory(a)).parts.find((p) => p.id === first).media.length,
     10,
   );
+});
+
+test("Business: alternador, herencia, acceso local, venta única y vencimiento", async (t) => {
+  const { actors, service, query } = await fixture(t);
+  const { branches } = await import("../lib/automotive/branches.js");
+  const run = (action, data = {}, actor = actors.vendor) =>
+    branches(service, actor, action, { storeId: "store", ...data });
+  const p = piece({ name: "Alternador", price: 60000, stock: 2 });
+  await service.saveParts(actors.vendor, [p]);
+  await assert.rejects(run("list"));
+  await query(
+    "UPDATE findi.stores SET commune='Maipú',auto_private=$1 WHERE id='store'",
+    [{ subscription: { planId: "business", paidUntil: "2099-01-01" } }],
+  );
+  const [m] = await run("list");
+  const create = (name) =>
+    run("create", { name, commune: name, city: name, phone: "56912345678" });
+  const q = await create("Quilicura"),
+    r = await create("Rancagua");
+  const patch = async (price, offers) =>
+    run("offers", {
+      partId: p.id,
+      revision: (await run("stock")).find((row) => row.id === p.id).revision,
+      price,
+      offers,
+    });
+  const fixed = {
+    branchId: q.id,
+    stock: 1,
+    priceMode: "fixed",
+    priceOverrideClp: 55000,
+    state: "publicado",
+    revision: 0,
+  };
+  await patch(60000, [
+    fixed,
+    {
+      branchId: r.id,
+      stock: 0,
+      priceMode: "quote",
+      state: "publicado",
+      revision: 0,
+    },
+  ]);
+  const catalog = async (params = {}) => (await service.catalog(params)).items;
+  const [item] = await catalog();
+  assert.equal(item.price, 55000);
+  assert.equal(item.offers.length, 2);
+  assert.equal(item.fromPrice, true);
+  assert.equal((await catalog({ commune: "Maipú" }))[0].price, 60000);
+  assert.equal(
+    (await catalog({ commune: "Maipú", maxPrice: 55000 })).length,
+    0,
+  );
+  await patch(65000, [{ ...fixed, revision: 1 }]);
+  assert.equal((await service.part(p.id)).price, 55000);
+  const inv = await run("invite", {
+    email: actors.other.email,
+    roles: [
+      { branchId: q.id, role: "vendedor" },
+      { branchId: m.id, role: "analista" },
+    ],
+  });
+  await assert.rejects(run("accept", inv, actors.buyer));
+  await assert.rejects(
+    run("accept", inv, { ...actors.other, verified: false }),
+  );
+  await run("accept", inv, actors.other);
+  await assert.rejects(run("accept", inv, actors.other));
+  const sale = {
+    partId: p.id,
+    branchId: q.id,
+    revision: 2,
+    requestId: randomUUID(),
+    delta: -1,
+    reason: "venta",
+  };
+  await assert.rejects(
+    run("movement", { ...sale, branchId: m.id }, actors.other),
+  );
+  const results = await Promise.allSettled([
+    run("movement", sale, actors.other),
+    run("movement", { ...sale, requestId: randomUUID() }, actors.other),
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ["fulfilled", "rejected"],
+  );
+  assert.equal((await run("movement", sale, actors.other)).balance, 0);
+  assert.equal((await service.part(p.id)).price, 65000);
+  const local = await run(
+    "piece",
+    { branchId: q.id, piece: piece({ name: "Motor", price: 40000 }) },
+    actors.other,
+  );
+  assert.equal((await service.part(local.id)).offers[0].id, q.id);
+  const media = new AutoMedia(service);
+  assert.equal(await media.canWrite(actors.other, "pieza", local.id), "store");
+  await assert.rejects(media.canWrite(actors.other, "pieza", p.id));
+  await assert.rejects(
+    run("piece", { branchId: m.id, piece: piece() }, actors.other),
+  );
+  await run("revoke", { branchId: q.id, uid: actors.other.uid });
+  await assert.rejects(media.canWrite(actors.other, "pieza", local.id));
+  await assert.rejects(run("stock", { branchId: q.id }, actors.other));
+  await patch(70000, [
+    {
+      branchId: q.id,
+      revision: 3,
+      stock: 1,
+      state: "publicado",
+      priceMode: "inherit",
+    },
+  ]);
+  assert.equal((await service.part(p.id)).offers.length, 2);
+  await create("Santiago");
+  const fifth = await Promise.allSettled([create("Renca"), create("Vitacura")]);
+  assert.equal(fifth.filter((v) => v.status === "fulfilled").length, 1);
+  await assert.rejects(
+    run("create", {
+      name: "Centro",
+      branchId: m.id,
+      commune: "Santiago",
+      city: "Santiago",
+      phone: "56912345678",
+    }),
+  );
+  const pending = await run("invite", {
+    email: actors.buyer.email,
+    roles: [{ branchId: q.id, role: "encargado" }],
+  });
+  await query(
+    "UPDATE findi.auto_branch_invites SET expires_at=now()-interval '1 hour' WHERE id=$1",
+    [pending.id],
+  );
+  await assert.rejects(run("accept", pending, actors.buyer));
+  await run("edit", { branchId: q.id, revision: q.revision, primary: true });
+  await query("UPDATE findi.stores SET auto_private='{}' WHERE id='store'");
+  assert.equal((await service.part(p.id)).offers[0].id, q.id);
+  assert.equal((await service.part(p.id)).offers.length, 1);
+  await assert.rejects(run("list"));
+});
+
+test("Business HTTP: scopes, invitation replacement, metrics and atomic denials", async (t) => {
+  const { actors, service, query } = await fixture(t);
+  const api = await localBillingHttp(t, service);
+  const vendor = "vendor.yes",
+    staff = "buyer.yes";
+  const p = piece({ price: 55000 });
+  await service.saveParts(actors.vendor, [p]);
+  await query("UPDATE findi.stores SET auto_private=$1", [
+    { subscription: { planId: "business", paidUntil: "2099-01-01" } },
+  ]);
+  const [primary] = (await api("inventory/contexts", undefined, vendor)).json
+    .data;
+  const [foreign] = (await api("inventory/contexts", undefined, "other.yes"))
+    .json.data;
+  const branchId = primary.branch_id,
+    storeId = "store";
+  const invite = {
+    storeId,
+    email: actors.buyer.email,
+    roles: [{ branchId, role: "encargado" }],
+  };
+  const first = await api("inventory/invites", invite, vendor);
+  const fresh = await api("inventory/invites", invite, vendor);
+  assert.equal(fresh.status, 200);
+  assert.equal(
+    (await api("invites/accept", first.json.data, staff)).status,
+    403,
+  );
+  assert.equal(
+    (await api("invites/accept", fresh.json.data, "buyer.no")).status,
+    403,
+  );
+  assert.equal(
+    (await api("invites/accept", fresh.json.data, staff)).status,
+    200,
+  );
+  const get = (path) =>
+    api(
+      "inventory/" + path + "?storeId=store&branchId=" + branchId,
+      undefined,
+      staff,
+    );
+  assert.equal((await get("members")).status, 403);
+  assert.equal((await get("stock")).json.data.length, 1);
+  assert.equal(
+    (
+      await api(
+        "inventory/stock?storeId=store2&branchId=" + foreign.branch_id,
+        undefined,
+        staff,
+      )
+    ).status,
+    403,
+  );
+  const extra = piece({
+    name: "Prueba de lote",
+    price: 65000,
+    offers: [
+      {
+        branchId,
+        revision: 0,
+        stock: 2,
+        priceMode: "inherit",
+        state: "publicado",
+      },
+    ],
+  });
+  const invalid = piece({
+    offers: [
+      {
+        branchId: foreign.branch_id,
+        revision: 0,
+        stock: 1,
+        priceMode: "inherit",
+        state: "publicado",
+      },
+    ],
+  });
+  assert.equal(
+    (await api("inventory/parts", { parts: [extra, invalid] }, vendor, "PUT"))
+      .status,
+    403,
+  );
+  await assert.rejects(service.part(extra.id));
+  assert.equal(
+    (await api("inventory/parts", { parts: [extra] }, vendor, "PUT")).status,
+    200,
+  );
+  assert.equal((await service.part(extra.id)).stock, 2);
+  const endpoint = "inventory/parts/" + p.id + "/offers";
+  const offer = {
+    branchId,
+    revision: 1,
+    stock: 7,
+    state: "publicado",
+    priceMode: "inherit",
+  };
+  const batch = {
+    storeId,
+    branchId,
+    revision: 1,
+    offers: [offer, { ...offer, branchId: foreign.branch_id }],
+  };
+  for (const key of [vendor, staff])
+    assert.equal((await api(endpoint, batch, key, "PATCH")).status, 403);
+  assert.equal((await service.part(p.id)).stock, 1);
+  assert.equal(
+    (
+      await api(
+        endpoint,
+        { ...batch, offers: [offer], price: 1 },
+        staff,
+        "PATCH",
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await api(
+        "inventory/branches/" + branchId,
+        { storeId, revision: 1, phone: "56955554444", city: "Santiago" },
+        staff,
+        "PATCH",
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await api("events", {
+        name: "call",
+        resource: p.id,
+        branchId: foreign.branch_id,
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (await api("events", { name: "view", resource: p.id })).status,
+    200,
+  );
+  assert.equal(
+    (await api("events", { name: "call", resource: p.id, branchId })).status,
+    200,
+  );
+  const metrics = (await get("metrics")).json.data;
+  assert.equal(metrics.length, 1);
+  assert.equal(metrics[0].calls, 1);
+  assert.equal(metrics[0].views, 0);
+  assert.equal((await service.statistics(actors.vendor)).totals.views, 1);
+  assert.equal(
+    (
+      await api(
+        "inventory/branches/" + branchId + "/members/buyer",
+        { storeId },
+        vendor,
+        "DELETE",
+      )
+    ).status,
+    200,
+  );
+  assert.equal((await get("stock")).status, 403);
+  assert.equal((await get("metrics")).status, 403);
+  const info = await query(
+    "SELECT reason FROM findi.auto_audit WHERE action LIKE 'branch_%'",
+  );
+  assert.ok(!JSON.stringify(info.rows).includes(fresh.json.data.token));
 });

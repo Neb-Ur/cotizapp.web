@@ -27,6 +27,7 @@ export function automotiveMigrationPlan(
     "036-piece-quantities.sql",
     "037-business-profile.sql",
     "038-seller-benefits.sql",
+    ...(afterDeployment || applied.includes(RETIRED_TABLES_MIGRATION) ? ["039-business.sql"] : []),
   ];
 }
 export function assertCleanupRelease(expected, health) {

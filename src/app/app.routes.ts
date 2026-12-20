@@ -63,6 +63,25 @@ export const routes: Routes = [
       import('./automotive/detail').then((m) => m.DirectoryPage),
   },
   {
+    path: 'sucursales',
+    canActivate: [
+      (route) => {
+        if (
+          typeof window !== 'undefined' &&
+          route.fragment &&
+          /^[a-f0-9]{64}$/.test(route.fragment)
+        ) {
+          sessionStorage.setItem('trovio.invite', route.fragment);
+          return inject(Router).parseUrl('/sucursales');
+        }
+        return true;
+      },
+      accepted,
+    ],
+    loadComponent: () =>
+      import('./automotive/branches').then((m) => m.BranchPage),
+  },
+  {
     path: 'mi-negocio',
     loadComponent: () =>
       import('./automotive/inventory').then((m) => m.InventoryPage),

@@ -36,3 +36,20 @@ export const SELLER_PLANS = [
     available: false,
   },
 ] as const;
+
+// Kept outside the checkout catalogue until commercial approval.
+export const BUSINESS = {
+  id: 'business',
+  name: 'Business',
+  activeLimit: null,
+  photoLimit: 10,
+  featuredLimit: 40,
+  homepage: true,
+  statsDays: 365,
+  advancedStats: true,
+  monthlyClp: 49990,
+  available: false,
+  branchLimit: 5,
+  team: true,
+} as const;
+export const entitlementPlans = [...SELLER_PLANS, BUSINESS];

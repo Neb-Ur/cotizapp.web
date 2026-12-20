@@ -70,7 +70,7 @@ export function publicPages(service: AutoService) {
       const stores = (await service.stores()).filter((s) => !s.demo);
       const parts = (
         await service.pool.query(
-          `${service.partSelect(true)} AND p.stock>0 AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
+          `${service.partSelect(true)} AND loc.locations IS NOT NULL AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
         )
       ).rows;
       const donors = (
@@ -120,7 +120,7 @@ export function publicPages(service: AutoService) {
           title = p.name;
           canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
           description = `${p.name}. ${p.condition}. ${p.store.name}, ${p.store.commune}. Confirma la aplicación con el negocio.`;
-          body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'Consultar precio'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
+          body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.fromPrice?'Desde ':''}${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'Consultar precio'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
           schema = p.store.demo
             ? undefined
             : {
@@ -201,7 +201,7 @@ export function publicPages(service: AutoService) {
         body =
           '<h1>Página retirada</h1><p>Encuentra piezas y contacta directamente al negocio.</p><a href="/buscar">Buscar repuestos</a>';
       } else if (
-        /^\/(mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)(\/|$)/.test(
+        /^\/(sucursales|mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)(\/|$)/.test(
           req.path,
         )
       ) {

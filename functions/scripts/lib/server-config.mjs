@@ -1,5 +1,6 @@
 const preservedKeys = new Set([
   "TROVIO_RELEASE",
+  "TROVIO_BRANCH_EDITS",
   "TROVIO_MP_COLLECTOR",
   "TROVIO_MP_APPLICATION",
   "TROVIO_MP_MODE",

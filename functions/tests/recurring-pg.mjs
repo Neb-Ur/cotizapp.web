@@ -62,16 +62,16 @@ async function setup() {
     const migrations = [
       ...HISTORICAL_MIGRATIONS,
       ...(await readdir("../sql/findi"))
-        .filter((x) => /^(02[5-9]|03[0-7])-/.test(x))
+        .filter((x) => /^(02[5-9]|03[0-9])-/.test(x))
         .sort(),
     ];
-    assert.equal(migrations.length, 36);
+    assert.equal(migrations.length, 38);
     await applySchemaMigrations(c, { migrations });
     assert.equal(
       (await applySchemaMigrations(c, { migrations })).skipped.length,
-      36,
+      38,
     );
-    console.log("36 migration checksums verified");
+    console.log("38 migration checksums verified");
   } finally {
     c.release();
   }
@@ -149,7 +149,7 @@ async function fixture() {
         };
         const cycle = {
           currency_id: "CLP",
-          transaction_amount: 1000,
+          transaction_amount: 9990,
           frequency: 1,
           frequency_type: "months",
         };
@@ -192,7 +192,7 @@ async function fixture() {
           }
           return reply("get", r);
         }
-        const amount = { currency_id: "CLP", transaction_amount: 1000 };
+        const amount = { currency_id: "CLP", transaction_amount: 9990 };
         if (path === "/authorized_payments/search")
           return reply("list", {
             results: [
@@ -678,6 +678,44 @@ try {
     "INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,public_phone,auto_status,auto_verified_at,auto_agreement_version) VALUES('other','other','other','desarmaduria','Santiago','56912345679','activo',now(),$1)",
     [TERMS_VERSION],
   );
+  const {branches} = await import("./lib/automotive/branches.js");
+  const sellers=[left,right].map(pool=>new AutoService(pool));
+  await sql(`UPDATE findi.stores SET auto_private='{"subscription":{"planId":"business","paidUntil":"2099-01-01"}}' WHERE id='store'`);
+  const add=(service,name)=>branches(service,actor,"create",{storeId:"store",name,city:"Santiago",commune:"Santiago",phone:"56912345678"});
+  for(const name of ["Uno","Dos","Tres"])await add(sellers[0],name);
+  const attempts=await Promise.allSettled(sellers.map((service,i)=>add(service,"Sede "+i)));
+  assert.equal(attempts.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(attempts.find(r=>r.status==="rejected").reason.code,"BRANCH_LIMIT");
+  const branchId=attempts.find(r=>r.status==="fulfilled").value.id;
+  const {id:partId}=await branches(sellers[0],actor,"piece",{storeId:"store",branchId,piece:{name:"Alternador",stock:1,price:55000,condition:"nuevo",vehicle:{make:"Toyota",model:"Yaris",year:2014}}});
+  const sales=await Promise.allSettled(sellers.map(service=>branches(service,actor,"movement",{storeId:"store",partId,branchId,requestId:crypto.randomUUID(),reason:"venta",delta:-1,revision:1})));
+  assert.equal(sales.find(r=>r.status==="fulfilled").value.balance,0);
+  assert.equal(sales.find(r=>r.status==="rejected").reason.code,"BRANCH_CONFLICT");
+  assert.equal((await sql("SELECT count(*)::int n FROM findi.auto_movements WHERE part_id=$1",[partId])).rows[0].n,1);
+  console.log("PASS concurrent fifth branch and last sale across PostgreSQL sessions");
+  await sql("DELETE FROM findi.auto_parts WHERE id=$1",[partId]);
+  await sql("DELETE FROM findi.auto_branches WHERE store_id='store' AND NOT is_primary");
+  await sql("BEGIN");
+  await sql(`INSERT INTO findi.auto_parts(id,store_id,name,system,price,stock,condition,availability,vehicle_make,vehicle_model,vehicle_year)
+    SELECT gen_random_uuid(),'store','Alternador','Iluminación',n,1,'buen_estado','disponible','Toyota','Yaris',2014 FROM generate_series(1,10000)n;
+    ANALYZE findi.auto_parts; ANALYZE findi.auto_part_offers;`);
+  for(const count of [1,5]){
+    if(count===5)await sql(`INSERT INTO findi.auto_branches(store_id,name,slug,commune) SELECT 'store','Local',n::text,'Santiago' FROM generate_series(1,4)n;
+    INSERT INTO findi.auto_part_offers(store_id,part_id,branch_id,stock,availability,state,confirmed_at)
+    SELECT p.store_id,p.id,b.id,1,'disponible','publicado',now() FROM findi.auto_parts p JOIN findi.auto_branches b ON b.store_id=p.store_id WHERE NOT b.is_primary;
+    ANALYZE findi.auto_part_offers;`);
+    const q=new AutoService(observer).partSelect()+" AND loc.locations IS NOT NULL ORDER BY loc.price,p.id LIMIT 25";
+    const plan=(await sql("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q)).rows[0]['QUERY PLAN'][0];
+    const rows=(await sql(q)).rows;
+    assert.equal(rows.length,25);
+    assert.ok(rows.every(p=>p.locations.length===count));
+    const sortSizes=[];
+    function visit(node){if(node['Sort Space Type']==='Memory')sortSizes.push(node['Sort Space Used']);for(const child of node.Plans||[])visit(child)}
+    visit(plan.Plan);
+    console.log("Catalog 10k",count,"branches",plan['Execution Time'],'ms',plan.Plan['Shared Hit Blocks'],'hits',Buffer.byteLength(JSON.stringify(rows)),'bytes for 25 rows',Math.max(0,...sortSizes),'kB largest sort');
+  }
+  await sql("ROLLBACK");
+  await sql("UPDATE findi.stores SET auto_private='{}' WHERE id='store'");
   for (const [name, check] of cases) {
     const f = await fixture();
     let failure;

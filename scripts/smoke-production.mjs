@@ -128,6 +128,11 @@ const catalog = await get("/api/auto/catalog");
 assert.equal(catalog.status, 200);
 const items = JSON.parse(catalog.body).data.items;
 assert.ok(Array.isArray(items));
+assert.ok(!options.sellerPlans.some(p=>p.id==='business'&&p.available));
+for(const p of items){
+  assert.ok(p.offers.length>0);
+  assert.ok(p.offers.every(o=>o.stock>0&&!('user_id' in o)));
+}
 const stores = await get("/api/auto/stores");
 assert.equal(stores.status, 200);
 assert.ok(
@@ -183,6 +188,9 @@ for (const path of ["/mi-negocio", "/cuenta", "/admin"]) {
   assert.match(r.headers.get("x-robots-tag") || "", /noindex/);
 }
 for (const path of [
+  "/api/auto/inventory/contexts",
+  "/api/auto/inventory/stock",
+  "/api/auto/inventory/branches",
   "/api/auto/inventory",
   "/api/auto/inventory/statistics",
   "/api/auto/admin",

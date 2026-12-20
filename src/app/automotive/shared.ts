@@ -10,7 +10,13 @@ import { errorText, slug } from './client';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: ` <article class="part-card" [class.compact-part]="compact">
-    <a class="part-image" [routerLink]="['/piezas', part.id, slug(part.name)]">
+    <a
+      class="part-image"
+      [routerLink]="['/piezas', part.id, slug(part.name)]"
+      [queryParams]="
+        part.offers?.length === 1 ? { sede: part.offers[0].id } : null
+      "
+    >
       @if (part.media?.[0] || part.legacyPhoto; as photo) {
         <img
           [src]="photo.thumbnail_url || photo.url"
@@ -35,6 +41,9 @@ import { errorText, slug } from './client';
         <a
           class="part-title-link"
           [routerLink]="['/piezas', part.id, slug(part.name)]"
+          [queryParams]="
+            part.offers?.length === 1 ? { sede: part.offers[0].id } : null
+          "
           >{{ part.name }}</a
         >
       </h3>
@@ -46,6 +55,9 @@ import { errorText, slug } from './client';
         <p class="part-description">{{ part.details.description }}</p>
       }
       <div class="price">
+        @if (part.fromPrice && part.price) {
+          Desde
+        }
         {{
           part.price
             ? (part.price | currency: 'CLP' : 'symbol-narrow' : '1.0-0')
@@ -61,7 +73,12 @@ import { errorText, slug } from './client';
           [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
           >{{ part.store.name }} <span>Correo verificado</span></a
         >
-        <p class="muted">{{ part.store.commune }}, Santiago</p>
+        <p class="muted">
+          {{ part.store.commune }}, {{ part.store.city || 'Santiago' }}
+          @if (part.offers?.length > 1) {
+            · {{ part.offers.length }} sedes
+          }
+        </p>
       }
     </div>
   </article>`,

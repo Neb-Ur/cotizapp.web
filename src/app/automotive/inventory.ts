@@ -99,7 +99,11 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         [class.active]="tab === 'profile'"
         [attr.aria-current]="tab === 'profile' ? 'page' : null"
         >Mi negocio</a
-      ><a routerLink="/ayuda">Ayuda</a>
+      >
+      @if (data()?.sellerPlan?.id === 'business') {
+        <a routerLink="/sucursales">Sucursales y equipo</a>
+      }
+      <a routerLink="/ayuda">Ayuda</a>
     </nav>
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
@@ -1092,7 +1096,12 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           }
           @if (data()?.sellerPlan; as plan) {
             <p class="muted">
-              Plan {{ plan.name }} · {{ remainingListings(plan) }} cupos
+              Plan {{ plan.name }} ·
+              {{
+                plan.activeLimit === null
+                  ? 'Sin límite'
+                  : remainingListings(plan) + ' cupos'
+              }}
               disponibles para nuevas piezas activas.
             </p>
           }
@@ -1294,7 +1303,12 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           </p>
           @if (data()?.sellerPlan; as plan) {
             <p class="muted">
-              Plan {{ plan.name }} · {{ remainingListings(plan) }} cupos
+              Plan {{ plan.name }} ·
+              {{
+                plan.activeLimit === null
+                  ? 'Sin límite'
+                  : remainingListings(plan) + ' cupos'
+              }}
               disponibles para nuevas piezas activas.
             </p>
           }

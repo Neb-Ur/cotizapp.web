@@ -297,6 +297,27 @@ type Month = { key: string; label: string; amount: number; count: number };
                 >
               </summary>
               <div class="inside">
+                @if (s.branches?.length) {
+                  <div>
+                    <strong
+                      >{{ activeBranches(s) }} sedes activas ·
+                      {{ s.member_count }} empleados</strong
+                    >
+                    @for (b of s.branches; track b.id) {
+                      <p>
+                        {{ b.name }}
+                        <button
+                          class="button secondary"
+                          (click)="moderate(s, b)"
+                        >
+                          {{
+                            b.suspended ? 'Quitar suspensión' : 'Suspender sede'
+                          }}
+                        </button>
+                      </p>
+                    }
+                  </div>
+                }
                 <div class="billing">
                   <strong
                     >{{ s.billing.plan }} · {{ money(s.billing.amount) }} al
@@ -543,6 +564,22 @@ export class AdminPage extends AsyncPage implements OnInit {
   }
   async load() {
     await this.task(() => this.refresh());
+  }
+  activeBranches(s: any) {
+    return s.branches.filter((b: any) => b.active).length;
+  }
+  async moderate(s: any, b: any) {
+    const reason = prompt('Indica el motivo del cambio en ' + b.name);
+    if (!reason) return;
+    await this.task(async () => {
+      await this.client.request(
+        '/admin/stores/' + s.id,
+        'PUT',
+        { branchId: b.id, suspended: !b.suspended, reason },
+        true,
+      );
+      await this.refresh();
+    });
   }
   async changeStore(s: any, state: string) {
     const reason = prompt(

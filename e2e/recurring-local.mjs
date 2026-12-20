@@ -123,7 +123,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
-      "038-seller-benefits.sql",
+      "038-seller-benefits.sql", "039-business.sql",
     ],
   });
   let next = Promise.resolve();
@@ -352,7 +352,7 @@ async function run(mobile, scenario) {
     secret,
   );
   app.use(express.static(dir, { index: false, redirect: false }));
-  app.get(["/login", "/mi-negocio"], (_, res) =>
+  app.get(["/login", "/mi-negocio","/sucursales","/piezas/:id/:slug"], (_, res) =>
     res.sendFile(dir + "/index.html"),
   );
   active = app;
@@ -580,6 +580,106 @@ async function run(mobile, scenario) {
     await page.getByLabel("Contraseña", { exact: true }).fill("fixture-only");
     await btn("Ingresar").click();
     await expect(page.locator(".inventory-search")).toBeVisible();
+    if (scenario === "business") {
+      await query(
+        "UPDATE findi.stores SET commune='Maipú',city='Santiago',auto_private=$1 WHERE id='store'",
+        [{ subscription: { planId: "business", paidUntil: "2099-01-01" } }],
+      );
+      const { branches } = await import("../functions/lib/automotive/branches.js");
+      const actor = { uid: id, verified: true, email };
+      const partId = randomUUID();
+      await service.saveParts(actor, [
+        {
+          id: partId,
+          revision: 0,
+          name: "Alternador",
+          system: "Iluminación",
+          stock: 2,
+          price: 60000,
+          condition: "buen_estado",
+          state: "publicado",
+          availability: "disponible",
+          confirmAvailability: true,
+          vehicle: { make: "Toyota", model: "Yaris", year: 2014 },
+        },
+      ]);
+      const offers = [];
+      for (const name of ["Quilicura", "Rancagua"]) {
+        const b = await branches(service, actor, "create", {
+          storeId: "store",
+          name,
+          commune: name,
+          city: name,
+          phone: "56911112222",
+          whatsapp: "56933334444",
+          whatsapp_enabled: true,
+        });
+        offers.push({
+          branchId: b.id,
+          revision: 0,
+          stock: offers.length ? 0 : 1,
+          priceMode: "fixed",
+          priceOverrideClp: 55000,
+          state: "publicado",
+        });
+      }
+      await branches(service, actor, "offers", {
+        partId,
+        storeId: "store",
+        revision: 1,
+        offers,
+      });
+      const url = origin + "/piezas/" + partId + "/alternador";
+      await page.goto(url);
+      await expect(page.locator(".detail-price")).toContainText(/Desde.*55.000/);
+      await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
+      await page.getByRole("radio", { name: /Quilicura/ }).check();
+      await expect(page.locator('a[href^="tel:"]').first()).toHaveAttribute(
+        "href",
+        "tel:+56911112222",
+      );
+      await expect(
+        page.locator('a[href^="https://wa.me/"]').first(),
+      ).toHaveAttribute("href", /56933334444.*Quilicura/);
+      await page.goto(origin + "/sucursales");
+      const open = async () => {
+        const summary = page.locator("summary").filter({ hasText: "Alternador" });
+        await summary.click();
+      };
+      await open();
+      await page.getByLabel("Precio general en CLP").fill("65000");
+      page.on("dialog", (d) => d.accept());
+      const changed = page.waitForResponse(
+        (r) => r.url().endsWith("/offers") && r.request().method() === "PATCH",
+      );
+      await btn("Guardar cambios").click();
+      assert.equal((await changed).status(), 200);
+      await expect(page.getByLabel("Precio general en CLP")).toBeEnabled();
+      assert.equal(
+        (await service.part(partId)).offers.find((o) => o.commune === "Maipú")
+          .price,
+        65000,
+      );
+      await page
+        .locator(".offer")
+        .filter({ hasText: "Quilicura" })
+        .getByRole("button", { name: "Vender una unidad" })
+        .click();
+      await expect(
+        page.locator("summary").filter({ hasText: "Alternador" }),
+      ).toContainText("2 unidades");
+      await page.goto(url);
+      await expect(page.locator(".detail-price")).toContainText(/65.000/);
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      );
+      assert.deepEqual(issues, []);
+      assert.deepEqual(blocked, []);
+      console.log("PASS Business");
+      return;
+    }
     await expect(usage).toHaveCount(0);
     await page.getByRole("link", {name: "Suscripción", exact:true}).click();
     await expect(page.locator(".inventory-search")).toHaveCount(0);
@@ -874,14 +974,14 @@ async function run(mobile, scenario) {
 try {
   for (const mobile of [false, true]) {
     console.log(mobile ? "mobile" : "desktop");
-    for (const scenario of ["absent", "explicit", "account_money", "main"]) {
+    for (const scenario of ["business","absent", "explicit", "account_money", "main"]) {
       console.log("scenario", scenario);
       await run(mobile, scenario);
     }
   }
 } catch (e) {
   console.error(
-    e.name,
+    e.name, e.message.split('\n')[0].slice(0,160),
     typeof e.actual === "number" ? e.actual : "",
     typeof e.expected === "number" ? e.expected : "",
     e.stack

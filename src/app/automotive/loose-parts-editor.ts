@@ -47,7 +47,12 @@ import {
           <p>Incorpora nuevas piezas a tu inventario.</p>
           @if (sellerPlan; as plan) {
             <p class="muted">
-              Plan {{ plan.name }} · {{ remainingListings(plan) }} cupos
+              Plan {{ plan.name }} ·
+              {{
+                plan.activeLimit === null
+                  ? 'Sin límite'
+                  : remainingListings(plan) + ' cupos'
+              }}
               disponibles para nuevas piezas activas.
             </p>
           }

@@ -3,7 +3,7 @@ import { Component, Input, Output, EventEmitter, signal } from '@angular/core';
 export interface SellerPlan {
   id: string;
   name: string;
-  activeLimit: number;
+  activeLimit: number | null;
   photoLimit?: number;
   featuredLimit?: number;
   homepage?: boolean;
@@ -19,7 +19,9 @@ export interface SellerPlanUsage extends SellerPlan {
 }
 
 export function remainingListings(plan: SellerPlanUsage) {
-  return Math.max(0, plan.activeLimit - plan.activeCount);
+  return plan.activeLimit === null
+    ? Infinity
+    : Math.max(0, plan.activeLimit - plan.activeCount);
 }
 
 export function listingLimitMessage(plan: SellerPlanUsage) {
@@ -74,7 +76,11 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
             <p class="seller-plan-price">
               {{ money(plan.monthlyClp) }} <small>/ mes</small>
             </p>
-            <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
+            @if (plan.activeLimit === null) {
+              <p>Piezas sin límite comercial</p>
+            } @else {
+              <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
+            }
             @if (plan.photoLimit) {
               <ul class="benefits">
                 <li>
@@ -175,8 +181,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
     </section>
     <p class="muted">
       Precios de lanzamiento. Crecimiento y Profesional se cobran cada mes
-      mediante Mercado Pago. El cupo se
-      amplía tras la confirmación del pago.
+      mediante Mercado Pago. El cupo se amplía tras la confirmación del pago.
     </p>
     <p class="muted">
       Cada pieza publicada y disponible ocupa un cupo, aunque tenga varias
