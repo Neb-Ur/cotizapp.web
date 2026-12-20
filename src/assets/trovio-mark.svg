@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title"><title id="title">Trovio</title><rect width="100" height="100" rx="25" fill="#0f2d4a"/><path d="M22 18H77Q85 18 85 26Q85 34 77 34H49V73Q49 84 38 84Q27 84 27 73V34H22Q14 34 14 26Q14 18 22 18Z" fill="#fff"/><circle cx="63" cy="59" r="19" fill="#0f2d4a"/><circle cx="63" cy="59" r="13" fill="none" stroke="#ff7a00" stroke-width="8"/><path d="M73 69L83 79" fill="none" stroke="#ff7a00" stroke-width="8" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Trovio">
+  <rect width="96" height="96" rx="23" fill="#152b3e"/>
+  <path fill="#fff" d="M23 18h50a9 9 0 0 1 0 18H51v34a10 10 0 0 1-20 0V36h-8a9 9 0 0 1 0-18Z"/>
+  <path fill="#47d5ae" d="M69 47q2-1.2 4 0l11 6.5q2 1.1 2 3.5v13q0 2.4-2 3.5L73 80q-2 1.2-4 0l-11-6.5q-2-1.1-2-3.5V57q0-2.4 2-3.5Z"/>
+  <circle cx="71" cy="63.5" r="7" fill="#152b3e"/>
+</svg>

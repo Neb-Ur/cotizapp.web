@@ -325,15 +325,16 @@ small {
   padding-block: 14px;
 }
 .wordmark {
+  display: inline-flex;
   flex-shrink: 0;
-  font-size: 35px;
-  font-weight: 800;
-  text-decoration: none;
-  letter-spacing: -2px;
-  line-height: 1;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
 }
-.wordmark span {
-  color: #2eae8a;
+.footer-grid .wordmark {
+  border-radius: 11px;
+  outline: 1px solid #ffffff40;
 }
 .header-location {
   flex-shrink: 0;
@@ -419,9 +420,6 @@ small {
   justify-content: space-between;
   gap: 18px;
   padding-bottom: 24px;
-}
-.drawer-header .wordmark {
-  font-size: 32px;
 }
 .drawer-title {
   margin: 0 0 12px;
@@ -2545,8 +2543,9 @@ select {
     padding-block: 7px;
     gap: 14px;
   }
-  .site-header .wordmark {
-    font-size: 32px;
+  .site-header .wordmark img {
+    width: 38px;
+    height: 38px;
   }
   .catalog-hero {
     padding-block: 27px 53px;
@@ -2676,9 +2675,6 @@ select {
   .callout .button {
     margin-top: 16px;
     background: #092f40;
-  }
-  .footer-grid .wordmark {
-    font-size: 34px;
   }
   .footer-grid p {
     margin-top: 14px;

@@ -11,7 +11,6 @@
     .startup-loading{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;box-sizing:border-box;padding:32px 24px;background:#f3f5f7;color:#0f2d4a;font-family:Manrope,system-ui,sans-serif;text-align:center}
     .startup-loading__content{display:flex;flex-direction:column;align-items:center;max-width:360px}
     .startup-loading img{display:block;width:64px;height:64px}
-    .startup-loading__brand{margin-top:12px;font-size:32px;font-weight:800;letter-spacing:-1.5px}
     .startup-loading h1{margin:28px 0 8px;font-size:20px;font-weight:700;line-height:1.35}
     .startup-loading p{margin:0;color:#657386;font-size:14px;line-height:1.6}
     .startup-loading__progress{width:144px;height:4px;margin-top:28px;overflow:hidden;border-radius:8px;background:#e0e6ed}
@@ -32,8 +31,8 @@
   <meta name="twitter:image" content="https://trovio.cl/assets/trovio-icon-512.png">
   <link rel="canonical" href="https://trovio.cl/">
   <link rel="preload" href="/assets/fonts/manrope-v20-xn7gYHE41ni1AdIRggexSg.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="apple-touch-icon" href="assets/trovio-icon-192.png">
-  <link rel="icon" type="image/svg+xml" href="assets/trovio-mark.svg">
+  <link rel="apple-touch-icon" href="assets/trovio-icon-192.png?v=2">
+  <link rel="icon" type="image/svg+xml" href="/assets/trovio-mark.svg?v=2">
   <script id="cotizapp-page-structured-data" type="application/ld+json">
     {"@context":"https://schema.org","@type":"WebSite","name":"Trovio","url":"https://trovio.cl/","description":"Repuestos y autos donantes de negocios de Chile."}
   </script>
@@ -42,8 +41,7 @@
   <app-root>
     <div class="startup-loading" role="status" aria-live="polite">
       <div class="startup-loading__content">
-        <img src="assets/trovio-mark.svg" width="64" height="64" alt="" />
-        <span class="startup-loading__brand">trovio</span>
+        <img src="/assets/trovio-mark.svg?v=2" width="64" height="64" alt="" />
         <h1>Cargando Trovio</h1>
         <p>En un momento podrás continuar.</p>
         <div class="startup-loading__progress" aria-hidden="true"><span></span></div>
