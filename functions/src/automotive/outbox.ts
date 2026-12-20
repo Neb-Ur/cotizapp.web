@@ -41,7 +41,12 @@ export async function dispatchOutbox(service: AutoService) {
       sent++;
     } catch (e) {
       if (item.payload.kind === 'billing')
-        console.warn('BILLING_RECONCILE_FAILED', item.attempts);
+        console.warn(
+          item.attempts + 1 >= 12
+            ? 'BILLING_RETRIES_EXHAUSTED'
+            : 'BILLING_RECONCILE_FAILED',
+          item.attempts + 1,
+        );
       const error =
         e instanceof Error &&
         /^MAIL_(NOT_CONFIGURED|PROVIDER_\d+)$/.test(e.message)

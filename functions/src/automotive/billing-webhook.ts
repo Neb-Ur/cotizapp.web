@@ -52,6 +52,12 @@ export function verifiedEvent(req: Request, secret: string) {
   return {
     type: type as EventType,
     id: signedId?.toLowerCase(),
-    key: createHash('sha256').update(manifest).digest('hex'),
+    // The topic is an untrusted routing hint, NOT part of MP's signature.
+    // Partition replay keys so a misclassified copy cannot consume another topic.
+    key: createHash('sha256')
+      .update(manifest)
+      .update('\0')
+      .update(signedId ? type : 'quarantine')
+      .digest('hex'),
   };
 }

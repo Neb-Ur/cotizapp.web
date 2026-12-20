@@ -32,6 +32,7 @@ import { SELLER_PLANS } from './seller-plans.js';
 import {
   MercadoPagoBilling,
   currentSellerPlan,
+  needsSettlement,
   publicSubscription,
   type Subscription,
   type CardInput,
@@ -675,6 +676,9 @@ export class AutoService {
     storeId: string,
     expected: Subscription,
     next: Subscription,
+    operation:
+      'evidence' | 'cancel' | 'recovery' | 'claim' | 'abandon' = 'evidence',
+    operator?: Actor,
   ) {
     return this.tx(async (c) => {
       const store = await this.one(
@@ -693,12 +697,15 @@ export class AutoService {
       if ((current.version ?? 0) !== (expected.version ?? 0)) {
         // A confirmed cancellation can merge with a newer payment check, never vice versa.
         if (
+          operation === 'cancel' &&
           next.status === 'cancelled' &&
           next.remoteId &&
           current.remoteId === next.remoteId
         )
           next = {
             ...current,
+            cancelledAt: next.cancelledAt,
+            settlementPending: true,
             status: 'cancelled',
             checkoutUrl: undefined,
             nextPayment: undefined,
@@ -710,8 +717,35 @@ export class AutoService {
             409,
           );
       }
+      if (
+        (operation === 'claim' || operation === 'abandon') &&
+        (current.status !== 'creating' ||
+          current.remoteId ||
+          current.dispatchState !== 'prepared')
+      )
+        return problem(
+          'BILLING_CHANGED',
+          'Actualiza el estado antes de continuar.',
+          409,
+        );
+      if (operation === 'abandon' && operator)
+        await this.audit(
+          operator,
+          'billing_abandon_unsent',
+          storeId,
+          current.reference,
+          c,
+        );
       next.version = (current.version ?? 0) + 1;
       await this.saveSubscription(c, store, next);
+      if (operation === 'recovery' && operator)
+        await this.audit(
+          operator,
+          'billing_recovery',
+          storeId,
+          'verified_remote',
+          c,
+        );
       return next;
     });
   }
@@ -739,6 +773,7 @@ export class AutoService {
         'El plan aún no está habilitado.',
         503,
       );
+    const owned = await this.owner(a);
     if (billing.config.mode === 'card') {
       requireFields(
         typeof card?.token === 'string' &&
@@ -748,9 +783,19 @@ export class AutoService {
               /^[a-zA-Z0-9_-]{1,160}$/.test(card.device))),
         'Verifica la tarjeta en el formulario seguro.',
       );
-      await this.owner(a);
       await billing.verifyTemplate(plan);
     } else requireFields(!card, 'Este plan se autoriza en Mercado Pago.');
+    // Recheck a cancelled contract before replacing it, without a row lock.
+    const previous: Subscription | undefined = owned.auto_private.subscription;
+    if (
+      previous &&
+      previous.status === 'cancelled' &&
+      previous.remoteId &&
+      currentSellerPlan(previous).id === 'gratis'
+    ) {
+      const checked = await billing.refresh(previous);
+      await this.commitBilling(owned.id, previous, checked);
+    }
     const reference = randomUUID();
     const { storeId, reserved } = await this.tx(async (c) => {
       const store = await this.owner(a, undefined, true, c);
@@ -762,8 +807,15 @@ export class AutoService {
       if (
         prior &&
         (prior.status !== 'cancelled' ||
+          needsSettlement(prior) ||
           currentSellerPlan(prior).id !== 'gratis')
       ) {
+        if (needsSettlement(prior) && currentSellerPlan(prior).id === 'gratis')
+          return problem(
+            'BILLING_ALREADY_EXISTS',
+            'Estamos verificando los últimos cobros. Actualiza el estado o contacta a soporte antes de contratar.',
+            409,
+          );
         if (prior.status === 'creating')
           return problem(
             'BILLING_PENDING',
@@ -817,29 +869,38 @@ export class AutoService {
         amount: plan.monthlyClp,
         payerEmail: payer,
         status: 'creating',
+        dispatchState: 'prepared',
         consentAt: new Date().toISOString(),
         template: card ? billing.config.templates?.[plan.id] : undefined,
       };
       await this.saveSubscription(c, store, reserved);
       return { storeId: store.id, reserved };
     });
-    // Only the request that committed this reservation may ever POST. A timeout
-    // leaves it under reconciliation, even when the search index is still empty.
+    // A crash before this CAS leaves a provably unsent reservation. After the
+    // claim commits, even an interrupted transport is treated as uncertain.
+    const attempt = reserved.remoteId
+      ? reserved
+      : await this.commitBilling(
+          storeId,
+          reserved,
+          { ...reserved, dispatchState: 'claimed' },
+          'claim',
+        );
     let next: Subscription;
     try {
       next = reserved.remoteId
         ? await billing.refresh(reserved)
-        : await billing.create(reserved, plan, card);
+        : await billing.create(attempt, plan, card);
     } catch (e) {
       if (e instanceof AutoError && e.code === 'BILLING_CARD_REJECTED')
-        await this.commitBilling(storeId, reserved, {
-          ...reserved,
+        await this.commitBilling(storeId, attempt, {
+          ...attempt,
           status: 'cancelled',
           paymentState: 'rejected',
         });
       throw e;
     }
-    const saved = await this.commitBilling(storeId, reserved, next);
+    const saved = await this.commitBilling(storeId, attempt, next);
     return {
       checkoutUrl: saved.status === 'pending' ? saved.checkoutUrl : null,
       subscription: publicSubscription(saved),
@@ -863,6 +924,21 @@ export class AutoService {
     const prior: Subscription | undefined = store.auto_private.subscription;
     if (!prior || (prior.status === 'cancelled' && (!prior.remoteId || cancel)))
       return { subscription: publicSubscription(prior) };
+    if (
+      cancel &&
+      prior.status === 'creating' &&
+      prior.dispatchState === 'prepared' &&
+      !prior.remoteId
+    ) {
+      const closed = await this.commitBilling(
+        store.id,
+        prior,
+        { ...prior, status: 'cancelled', dispatchState: 'abandoned' },
+        'abandon',
+        a,
+      );
+      return { subscription: publicSubscription(closed) };
+    }
     const next = cancel
       ? await billing.cancel(prior)
       : prior.remoteId
@@ -871,9 +947,126 @@ export class AutoService {
     if (!next) return { subscription: publicSubscription(prior) };
     return {
       subscription: publicSubscription(
-        await this.commitBilling(store.id, prior, next),
+        await this.commitBilling(
+          store.id,
+          prior,
+          next,
+          cancel ? 'cancel' : 'evidence',
+        ),
       ),
     };
+  }
+  private requireBillingOperator(a: Actor) {
+    if (!a.admin)
+      problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
+    if (!a.verified || !['phone', 'totp'].includes(a.secondFactor || ''))
+      problem('MFA_REQUIRED', 'Verifica el correo y el segundo factor.', 403);
+  }
+  async billingReview(a: Actor) {
+    this.requireBillingOperator(a);
+    const reservations = (
+      await this.pool.query(
+        `SELECT id AS "storeId", s->>'reference' AS reference,
+      s->>'status' AS status,s->>'legacyReview' AS "legacyReview",s->>'consentAt' AS "consentAt",s->>'planId' AS "planId"
+      FROM findi.stores CROSS JOIN LATERAL (SELECT auto_private->'subscription' AS s) sub
+      WHERE s->>'legacyReview'='true' OR (s->>'status'='creating' AND coalesce(s->>'consentAt','') <= $1)
+        OR (s->>'status'='cancelled' AND s->>'remoteId' IS NOT NULL AND coalesce(s->>'settlementPending','true')='true')
+      ORDER BY coalesce(s->>'consentAt',''),id`,
+        [new Date(Date.now() - 86400000).toISOString()],
+      )
+    ).rows;
+    const exhausted = (
+      await this.pool
+        .query(`SELECT id,attempts,created_at FROM findi.auto_outbox
+      WHERE payload->>'kind' IN ('billing','billing_reconcile') AND attempts>=12 AND
+      (state='fallido' OR (state='enviando' AND available_at<now())) ORDER BY created_at`)
+    ).rows;
+    await this.audit(a, 'billing_review', 'billing');
+    return { reservations, exhausted };
+  }
+  // Keep evidence outside the application. A support ticket cannot grant access or unlock billing.
+  async recordBillingCase(
+    a: Actor,
+    storeId: string,
+    reference: string,
+    ticket: string,
+  ) {
+    this.requireBillingOperator(a);
+    requireFields(
+      typeof ticket === 'string' && /^MP-[0-9]{3,24}$/.test(ticket),
+    );
+    return this.tx(async (c) => {
+      const row = await this.one(
+        'SELECT auto_private FROM findi.stores WHERE id=$1 FOR UPDATE',
+        [storeId],
+        c,
+      );
+      const s: Subscription | undefined = row?.auto_private.subscription;
+      if (
+        !s ||
+        !reference ||
+        s.reference !== reference ||
+        !(s.status === 'creating' || needsSettlement(s) || s.legacyReview)
+      )
+        return problem('BILLING_CHANGED', 'Revisa la solicitud actual.', 409);
+      await this.audit(a, 'billing_case', storeId, reference + ' ' + ticket, c);
+      return { recorded: true };
+    });
+  }
+  // Read-only at the provider. No operator-supplied status, amount or expiry.
+  async reconcileBilling(a: Actor, storeId: string, remoteId: string) {
+    this.requireBillingOperator(a);
+    requireFields(
+      typeof remoteId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(remoteId),
+    );
+    if (!this.billing)
+      return problem('BILLING_NOT_CONFIGURED', 'Cobros sin configurar.', 503);
+    const store = await this.one(
+      'SELECT auto_private FROM findi.stores WHERE id=$1',
+      [storeId],
+    );
+    const prior: Subscription | undefined = store?.auto_private.subscription;
+    if (
+      !prior ||
+      !(
+        prior.status === 'creating' ||
+        needsSettlement(prior) ||
+        prior.legacyReview
+      ) ||
+      (prior.remoteId && prior.remoteId !== remoteId)
+    )
+      return problem('BILLING_CHANGED', 'Revisa la solicitud actual.', 409);
+    const checked = await this.billing.refresh({ ...prior, remoteId });
+    const result = await this.commitBilling(
+      storeId,
+      prior,
+      checked,
+      'recovery',
+      a,
+    );
+    return {
+      status: result.status,
+      settlementPending: needsSettlement(result),
+    };
+  }
+  async retryBillingEvent(a: Actor, jobId: string) {
+    this.requireBillingOperator(a);
+    return this.tx(async (c) => {
+      const retried = await c.query(
+        `UPDATE findi.auto_outbox SET state='pendiente',attempts=0,available_at=now(),last_error=NULL
+        WHERE id=$1 AND payload->>'kind' IN ('billing','billing_reconcile') AND attempts>=12
+        AND (state='fallido' OR (state='enviando' AND available_at<now())) RETURNING id`,
+        [id(jobId)],
+      );
+      if (!retried.rows.length)
+        return problem(
+          'BILLING_JOB_UNAVAILABLE',
+          'El aviso no está agotado.',
+          409,
+        );
+      await this.audit(a, 'billing_retry', jobId, '', c);
+      return { queued: true };
+    });
   }
   async billingEvent(event: { type: EventType; id: string; key: string }) {
     const billing = this.billing;
@@ -947,6 +1140,7 @@ export class AutoService {
         `WITH batch AS (
       SELECT id FROM findi.stores WHERE
        (auto_private->'subscription'->>'status' IN ('creating','pending','authorized','paused')
+       OR (auto_private->'subscription'->>'status'='cancelled' AND auto_private->'subscription'->>'remoteId' IS NOT NULL AND coalesce(auto_private->'subscription'->>'settlementPending','true')='true')
        OR auto_private->'subscription'->>'paidUntil'>$1)
        ORDER BY coalesce(auto_private->'subscription'->>'attemptedAt',''),id LIMIT 30 FOR UPDATE SKIP LOCKED
     ) UPDATE findi.stores s SET auto_private=jsonb_set(s.auto_private,'{subscription,attemptedAt}',to_jsonb($1::text))
@@ -966,11 +1160,24 @@ export class AutoService {
       }
     }
     await this.pool.query(
-      `UPDATE findi.auto_outbox SET state='enviado',sent_at=now()
-      WHERE payload->>'kind'='billing_reconcile' AND state='pendiente' AND created_at<=$1
-      AND NOT EXISTS (SELECT 1 FROM findi.stores WHERE
-        (auto_private->'subscription'->>'status' IN ('creating','pending','authorized','paused') OR auto_private->'subscription'->>'paidUntil' > $2)
-        AND coalesce(auto_private->'subscription'->>'checkedAt','') < to_char(findi.auto_outbox.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))`,
+      `WITH jobs AS (
+        SELECT id,created_at FROM findi.auto_outbox
+        WHERE payload->>'kind'='billing_reconcile' AND state='pendiente' AND created_at<=$1
+        ORDER BY attempts,created_at LIMIT 30 FOR UPDATE SKIP LOCKED
+      ), coverage AS (
+        SELECT min(coalesce(auto_private->'subscription'->>'checkedAt','')) AS oldest
+        FROM findi.stores WHERE
+        (auto_private->'subscription'->>'status' IN ('creating','pending','authorized','paused') OR auto_private->'subscription'->>'paidUntil' > $2
+          OR (auto_private->'subscription'->>'status'='cancelled' AND auto_private->'subscription'->>'remoteId' IS NOT NULL AND coalesce(auto_private->'subscription'->>'settlementPending','true')='true'))
+      ), checks AS (
+        SELECT jobs.id, oldest IS NULL OR oldest>=to_char(jobs.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS done
+        FROM jobs CROSS JOIN coverage
+      )
+      UPDATE findi.auto_outbox o SET attempts=o.attempts+1,
+        state=CASE WHEN checks.done THEN 'enviado' WHEN o.attempts>=11 THEN 'fallido' ELSE 'pendiente' END,
+        sent_at=CASE WHEN checks.done THEN now() END,
+        last_error=CASE WHEN NOT checks.done AND o.attempts>=11 THEN 'BILLING_REVIEW_REQUIRED' END
+      FROM checks WHERE o.id=checks.id`,
       [cutoff, cutoff],
     );
   }
@@ -1740,13 +1947,18 @@ export class AutoService {
             s.auto_agreement_version === TERMS_VERSION,
           'El negocio debe completar la verificación y aceptación vigentes.',
         );
-      const profile = { ...s.auto_profile };
-      if (typeof input.whatsapp === 'boolean')
-        profile.whatsapp = input.whatsapp;
-      const privateData = { ...s.auto_private };
+      // Apply only the moderation fields to the current row. The earlier read
+      // may predate a committed billing claim or a seller profile update.
       await c.query(
-        'UPDATE findi.stores SET auto_status=$2,public_phone=$3,auto_profile=$4,auto_private=$5,auto_revision=auto_revision+1 WHERE id=$1',
-        [s.id, input.state, s.public_phone, profile, privateData],
+        `UPDATE findi.stores SET auto_status=$2,
+           auto_profile=CASE WHEN $3::boolean IS NULL THEN auto_profile
+             ELSE jsonb_set(auto_profile,'{whatsapp}',to_jsonb($3::boolean)) END,
+           auto_revision=auto_revision+1 WHERE id=$1`,
+        [
+          s.id,
+          input.state,
+          typeof input.whatsapp === 'boolean' ? input.whatsapp : null,
+        ],
       );
       await this.audit(a, 'admin_store', s.id, input.reason, c);
       return { saved: true };

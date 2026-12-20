@@ -1,3 +1,4 @@
+import { SellerPlans } from './seller-plans';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, ActivatedRoute } from '@angular/router';
 import { signal } from '@angular/core';
@@ -267,4 +268,19 @@ it('does not warn on closing a saved piece until another change is made', async 
   expect(warning).not.toHaveBeenCalled();
   expect(page.partDraft).toBeNull();
   warning.mockRestore();
+});
+
+it('blocks plan selection and card entry until cancelled charges settle', () => {
+  const selector = new SellerPlans();
+  selector.subscription = {
+    status: 'cancelled',
+    planId: 'crecimiento',
+    settlementPending: true,
+  };
+  expect(selector.selectable('profesional')).toBe(false);
+  page.data.set({ ...page.data(), subscription: selector.subscription });
+  page.selectBilling({ id: 'profesional' } as any);
+  expect(page.selection()).toBeNull();
+  selector.subscription.settlementPending = false;
+  expect(selector.selectable('profesional')).toBe(true);
 });

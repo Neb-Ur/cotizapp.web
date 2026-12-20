@@ -162,7 +162,15 @@ import {
                   Reembolso parcial en revisión. Se conserva el período ya
                   confirmado.
                 }
-                @if (subscription.status === 'creating') {
+                @if (subscription.settlementPending && plan.id === 'gratis') {
+                  La renovación está cancelada. Estamos verificando los últimos
+                  cobros antes de habilitar otro plan. Actualiza el estado o
+                  contacta a soporte.
+                }
+                @if (subscription.reviewRequired) {
+                  Tu solicitud requiere revisión de soporte. No vuelvas a pagar
+                  mientras la verificamos.
+                } @else if (subscription.status === 'creating') {
                   Estamos verificando tu solicitud. Si no cambia, contacta a
                   soporte antes de volver a contratar.
                 }
@@ -1686,7 +1694,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
         : 'inventory';
     });
     void this.load().then(() => {
-      if (this.billingReturn && this.data()?.subscription)
+      if (
+        (this.billingReturn && this.data()?.subscription) ||
+        this.data()?.subscription?.settlementPending
+      )
         void this.updateBilling();
     });
   }
@@ -1710,6 +1721,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.payerEmail().trim());
   }
   selectBilling(plan: SellerPlan) {
+    if (this.data()?.subscription?.settlementPending) return;
     this.payerEmail.set(this.data()?.subscription?.payerEmail || '');
     this.consent.set(false);
     this.selection.set(plan);
@@ -1720,6 +1732,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   ) {
     if (
       !this.canEdit() ||
+      this.data()?.subscription?.settlementPending ||
       !this.validPayer() ||
       !this.consent() ||
       this.selection() !== plan

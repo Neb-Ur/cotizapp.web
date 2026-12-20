@@ -485,6 +485,46 @@ export function createAutoApp(
     admin,
     run((_req, res) => service.adminOverview(actor(res))),
   );
+  router.get(
+    '/admin/billing/review',
+    auth(),
+    admin,
+    run((_req, res) => service.billingReview(actor(res))),
+  );
+  router.post(
+    '/admin/billing/stores/:id/case',
+    auth(),
+    admin,
+    limited('billing-admin', 30),
+    run((req, res) =>
+      service.recordBillingCase(
+        actor(res),
+        req.params['id'],
+        req.body?.reference,
+        req.body?.ticket,
+      ),
+    ),
+  );
+  router.post(
+    '/admin/billing/stores/:id/reconcile',
+    auth(),
+    admin,
+    limited('billing-admin', 30),
+    run((req, res) =>
+      service.reconcileBilling(
+        actor(res),
+        req.params['id'],
+        req.body?.remoteId,
+      ),
+    ),
+  );
+  router.post(
+    '/admin/billing/events/:id/retry',
+    auth(),
+    admin,
+    limited('billing-admin', 30),
+    run((req, res) => service.retryBillingEvent(actor(res), req.params['id'])),
+  );
   router.put(
     '/admin/stores/:id',
     auth(),

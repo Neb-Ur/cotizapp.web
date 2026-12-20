@@ -72,12 +72,17 @@ export class SellerPlans {
   @Input() manage = false;
   @Input() disabled = false;
   @Input() currentPlanId = 'gratis';
-  @Input() subscription: { planId: string; status: string } | null = null;
+  @Input() subscription: {
+    planId: string;
+    status: string;
+    settlementPending?: boolean;
+  } | null = null;
   @Output() choose = new EventEmitter<SellerPlan>();
   selectable(planId: string) {
     return (
       !this.subscription ||
       (this.subscription.status === 'cancelled' &&
+        !this.subscription.settlementPending &&
         this.currentPlanId === 'gratis') ||
       (this.subscription.planId === planId &&
         this.subscription.status === 'pending' &&

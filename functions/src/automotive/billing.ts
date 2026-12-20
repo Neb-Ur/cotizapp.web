@@ -18,8 +18,12 @@ export type Subscription = {
   consentAt?: string;
   deliveries?: string[];
   version?: number;
+  dispatchState?: 'prepared' | 'claimed' | 'abandoned';
   attemptedAt?: string;
   legacyUntil?: string;
+  settlementPending?: boolean;
+  legacyReview?: boolean;
+  cancelledAt?: string;
   periods?: Record<
     string,
     {
@@ -29,6 +33,11 @@ export type Subscription = {
     }
   >;
 };
+export function needsSettlement(s: Subscription) {
+  return (
+    s.status === 'cancelled' && !!s.remoteId && s.settlementPending !== false
+  );
+}
 export function currentSellerPlan(subscription?: Subscription) {
   return subscription?.paidUntil &&
     Date.parse(subscription.paidUntil) > Date.now()
@@ -49,9 +58,14 @@ export function publicSubscription(subscription?: Subscription) {
       subscription.status === 'pending' ? subscription.payerEmail : undefined,
     nextPayment: subscription.nextPayment,
     paymentState: subscription.paymentState,
+    settlementPending: needsSettlement(subscription),
+    reviewRequired:
+      subscription.status === 'creating' &&
+      (!subscription.consentAt ||
+        Date.parse(subscription.consentAt) <= Date.now() - 86400000),
   };
 }
-function paidMonthEnd(value: string) {
+export function paidMonthEnd(value: string) {
   const date = new Date(value);
   const day = date.getUTCDate();
   date.setUTCDate(1);
@@ -283,7 +297,8 @@ export class MercadoPagoBilling {
     this.merchant(remote);
     const recurrence = remote.auto_recurring;
     if (
-      !remote.id ||
+      typeof remote.id !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(remote.id) ||
       (remote.preapproval_plan_id || undefined) !== subscription.template ||
       (subscription.template && remote.status === 'pending') ||
       remote.external_reference !== subscription.reference ||
@@ -337,6 +352,7 @@ export class MercadoPagoBilling {
       : null;
   }
   async recover(subscription: Subscription): Promise<Subscription | null> {
+    if (subscription.dispatchState === 'prepared') return null;
     const remote = await this.findRemote(subscription);
     if (!remote) return null;
     const recovered = this.withCheckout(subscription, remote);
@@ -398,6 +414,8 @@ export class MercadoPagoBilling {
       (!checkout ||
         checkout.protocol !== 'https:' ||
         checkout.origin !== 'https://www.mercadopago.cl' ||
+        checkout.pathname !== '/subscriptions/checkout' ||
+        checkout.searchParams.getAll('preapproval_id').length !== 1 ||
         checkout.username ||
         checkout.password ||
         checkout.searchParams.get('preapproval_id') !== String(remote.id))
@@ -410,7 +428,11 @@ export class MercadoPagoBilling {
     return {
       ...subscription,
       remoteId: remote.id as string,
-      checkoutUrl: remote.status === 'pending' ? checkout?.href : undefined,
+      checkoutUrl:
+        remote.status === 'pending'
+          ? 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=' +
+            remote.id
+          : undefined,
       nextPayment:
         remote.status === 'authorized' ? remote.next_payment_date : undefined,
       status: remote.status as Subscription['status'],
@@ -429,6 +451,20 @@ export class MercadoPagoBilling {
     const periods = { ...subscription.periods };
     const candidates = new Map<string, number>();
     const credited = new Set<string>();
+    const cancelled =
+      subscription.status === 'cancelled' || updated.status === 'cancelled';
+    const cancelledAt =
+      subscription.cancelledAt || new Date(Date.now()).toISOString();
+    const rejected = new Set<string>();
+    const terminal = new Set<string>();
+    let legacyReview = subscription.legacyReview;
+    const listed = new Set<string>();
+    let complete = true;
+    let expectedTotal: number | undefined;
+    let legacyUntil =
+      subscription.periods === undefined
+        ? subscription.paidUntil
+        : subscription.legacyUntil;
     // Keep previous evidence when search is stale. Re-read every current payment
     // independently, including older IDs when handling a late reversal.
     for (const [id, p] of Object.entries(periods)) {
@@ -461,24 +497,56 @@ export class MercadoPagoBilling {
           charge.preapproval_id !== subscription.remoteId ||
           charge.currency_id !== 'CLP' ||
           Number(charge.transaction_amount) !== subscription.amount
-        )
+        ) {
+          complete = false;
           continue;
+        }
         const id = String(charge.payment?.id);
         if (date > latest) {
           latest = date;
           paymentState =
             charge.payment?.status === 'rejected' ? 'rejected' : 'pending';
         }
-        if (!/^\d+$/.test(id)) continue;
+        if (!/^\d+$/.test(id)) {
+          complete = false;
+          continue;
+        }
+        if (listed.has(id)) complete = false;
+        listed.add(id);
+        if (
+          charge.status === 'processed' &&
+          charge.payment.status === 'rejected' &&
+          !periods[id]
+        ) {
+          rejected.add(id);
+          if (cancelled) candidates.set(id, date);
+        } else if (
+          charge.status !== 'processed' ||
+          !['approved', 'refunded', 'charged_back'].includes(
+            charge.payment.status,
+          )
+        )
+          complete = false;
         if (charge.payment.status === 'approved') credited.add(id);
         if (
-          (!periods[id] && charge.payment.status === 'approved') ||
+          ((!periods[id] ||
+            (cancelled && charge.payment.status !== periods[id].state)) &&
+            ['approved', 'refunded', 'charged_back'].includes(
+              charge.payment.status,
+            )) ||
           id === notifiedPayment
         )
           candidates.set(id, date);
       }
       offset += page.results.length;
       const total = Number(page.paging?.total);
+      if (expectedTotal === undefined) expectedTotal = total;
+      if (
+        !Number.isSafeInteger(total) ||
+        total !== expectedTotal ||
+        offset > total
+      )
+        complete = false;
       if (
         !page.results.length ||
         (Number.isFinite(total) ? offset >= total : page.results.length < 15)
@@ -498,9 +566,24 @@ export class MercadoPagoBilling {
         payment.live_mode !== true ||
         payment.currency_id !== 'CLP' ||
         payment.transaction_amount !== subscription.amount ||
-        (payment.external_reference &&
-          payment.external_reference !== subscription.reference)
+        (payment.external_reference !== subscription.reference &&
+          !(
+            legacyUntil &&
+            payment.external_reference == null &&
+            payment.preapproval_id === subscription.remoteId &&
+            ['refunded', 'charged_back'].includes(payment.status)
+          )) ||
+        (payment.application_id != null &&
+          String(payment.application_id) !== this.config.application) ||
+        (payment.preapproval_id != null &&
+          String(payment.preapproval_id) !== subscription.remoteId)
       ) {
+        complete = false;
+        if (
+          legacyUntil &&
+          ['refunded', 'charged_back'].includes(payment.status)
+        )
+          legacyReview = true;
         if (notifiedPayment === id) throw Error('BILLING_INCOMPLETE_PAYMENT');
         continue;
       }
@@ -512,15 +595,35 @@ export class MercadoPagoBilling {
       )
         throw Error('BILLING_PAYMENT_NOT_INDEXED');
       const refunded = payment.transaction_amount_refunded;
+      if (rejected.has(id)) {
+        if (payment.status === 'rejected' && refunded === 0) terminal.add(id);
+        else complete = false;
+        continue;
+      }
       const approved = Date.parse(payment.date_approved);
       const reversal =
         ['refunded', 'charged_back'].includes(payment.status) ||
         refunded === subscription.amount;
+      // The previous implementation derived expiry from debit_date. Only
+      // retire that fallback when this contract and that exact cycle match.
+      const legacyMatch =
+        legacyUntil &&
+        (Date.parse(paidMonthEnd(new Date(debit).toISOString())) ===
+          Date.parse(legacyUntil) ||
+          (Number.isFinite(approved) &&
+            Date.parse(paidMonthEnd(payment.date_approved)) ===
+              Date.parse(legacyUntil)));
       if (reversal) {
+        if (legacyMatch) legacyUntil = undefined;
+        else if (legacyUntil) legacyReview = true;
         // Remember a reversal even if it arrived before the first approval.
         periods[id] = {
           debit,
-          until: periods[id]?.until ?? new Date(debit).toISOString(),
+          until:
+            periods[id]?.until ??
+            (Number.isFinite(approved) && approved <= Date.now()
+              ? paidMonthEnd(payment.date_approved)
+              : new Date(debit).toISOString()),
           state:
             payment.status === 'charged_back' ? 'charged_back' : 'refunded',
         };
@@ -533,6 +636,7 @@ export class MercadoPagoBilling {
         refunded < subscription.amount
       ) {
         // No automatic upgrade or loss of an already verified period on a partial refund.
+        complete = false;
         if (periods[id]?.state === 'approved')
           periods[id] = { ...periods[id], state: 'partial' };
         if (debit >= latest) paymentState = 'partial';
@@ -547,25 +651,45 @@ export class MercadoPagoBilling {
         approved <= Date.now() &&
         !['refunded', 'charged_back'].includes(periods[id]?.state)
       ) {
+        if (legacyMatch) legacyUntil = undefined;
         periods[id] = {
           debit,
           until: paidMonthEnd(payment.date_approved),
           state: 'approved',
         };
         if (debit >= latest) paymentState = 'approved';
-      } else if (
-        notifiedPayment === id &&
-        payment.status === 'approved' &&
-        !periods[id]
-      ) {
-        throw Error('BILLING_INCOMPLETE_PAYMENT');
+      } else {
+        complete = false;
+        if (
+          notifiedPayment === id &&
+          payment.status === 'approved' &&
+          !periods[id]
+        )
+          throw Error('BILLING_INCOMPLETE_PAYMENT');
       }
     }
-    // A legacy verified expiry without a payment ID survives incomplete snapshots.
-    const legacyUntil =
-      subscription.periods === undefined
-        ? subscription.paidUntil
-        : subscription.legacyUntil;
+    // A missing invoice (including an empty search) is not a negative receipt.
+    const summaryCount = remote.summarized?.charged_quantity;
+    // A complete-looking old page cannot settle the cycle at cancellation.
+    const covered = Object.values(periods).some(
+      (p) =>
+        p.debit <= Date.parse(cancelledAt) &&
+        Date.parse(paidMonthEnd(new Date(p.debit).toISOString())) >=
+          Date.parse(cancelledAt) &&
+        Date.parse(p.until) >= Date.parse(cancelledAt),
+    );
+    const reconciled =
+      complete &&
+      offset === expectedTotal &&
+      (remote.summarized?.pending_charge_quantity == null ||
+        remote.summarized.pending_charge_quantity === 0) &&
+      covered &&
+      [...listed].every(
+        (id) =>
+          terminal.has(id) || (periods[id] && periods[id].state !== 'partial'),
+      ) &&
+      Object.keys(periods).every((id) => listed.has(id)) &&
+      (summaryCount == null || summaryCount === listed.size - terminal.size);
     const paidUntil = [
       ...Object.values(periods)
         .filter((p) => ['approved', 'partial'].includes(p.state))
@@ -573,10 +697,20 @@ export class MercadoPagoBilling {
       legacyUntil || '',
     ]
       .filter((end) => Date.parse(end) > Date.now())
-      .sort()
+      .sort((a, b) => Date.parse(a) - Date.parse(b))
       .at(-1);
     return {
       ...updated,
+      ...(cancelled
+        ? {
+            status: 'cancelled' as const,
+            checkoutUrl: undefined,
+            nextPayment: undefined,
+            cancelledAt,
+            settlementPending: remote.status !== 'cancelled' || !reconciled,
+          }
+        : {}),
+      legacyReview: legacyUntil && legacyReview ? true : undefined,
       periods,
       paymentState,
       paidUntil,
@@ -613,9 +747,13 @@ export class MercadoPagoBilling {
         'Mercado Pago todavía no confirmó la cancelación.',
         502,
       );
+    // A buyer can authorize between GET and PUT. Even explicit zero counters
+    // or a null card cannot rule out a delayed account-money debit.
     return {
       ...known,
       status: 'cancelled',
+      cancelledAt: new Date(Date.now()).toISOString(),
+      settlementPending: true,
       nextPayment: undefined,
       checkoutUrl: undefined,
       checkedAt: new Date().toISOString(),
