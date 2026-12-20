@@ -164,9 +164,11 @@ import {
               El cobro se repite cada mes hasta que canceles. Puedes cancelar en
               Mi negocio y conservar el período pagado.
             </p>
-            @if (d.subscription?.status === 'pending') {
+            @if (!selected.publicKey || selected.hosted) {
               <p>
-                Para pagar con tarjeta aquí, cancela primero la solicitud pendiente y espera la confirmación.
+                El pago se realiza en el sitio de Mercado Pago. Puedes continuar
+                sin cuenta y usar una tarjeta de débito o crédito habilitada para
+                cobros mensuales.
               </p>
             }
             <label
@@ -178,7 +180,7 @@ import {
               Acepto el cobro mensual automático de CLP
               {{ selected.monthlyClp.toLocaleString('es-CL') }}.</label
             >
-            @if (selected.publicKey && d.subscription?.status !== 'pending') {
+            @if (selected.publicKey && !selected.hosted && d.subscription?.status !== 'pending') {
               <h3>Tarjeta de débito o crédito</h3>
               <p>Paga aquí sin cuenta ni aplicación de Mercado Pago. Tu tarjeta debe admitir cobros mensuales.</p>
               @if (consent()) {
@@ -196,7 +198,7 @@ import {
                 [disabled]="!consent() || busy()"
                 (click)="startBilling(selected)"
               >
-                Abrir Mercado Pago para pagar
+                Continuar al pago
               </button>
             }
             <button class="text-link" (click)="selection.set(null)">

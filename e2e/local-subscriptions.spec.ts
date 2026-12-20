@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-for (const mode of ['guest', 'account', 'card']) {
+for (const mode of ['guest', 'account', 'both', 'card']) {
   const embedded = mode === 'card';
   const account = mode === 'account';
   test(
@@ -51,7 +51,7 @@ for (const mode of ['guest', 'account', 'card']) {
         activeLimit: 250,
         monthlyClp: 1000,
         available: true,
-        ...(embedded ? { publicKey: 'fixture', hosted: true } : {}),
+        ...(embedded || mode === 'both' ? { publicKey: 'fixture', hosted: !embedded } : {}),
       };
       const requests: object[] = [];
       let subscription: object | null = null;
@@ -187,10 +187,15 @@ for (const mode of ['guest', 'account', 'card']) {
         await expect(consent).not.toBeChecked();
         await consent.check();
       }
+      if (!embedded) {
+        await expect(page.locator('subscription-card')).toHaveCount(0);
+        await expect(page.getByText(/sin cuenta y usar una tarjeta/)).toBeVisible();
+        await expect(page.locator('script[src*="sdk.mercadopago.com"]')).toHaveCount(0);
+      }
       expect(requests).toHaveLength(0);
       await page
         .getByRole('button', {
-          name: embedded ? 'Simular tokenización' : 'Abrir Mercado Pago para pagar',
+          name: embedded ? 'Simular tokenización' : 'Continuar al pago',
         })
         .click();
       if (!embedded) {

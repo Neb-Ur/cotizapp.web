@@ -535,7 +535,7 @@ async function run(mobile, scenario) {
       await expect(consent).toBeEnabled();
       await expect(page.getByLabel("Correo del pagador")).toHaveCount(0);
       const name = hosted
-        ? "Abrir Mercado Pago para pagar"
+        ? "Continuar al pago"
         : "Token " + prices[key];
       if (!hosted) await expect(btn(name)).toHaveCount(0);
       await consent.check();
