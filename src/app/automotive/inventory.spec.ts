@@ -307,7 +307,7 @@ it('only prompts for payment authorization when the pending plan is available', 
   for (const available of [false, true]) {
     client.config.set({
       ...client.config(),
-      sellerPlans: [{ id: 'crecimiento', available, monthlyClp: 1000, activeLimit: 250 }],
+      sellerPlans: [{ id: 'crecimiento', available, monthlyClp: 9990, activeLimit: 250 }],
     });
     fixture.detectChanges();
     const text = fixture.nativeElement.querySelector('.seller-plan-usage').textContent;
@@ -324,7 +324,7 @@ it('explains expiry and only offers retry after settlement', async () => {
   const client = TestBed.inject(AutoClient);
   client.config.set({
     ...client.config(),
-    sellerPlans: [{ id: 'crecimiento', available: true, monthlyClp: 1000, activeLimit: 250 }],
+    sellerPlans: [{ id: 'crecimiento', available: true, monthlyClp: 9990, activeLimit: 250 }],
   });
   for (const settlementPending of [true, false]) {
     page.data.set({

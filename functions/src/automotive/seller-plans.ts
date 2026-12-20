@@ -20,7 +20,7 @@ export const SELLER_PLANS = [
     homepage: false,
     statsDays: 30,
     advancedStats: true,
-    monthlyClp: 1000,
+    monthlyClp: 9990,
     available: false,
   },
   {
@@ -32,7 +32,7 @@ export const SELLER_PLANS = [
     homepage: true,
     statsDays: 90,
     advancedStats: true,
-    monthlyClp: 1100,
+    monthlyClp: 19990,
     available: false,
   },
 ] as const;

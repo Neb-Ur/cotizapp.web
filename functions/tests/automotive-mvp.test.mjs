@@ -901,7 +901,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       homepage: false,
       statsDays: 30,
       advancedStats: true,
-      monthlyClp: 1000,
+      monthlyClp: 9990,
       available: false,
     },
     {
@@ -913,7 +913,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       homepage: true,
       statsDays: 90,
       advancedStats: true,
-      monthlyClp: 1100,
+      monthlyClp: 19990,
       available: false,
     },
   ]);
@@ -2303,7 +2303,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   let externalReference,
     remoteStatus = "pending",
     paymentStatus = "pending",
-    paymentAmount = 1000;
+    paymentAmount = 9990;
   let creations = 0;
   const now = new Date().toISOString();
   const remote = () => ({
@@ -2318,7 +2318,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
       frequency: 1,
       frequency_type: "months",
       currency_id: "CLP",
-      transaction_amount: 1000,
+      transaction_amount: 9990,
     },
   });
   service.billing = new MercadoPagoBilling(
@@ -2328,7 +2328,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
       if (path === "/preapproval/search") return Response.json({ results: [] });
       if (path === "/preapproval" && options.method === "POST") {
         const body = JSON.parse(options.body);
-        assert.equal(body.auto_recurring.transaction_amount, 1000);
+        assert.equal(body.auto_recurring.transaction_amount, 9990);
         assert.equal(body.auto_recurring.currency_id, "CLP");
         assert.equal(body.status, "pending");
         externalReference = body.external_reference;
@@ -2346,7 +2346,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
             {
               preapproval_id: "remote-subscription",
               currency_id: "CLP",
-              transaction_amount: 1000,
+              transaction_amount: 9990,
               debit_date: now,
               payment: { id: 1, status: paymentStatus },
             },
@@ -2391,13 +2391,13 @@ test("Mercado Pago subscription confirms the individual payment before increasin
     50,
   );
   paymentStatus = "approved";
-  paymentAmount = 1100;
+  paymentAmount = 19990;
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
     50,
   );
-  paymentAmount = 1000;
+  paymentAmount = 9990;
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
@@ -2423,7 +2423,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
 
 const merchant = { collector: "123", application: "456", mode: "hosted" };
 const cycle = {
-  transaction_amount: 1000,
+  transaction_amount: 9990,
   currency_id: "CLP",
   frequency: 1,
   frequency_type: "months",
@@ -2462,7 +2462,7 @@ function provider(service, config = merchant) {
           collector_id: 123,
           application_id: 456,
           status: "active",
-          auto_recurring: { ...cycle, transaction_amount: 1100 },
+          auto_recurring: { ...cycle, transaction_amount: 19990 },
           back_url: "https://trovio.cl/mi-negocio?billing=return",
         });
       if (path === "/preapproval") {
@@ -2477,7 +2477,7 @@ function provider(service, config = merchant) {
             body.preapproval_plan_id === "template" &&
             !body.auto_recurring;
           state.remote.preapproval_plan_id = "template";
-          state.remote.auto_recurring.transaction_amount = 1100;
+          state.remote.auto_recurring.transaction_amount = 19990;
           state.remote.status = "authorized";
         }
         if (state.reject)
@@ -2518,7 +2518,7 @@ function provider(service, config = merchant) {
       preapproval_id: "sub",
       debit_date: timeAgo(days),
       currency_id: "CLP",
-      transaction_amount: 1000,
+      transaction_amount: 9990,
       payment: { id, status: "approved" },
     });
     state.payments[id] = {
@@ -2529,7 +2529,7 @@ function provider(service, config = merchant) {
       status: "approved",
       date_approved: timeAgo(days),
       currency_id: "CLP",
-      transaction_amount: 1000,
+      transaction_amount: 9990,
       transaction_amount_refunded: 0,
     };
   };
@@ -2651,7 +2651,7 @@ test("payment ledger handles pagination, processed without capture, late approva
     live_mode: undefined,
     external_reference: "other",
     currency_id: "USD",
-    transaction_amount: 1100,
+    transaction_amount: 19990,
     id: 99,
     date_approved: "invalid",
   })) {
@@ -2852,7 +2852,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           },
           body: JSON.stringify({
             planId: "crecimiento",
-            monthlyClp: 1000,
+            monthlyClp: 9990,
             recurringConsent: true,
             ...body,
           }),
@@ -2951,7 +2951,7 @@ test("slow reconciliation does not block inventory or override cancellation; exp
     ...mp.remote,
     id: "new",
     status: "pending",
-    auto_recurring: { ...cycle, transaction_amount: 1100 },
+    auto_recurring: { ...cycle, transaction_amount: 19990 },
     init_point:
       "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=new",
   };
@@ -3000,7 +3000,7 @@ test("early reversal is terminal even if approval later arrives out of order; a 
   assert.equal(mp.puts, 0);
 });
 test("new sales are disabled by default and templates must match the configured collector, app and conditions", () => {
-  const plan = { id: "crecimiento", monthlyClp: 1000 };
+  const plan = { id: "crecimiento", monthlyClp: 9990 };
   const billing = new MercadoPagoBilling("fixture");
   assert.equal(billing.enabled(plan), false);
   const enabled = new MercadoPagoBilling("fixture", fetch, {
@@ -3289,7 +3289,7 @@ test("F07 payment must match reference, merchant, contract and application; part
   mp.payments[1].transaction_amount_refunded = 50;
   assert.equal((await refresh()).paidUntil, until);
   assert.equal((await refresh()).paymentState, "partial");
-  mp.payments[1].transaction_amount_refunded = 1000;
+  mp.payments[1].transaction_amount_refunded = 9990;
   assert.equal((await refresh()).paidUntil, undefined);
 });
 test("billing month ends clamp to leap day, ordinary February, 30-day months and next year", async () => {
@@ -3366,7 +3366,7 @@ test("N01 only a confirmed historical rejection and a settled later cycle permit
     ...mp.remote,
     id: "next",
     status: "pending",
-    auto_recurring: { ...cycle, transaction_amount: 1100 },
+    auto_recurring: { ...cycle, transaction_amount: 19990 },
     init_point:
       "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=next",
   };
@@ -3580,7 +3580,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
     responses.push(result);
     return result.status;
   };
-  assert.equal(await checkout("crecimiento", 1000, "vendor"), 200);
+  assert.equal(await checkout("crecimiento", 9990, "vendor"), 200);
   const card = provider(service, {
     ...merchant,
     mode: "card",
@@ -3595,7 +3595,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
     card.reject = i === 2;
     card.timeout = i === 4;
     assert.equal(
-      await checkout("profesional", 1100, "other", {
+      await checkout("profesional", 19990, "other", {
         token: markers[i],
         device: markers[i + 1],
       }),

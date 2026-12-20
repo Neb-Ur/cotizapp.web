@@ -174,8 +174,8 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
       }
     </section>
     <p class="muted">
-      Precios de prueba del piloto. Crecimiento y Profesional corresponden a
-      cobros mensuales mediante Mercado Pago, cuando esté habilitado. El cupo se
+      Precios de lanzamiento. Crecimiento y Profesional se cobran cada mes
+      mediante Mercado Pago. El cupo se
       amplía tras la confirmación del pago.
     </p>
     <p class="muted">

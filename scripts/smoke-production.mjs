@@ -86,12 +86,9 @@ assert.equal(config.status, 200);
 const options = JSON.parse(config.body).data;
 assert.equal(options.version, "automotive-mvp-v2");
 assert.deepEqual(
-  options.sellerPlans.map((plan) => plan.monthlyClp),
-  [0, 1000, 1100],
-);
-assert.deepEqual(
   options.sellerPlans.map((p) => [
     p.id,
+    p.monthlyClp,
     p.activeLimit,
     p.photoLimit,
     p.featuredLimit,
@@ -100,9 +97,9 @@ assert.deepEqual(
     p.advancedStats,
   ]),
   [
-    ["gratis", 50, 1, 0, false, 7, false],
-    ["crecimiento", 250, 5, 5, false, 30, true],
-    ["profesional", 1000, 10, 15, true, 90, true],
+    ["gratis", 0, 50, 1, 0, false, 7, false],
+    ["crecimiento", 9990, 250, 5, 5, false, 30, true],
+    ["profesional", 19990, 1000, 10, 15, true, 90, true],
   ],
 );
 const showcase = await get("/api/auto/catalog?showcase=1");

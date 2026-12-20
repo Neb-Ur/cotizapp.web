@@ -153,7 +153,7 @@ async function fixture() {
   );
   return { db, query, service };
 }
-const prices = { crecimiento: 1000, profesional: 1100 };
+const prices = { crecimiento: 9990, profesional: 19990 };
 const names = {
   crecimiento: "Crecimiento",
   profesional: "Profesional",
