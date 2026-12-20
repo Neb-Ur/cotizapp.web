@@ -226,7 +226,12 @@ export function createAutoApp(
         communes: COMMUNES,
         systems: SYSTEMS,
         suggestions: SUGGESTIONS,
-        limits: { lines: 10, recipients: 5, photos: 3 },
+        limits: {
+          lines: 10,
+          recipients: 5,
+          photos: SELLER_PLANS[0].photoLimit,
+          donorPhotos: 3,
+        },
         mail: mailStatus(),
       };
     }),
@@ -303,6 +308,18 @@ export function createAutoApp(
         'El registro de negocios ahora es directo. Crea tu negocio desde Publicar mi negocio.',
         410,
       ),
+    ),
+  );
+  router.get(
+    '/inventory/statistics',
+    auth(),
+    run((_req, res) => service.statistics(actor(res))),
+  );
+  router.put(
+    '/inventory/parts/:id/featured',
+    auth(),
+    run((req, res) =>
+      service.featurePart(actor(res), req.params['id'], req.body?.enabled),
     ),
   );
   router.get(
@@ -550,7 +567,11 @@ export function createAutoApp(
     '/events',
     limited('events', 300),
     run(async (req) => {
-      requireFields(['search', 'view', 'contact'].includes(req.body.name));
+      requireFields(
+        ['search', 'view', 'contact', 'call', 'whatsapp'].includes(
+          req.body.name,
+        ),
+      );
       await service.pool.query(
         'INSERT INTO findi.auto_events(name,resource) VALUES($1,$2)',
         [req.body.name, text(req.body.resource, 160) || null],

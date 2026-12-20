@@ -50,6 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
+            "038-seller-benefits.sql",
           ]
         : []),
     ],
@@ -883,6 +884,11 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "gratis",
       name: "Gratis",
       activeLimit: 50,
+      photoLimit: 1,
+      featuredLimit: 0,
+      homepage: false,
+      statsDays: 7,
+      advancedStats: false,
       monthlyClp: 0,
       available: true,
     },
@@ -890,6 +896,11 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "crecimiento",
       name: "Crecimiento",
       activeLimit: 250,
+      photoLimit: 5,
+      featuredLimit: 5,
+      homepage: false,
+      statsDays: 30,
+      advancedStats: true,
       monthlyClp: 1000,
       available: false,
     },
@@ -897,6 +908,11 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "profesional",
       name: "Profesional",
       activeLimit: 1000,
+      photoLimit: 10,
+      featuredLimit: 15,
+      homepage: true,
+      statsDays: 90,
+      advancedStats: true,
       monthlyClp: 1100,
       available: false,
     },
@@ -3556,7 +3572,6 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        payerEmail: who + "@example.test",
         recurringConsent: true,
         ...fields,
       },
@@ -4057,4 +4072,120 @@ test("admin dashboard separates paid access, expiry, historical receipts and pri
   assert.equal(billing.expired,true);
   assert.equal(billing.overdue,false);
   assert.equal(billing.plan,"Gratis");
+});
+
+test("MVP benefits enforce paid access, photo caps, feature quotas, statistics and expiry", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const a = actors.vendor,
+    parts = Array.from({ length: 16 }, () => piece()),
+    first = parts[0].id;
+  await service.saveParts(a, parts);
+  const plan = async (planId, days = 1) =>
+    query(
+      "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb) WHERE id='store'",
+      [
+        {
+          planId,
+          status: "cancelled",
+          paidUntil: new Date(Date.now() + days * 86400000).toISOString(),
+        },
+      ],
+    );
+  const feature = (i) => service.featurePart(a, parts[i].id, true);
+  await assert.rejects(feature(0), { code: "PLAN_REQUIRED" });
+  await assert.rejects(service.featurePart(actors.other, first, true), {
+    code: "PART_NOT_FOUND",
+  });
+  const addPhotos = async (n) => {
+    for (let i = 0; i < n; i++)
+      await query(
+        "INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url,thumbnail_url) VALUES($1,'vendor','store','pieza',$2,false,'photo','thumb')",
+        [randomUUID(), first],
+      );
+  };
+  await query(
+    "INSERT INTO findi.auto_events(name,resource,created_at) VALUES('view',$1,now()),('call',$1,now()-interval '10 days'),('whatsapp',$1,now()-interval '40 days'),('view',$1,now()-interval '95 days')",
+    [first],
+  );
+  const { today, ...basic } = await service.statistics(a);
+  assert.match(today, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(basic, {
+    days: 7,
+    totals: { views: 1, calls: 0, whatsapp: 0 },
+  });
+  assert.equal((await service.statistics(actors.other)).totals.views, 0);
+  const checkPhotos = async (n) => {
+    assert.equal((await service.part(first)).media.length, n);
+    await assert.rejects(
+      new AutoMedia(service).upload(
+        a,
+        "pieza",
+        first,
+        randomUUID(),
+        Buffer.from("test"),
+        "image/png",
+      ),
+      /máximo de fotografías/,
+    );
+  };
+  await addPhotos(1);
+  await checkPhotos(1);
+  await plan("crecimiento");
+  await addPhotos(4);
+  await checkPhotos(5);
+  for (let i = 0; i < 5; i++) await feature(i);
+  await assert.rejects(feature(5), { code: "FEATURE_LIMIT" });
+  assert.equal((await service.catalog({ showcase: "1" })).items.length, 0);
+  const promoted = (await service.catalog()).items;
+  assert.equal(promoted.filter((p) => p.featured).length, 5);
+  assert.ok(promoted.slice(0, 5).every((p) => p.featured));
+  assert.equal((await service.catalog({ q: "inexistente" })).items.length, 0);
+  const stats = await service.statistics(a);
+  assert.equal(stats.daily.length, 30);
+  assert.equal(stats.parts[0].calls, 1);
+  assert.equal(stats.parts[0].whatsapp, 0);
+  await plan("profesional");
+  await addPhotos(5);
+  await checkPhotos(10);
+  for (let i = 5; i < 15; i++) await feature(i);
+  await assert.rejects(feature(15), { code: "FEATURE_LIMIT" });
+  assert.equal((await service.catalog({ showcase: "1" })).items.length, 4);
+  await query(
+    "UPDATE findi.stores SET auto_status='suspendido' WHERE id='store'",
+  );
+  assert.equal((await service.catalog({ showcase: "1" })).items.length, 0);
+  await query("UPDATE findi.stores SET auto_status='activo' WHERE id='store'");
+  await service.saveParts(a, [{ ...parts[14], revision: 1, state: "pausado" }]);
+  assert.equal((await service.inventory(a)).sellerPlan.featuredCount, 14);
+  await service.saveParts(a, [{ ...parts[14], revision: 2 }]);
+  assert.equal((await service.statistics(a)).totals.whatsapp, 1);
+  await plan("crecimiento");
+  assert.equal(
+    (await service.catalog()).items.filter((p) => p.featured).length,
+    5,
+  );
+  const selected = (await service.inventory(a)).parts.filter((p) => p.featured);
+  assert.equal(selected.length, 5);
+  await service.featurePart(a, selected[0].id, false);
+  await feature(15);
+  await service.saveParts(
+    a,
+    Array.from({ length: 35 }, () => piece()),
+  );
+  await plan("profesional", -1);
+  assert.equal(
+    (await service.inventory(a)).parts.filter((p) => p.overLimit).length,
+    1,
+  );
+  assert.equal((await service.catalog({ page: 3 })).items.length, 2);
+  assert.equal(
+    (await service.catalog()).items.filter((p) => p.featured).length,
+    0,
+  );
+  assert.equal((await service.catalog({ showcase: "1" })).items.length, 0);
+  assert.equal((await service.statistics(a)).parts, undefined);
+  assert.equal(
+    (await service.inventory(a)).parts.find((p) => p.id === first).media.length,
+    10,
+  );
 });

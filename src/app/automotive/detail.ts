@@ -171,7 +171,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                 [business]="business"
                 [message]="message()"
                 [sticky]="true"
-                (contact)="client.event('contact', business.id)"
+                (contact)="client.event($event, value.id, business.id)"
               />
             }
           </article>
@@ -351,7 +351,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         this.meta.updateTag({ name: 'robots', content: 'noindex,follow' });
       }
       this.store.set(this.kind === 'negocios' ? value : value.store);
-      this.client.event('view', value.id);
+      this.client.event('view', value.id, this.store()?.id);
     });
   }
   condition = conditionLabel;

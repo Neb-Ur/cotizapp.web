@@ -360,14 +360,41 @@ export class AutoService {
           }
         : null,
       store: this.publicStore(p),
-      media: p.public_media || (await this.mediaFor('pieza', p.id, c)),
-      legacyPhoto: p.photo
-        ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
-        : null,
+      featured: !!p.promoted,
+      media: (p.public_media || (await this.mediaFor('pieza', p.id, c))).slice(
+        0,
+        p.photo_limit ?? 1,
+      ),
+      legacyPhoto:
+        p.photo && !p.public_media?.length
+          ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
+          : null,
     };
   }
-  partSelect() {
-    return `SELECT p.*,(SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at FROM findi.auto_parts p LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id JOIN findi.stores s ON s.id=p.store_id WHERE ${this.eligible()} AND p.state='publicado'`;
+  partSelect(idsOnly = false) {
+    const benefits = SELLER_PLANS.map(
+      (plan) =>
+        `('${plan.id}',${plan.photoLimit},${plan.featuredLimit},${plan.homepage},${plan.activeLimit})`,
+    ).join(',');
+    const fields = idsOnly
+      ? 'p.id,p.name,p.donor_id'
+      : `p.*, b.photo_limit, b.homepage,
+      (p.featured_at IS NOT NULL AND rank.feature_order<=b.feature_limit) AS promoted,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`;
+    return `SELECT ${fields} FROM findi.auto_parts p
+      LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id
+      JOIN findi.stores s ON s.id=p.store_id
+      JOIN (VALUES ${benefits}) AS b(plan_id,photo_limit,feature_limit,homepage,active_limit)
+        ON b.plan_id=CASE WHEN (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()
+          AND s.auto_private->'subscription'->>'planId' IN ('crecimiento','profesional')
+          THEN s.auto_private->'subscription'->>'planId' ELSE 'gratis' END
+      LEFT JOIN (
+        SELECT id, row_number() OVER (PARTITION BY store_id ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id) AS feature_order,
+          row_number() OVER (PARTITION BY store_id ORDER BY confirmed_at DESC,id) AS recent_order
+        FROM findi.auto_parts WHERE state='publicado' AND stock>0 AND availability='disponible'
+      ) rank ON rank.id=p.id
+      WHERE ${this.eligible()} AND p.state='publicado' AND (rank.feature_order IS NULL OR
+        (CASE WHEN b.feature_limit>0 THEN rank.feature_order ELSE rank.recent_order END)<=b.active_limit)`;
   }
   async catalog(q: any = {}) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
@@ -432,12 +459,31 @@ export class AutoService {
       !q.minPrice || !q.maxPrice || Number(q.minPrice) <= Number(q.maxPrice),
       'El precio mínimo no puede superar al máximo.',
     );
-    if (q.sort === 'price' || q.sort === 'price_desc')
+    if (q.showcase === '1') {
+      sql +=
+        ' AND b.homepage AND p.featured_at IS NOT NULL AND rank.feature_order<=b.feature_limit ORDER BY md5(p.id::text || floor(extract(epoch from now())/3600)::text),p.id';
+    } else if (q.sort === 'price' || q.sort === 'price_desc')
       sql += ` ORDER BY p.price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,p.id`;
     else {
       params.push(text(q.q, 80));
       const exact = `lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=lower(regexp_replace($${params.length}::text,'[^a-zA-Z0-9]','','g'))`;
-      sql += ` ORDER BY (${exact} AND p.part_number<>'') DESC,p.confirmed_at DESC,p.id`;
+      sql += ` ORDER BY (${exact} AND p.part_number<>'') DESC,promoted DESC,p.confirmed_at DESC,p.id`;
+    }
+    if (q.showcase === '1') {
+      const rows = (await this.pool.query(sql + ' LIMIT 4', params)).rows;
+      return {
+        items: await Promise.all(
+          rows.map((p) =>
+            this.publicPart({ ...p, id: p.id }).then((x) => ({
+              ...x,
+              store: { ...x.store, id: p.business_id },
+            })),
+          ),
+        ),
+        page: 1,
+        donors: [],
+        hasMore: false,
+      };
     }
     params.push((page - 1) * 24);
     sql += ` LIMIT 25 OFFSET $${params.length}`;
@@ -462,7 +508,10 @@ export class AutoService {
       await this.pool.query(
         `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.commune,
         (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
-        (SELECT count(*)::int FROM findi.auto_parts p WHERE p.donor_id=d.id AND p.state='publicado' AND p.stock>0) AS part_count FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.state='publicado' AND ${this.eligible()} ORDER BY d.updated_at DESC,d.id LIMIT 500`,
+        coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
+        JOIN findi.stores s ON s.id=d.store_id
+        LEFT JOIN (SELECT donor_id, count(*)::int total FROM (${this.partSelect(true)} AND p.stock>0 AND p.donor_id IS NOT NULL) visible GROUP BY donor_id) counts ON counts.donor_id=d.id
+        WHERE d.state='publicado' AND ${this.eligible()} ORDER BY d.updated_at DESC,d.id LIMIT 500`,
       )
     ).rows;
     const terms = normalize(q.q).split(' ').filter(Boolean);
@@ -1231,6 +1280,116 @@ export class AutoService {
       [cutoff, cutoff],
     );
   }
+  async featurePart(a: Actor, partId: string, enabled: boolean) {
+    requireFields(
+      typeof enabled === 'boolean',
+      'Indica si quieres destacar la pieza.',
+    );
+    return this.tx(async (c) => {
+      const store = await this.owner(a, undefined, true, c);
+      const plan = currentSellerPlan(store.auto_private.subscription);
+      const part = await this.one(
+        'SELECT * FROM findi.auto_parts WHERE id=$1 AND store_id=$2 FOR UPDATE',
+        [id(partId), store.id],
+        c,
+      );
+      if (!part) return problem('PART_NOT_FOUND', 'Pieza no encontrada.', 404);
+      // A downgrade may leave older selections beyond the current limit.
+      // Retire those first so removing one actually frees a slot.
+      await c.query(
+        `UPDATE findi.auto_parts SET featured_at=NULL WHERE id IN (
+        SELECT id FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL
+        ORDER BY featured_at DESC,confirmed_at DESC,id OFFSET $2)`,
+        [store.id, plan.featuredLimit],
+      );
+      if (enabled) {
+        if (!plan.featuredLimit)
+          return problem(
+            'PLAN_REQUIRED',
+            'Tu plan no incluye destacados.',
+            403,
+          );
+        requireFields(
+          store.auto_status === 'activo' && isActiveListing(part),
+          'Solo puedes destacar piezas publicadas y disponibles.',
+        );
+        const { n } = await this.one(
+          "SELECT count(*)::int n FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL AND id<>$2 AND state='publicado' AND availability='disponible' AND stock>0",
+          [store.id, part.id],
+          c,
+        );
+        if (n >= plan.featuredLimit)
+          return problem(
+            'FEATURE_LIMIT',
+            'Quita otro destacado antes de continuar.',
+            409,
+          );
+      }
+      await c.query(
+        'UPDATE findi.auto_parts SET featured_at=CASE WHEN $2 THEN coalesce(featured_at,now()) END WHERE id=$1',
+        [part.id, enabled],
+      );
+      return { saved: true };
+    });
+  }
+  async statistics(a: Actor) {
+    const store = await this.owner(a);
+    const plan = currentSellerPlan(store.auto_private.subscription);
+    const days = plan.statsDays;
+    const result = await this.pool.query(
+      `
+      WITH dates AS (SELECT (now() AT TIME ZONE 'America/Santiago')::date AS today),
+      activity AS (
+        SELECT p.id,p.name,e.name AS kind,(e.created_at AT TIME ZONE 'America/Santiago')::date AS day
+        FROM findi.auto_parts p JOIN findi.auto_events e ON e.resource=p.id::text CROSS JOIN dates
+        WHERE p.store_id=$1 AND e.name IN ('view','whatsapp','call')
+        AND e.created_at >= ((today - ($2::int-1))::timestamp AT TIME ZONE 'America/Santiago')
+        AND e.created_at<=now()
+      )
+      SELECT id,name,(today-day) AS age, count(*) FILTER(WHERE kind='view')::int AS views,
+        count(*) FILTER(WHERE kind='call')::int AS calls,
+        count(*) FILTER(WHERE kind='whatsapp')::int AS whatsapp
+      FROM activity CROSS JOIN dates GROUP BY id,name,today,day`,
+      [store.id, days],
+    );
+    const empty = () => ({ views: 0, calls: 0, whatsapp: 0 });
+    const totals = empty();
+    const daily = Array.from({ length: days }, (_, i) => ({
+      ago: days - i - 1,
+      ...empty(),
+    }));
+    const parts = new Map<
+      string,
+      ReturnType<typeof empty> & { id: string; name: string }
+    >();
+    for (const row of result.rows) {
+      const part = parts.get(row.id) ?? {
+        id: row.id,
+        name: row.name,
+        ...empty(),
+      };
+      for (const key of ['views', 'calls', 'whatsapp'] as const) {
+        totals[key] += row[key];
+        daily[days - 1 - row.age][key] += row[key];
+        part[key] += row[key];
+      }
+      parts.set(row.id, part);
+    }
+    const today = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'America/Santiago',
+    }).format(new Date());
+    return {
+      today,
+      days,
+      totals,
+      ...(plan.advancedStats
+        ? {
+            daily,
+            parts: [...parts.values()].sort((a, b) => b.views - a.views),
+          }
+        : {}),
+    };
+  }
   async inventory(a: Actor) {
     const s = await this.owner(a);
     const donors = (
@@ -1241,10 +1400,13 @@ export class AutoService {
     ).rows;
     const parts = (
       await this.pool.query(
-        'SELECT * FROM findi.auto_parts WHERE store_id=$1 ORDER BY updated_at DESC,id',
+        `SELECT p.*, row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible') ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id)::int AS position,
+        row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible') ORDER BY confirmed_at DESC,id)::int AS recent_position
+      FROM findi.auto_parts p WHERE store_id=$1 ORDER BY updated_at DESC,id`,
         [s.id],
       )
     ).rows;
+    const plan = currentSellerPlan(s.auto_private.subscription);
     const allMedia = (
       await this.pool.query(
         'SELECT id,target_type,target_id,url,thumbnail_url FROM findi.auto_media WHERE store_id=$1 AND NOT private ORDER BY created_at,id',
@@ -1272,7 +1434,13 @@ export class AutoService {
         },
       },
       sellerPlan: {
-        ...currentSellerPlan(s.auto_private.subscription),
+        ...plan,
+        featuredCount: parts.filter(
+          (p) =>
+            p.featured_at &&
+            p.position <= plan.featuredLimit &&
+            isActiveListing(p),
+        ).length,
         available: true,
         activeCount: parts.filter(isActiveListing).length,
       },
@@ -1287,6 +1455,14 @@ export class AutoService {
       parts: await Promise.all(
         parts.map(async (p) => ({
           ...p,
+          overLimit:
+            isActiveListing(p) &&
+            (plan.featuredLimit ? p.position : p.recent_position) >
+              plan.activeLimit,
+          featured:
+            !!p.featured_at &&
+            p.position <= plan.featuredLimit &&
+            isActiveListing(p),
           media: images('pieza', p.id),
           legacyPhoto: p.photo?.url
             ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
@@ -1357,7 +1533,7 @@ export class AutoService {
       );
       if (state === 'archivado')
         await c.query(
-          "UPDATE findi.auto_parts SET state='archivado',published=false,revision=revision+1 WHERE donor_id=$1 AND store_id=$2",
+          "UPDATE findi.auto_parts SET state='archivado',featured_at=NULL,published=false,revision=revision+1 WHERE donor_id=$1 AND store_id=$2",
           [donorId, s.id],
         );
       await this.audit(a, 'save_auto', donorId, '', c);
@@ -1442,7 +1618,7 @@ export class AutoService {
           Number(isActiveListing(p)) -
           Number(!!prior && isActiveListing(prior));
         await c.query(
-          `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,vehicle_make,vehicle_model,vehicle_year) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,vehicle_make=$15,vehicle_model=$16,vehicle_year=$17,revision=findi.auto_parts.revision+1,confirmed_at=now(),updated_at=now()`,
+          `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,vehicle_make,vehicle_model,vehicle_year) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET featured_at=CASE WHEN excluded.state='publicado' AND excluded.stock>0 AND excluded.availability='disponible' THEN findi.auto_parts.featured_at END,donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,vehicle_make=$15,vehicle_model=$16,vehicle_year=$17,revision=findi.auto_parts.revision+1,confirmed_at=now(),updated_at=now()`,
           [
             p.id,
             s.id,

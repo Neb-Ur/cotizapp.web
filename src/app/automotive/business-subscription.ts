@@ -47,6 +47,12 @@ import {
           >
           · {{ remainingListings(plan) }} disponibles
         </p>
+        @if (plan.activeCount > plan.activeLimit) {
+          <p class="alert">
+            Hay {{ plan.activeCount - plan.activeLimit }} piezas ocultas por el
+            límite del plan. Se conservan en tu inventario.
+          </p>
+        }
         @if (!remainingListings(plan)) {
           <p class="alert">{{ listingLimitMessage(plan) }}</p>
         }
@@ -167,8 +173,8 @@ import {
             @if (!selected.publicKey || selected.hosted) {
               <p>
                 El pago se realiza en el sitio de Mercado Pago. Puedes continuar
-                sin cuenta y usar una tarjeta de débito o crédito habilitada para
-                cobros mensuales.
+                sin cuenta y usar una tarjeta de débito o crédito habilitada
+                para cobros mensuales.
               </p>
             }
             <label
@@ -180,9 +186,16 @@ import {
               Acepto el cobro mensual automático de CLP
               {{ selected.monthlyClp.toLocaleString('es-CL') }}.</label
             >
-            @if (selected.publicKey && !selected.hosted && d.subscription?.status !== 'pending') {
+            @if (
+              selected.publicKey &&
+              !selected.hosted &&
+              d.subscription?.status !== 'pending'
+            ) {
               <h3>Tarjeta de débito o crédito</h3>
-              <p>Paga aquí sin cuenta ni aplicación de Mercado Pago. Tu tarjeta debe admitir cobros mensuales.</p>
+              <p>
+                Paga aquí sin cuenta ni aplicación de Mercado Pago. Tu tarjeta
+                debe admitir cobros mensuales.
+              </p>
               @if (consent()) {
                 <subscription-card
                   [publicKey]="selected.publicKey"
@@ -311,7 +324,12 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
   async updateBilling() {
     this.selection.set(null);
     await this.task(async () => {
-      const result = await this.client.request('/inventory/billing/refresh', 'POST', {}, true);
+      const result = await this.client.request(
+        '/inventory/billing/refresh',
+        'POST',
+        {},
+        true,
+      );
       await this.reload();
       if (!result?.subscription?.settlementPending)
         this.notice.set('Estado de suscripción actualizado.');

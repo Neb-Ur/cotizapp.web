@@ -40,6 +40,13 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
+    if (
+      url.pathname === '/api/auto/catalog' &&
+      url.searchParams.get('showcase') === '1'
+    )
+      return route.fulfill({
+        json: { ok: true, data: { items: [{ ...part, featured: true }] } },
+      });
     const data = {
       '/api/auto/config': {
         makes: [],
@@ -187,4 +194,19 @@ test('seller plans remain visible on the business registration route if configur
   await expect(
     page.getByText('Configuración local no disponible'),
   ).toBeVisible();
+});
+
+test('homepage rotation avoids duplicates and stays outside search', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { name: 'Destacados de portada' }),
+  ).toBeVisible();
+  await expect(page.locator('auto-part-card')).toHaveCount(1);
+  await page.goto('/buscar');
+  await expect(page.locator('auto-part-card')).toHaveCount(1);
+  await expect(
+    page.getByRole('heading', { name: 'Destacados de portada' }),
+  ).toHaveCount(0);
 });

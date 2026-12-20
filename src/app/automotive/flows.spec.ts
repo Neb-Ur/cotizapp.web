@@ -250,3 +250,25 @@ it('displays the generic recovery response without requiring an account or chang
     'Si existe una cuenta con ese correo',
   );
 });
+
+it('records consented activity per channel and skips repeated, owner and admin clicks', async () => {
+  const api = client();
+  sessionStorage.clear();
+  const send = async (name:string) => {
+    AutoClient.prototype.event.call(api as unknown as AutoClient,name,'part','store');
+    await Promise.resolve();
+  };
+  await send('view');
+  expect(api.request).not.toHaveBeenCalled();
+  localStorage.setItem('trovio.analytics','yes');
+  await send('view');
+  await send('view');
+  await send('whatsapp');
+  expect(api.request).toHaveBeenCalledTimes(2);
+  api.profile.set({store:{id:'store'}});
+  await send('call');
+  api.profile.set({admin:true});
+  await send('call');
+  expect(api.request).toHaveBeenCalledTimes(2);
+  sessionStorage.clear();
+});

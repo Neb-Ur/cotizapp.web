@@ -22,6 +22,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AutoClient, uid } from './client';
+import { SellerStatistics } from './seller-statistics';
 import { BusinessSubscription } from './business-subscription';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
@@ -40,6 +41,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     LoosePartsEditor,
     BusinessLocationInput,
     BusinessSubscription,
+    SellerStatistics,
   ],
   template: `<section class="container section">
     <div class="section-heading">
@@ -80,6 +82,13 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         >Mi catálogo</a
       ><a
         routerLink="/mi-negocio"
+        [queryParams]="{ tab: 'statistics' }"
+        [class.active]="tab === 'statistics'"
+        [attr.aria-current]="tab === 'statistics' ? 'page' : null"
+        >Estadísticas</a
+      >
+      <a
+        routerLink="/mi-negocio"
         [queryParams]="{ tab: 'subscription' }"
         [class.active]="tab === 'subscription'"
         [attr.aria-current]="tab === 'subscription' ? 'page' : null"
@@ -115,7 +124,9 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           publicaciones están suspendidas.
         </p>
       }
-      @if (tab === 'subscription') {
+      @if (tab === 'statistics') {
+        <seller-statistics />
+      } @else if (tab === 'subscription') {
         <app-business-subscription
           [data]="d"
           [editable]="canEdit()"
@@ -123,6 +134,19 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           [reload]="reloadBusiness"
         />
       } @else if (tab === 'inventory') {
+        @if (d.sellerPlan?.featuredLimit) {
+          <p class="panel">
+            <strong
+              >{{ d.sellerPlan.featuredCount }} de
+              {{ d.sellerPlan.featuredLimit }} destacados</strong
+            >
+            · Usa el menú ⋯ de una pieza disponible para destacarla en
+            búsquedas.
+            @if (d.sellerPlan.homepage) {
+              Tus destacados también rotan en la portada.
+            }
+          </p>
+        }
         <label class="inventory-search">
           Buscar en mi inventario
           <input
@@ -252,6 +276,9 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                   </td>
                   <th scope="row">
                     <strong>{{ p.name || 'Borrador sin nombre' }}</strong>
+                    @if (p.featured) {
+                      <span class="pill">★ Destacada</span>
+                    }
                     <small class="desktop-column">{{
                       reference(p.details.internalCode, p.part_number)
                     }}</small>
@@ -817,6 +844,26 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           >
             Editar pieza
           </button>
+          @if (
+            data()?.sellerPlan?.featuredLimit &&
+            action.row.state === 'publicado' &&
+            action.row.stock > 0 &&
+            action.row.availability === 'disponible'
+          ) {
+            <button
+              class="button secondary"
+              [disabled]="
+                !canEdit() ||
+                busy() ||
+                (!action.row.featured &&
+                  data().sellerPlan.featuredCount >=
+                    data().sellerPlan.featuredLimit)
+              "
+              (click)="actionsDialog.close(); feature(action.row)"
+            >
+              {{ action.row.featured ? 'Quitar destacado' : 'Destacar pieza' }}
+            </button>
+          }
           <button
             class="button secondary"
             [disabled]="!canEdit()"
@@ -1195,15 +1242,25 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                   </div>
                 }
               </div>
+              @if (p.media.length > (data()?.sellerPlan?.photoLimit || 1)) {
+                <p>
+                  Conservamos tus fotos. Solo se muestran públicamente las
+                  primeras que permite tu plan.
+                </p>
+              }
               <label class="file-label"
                 >Agregar foto real de esta unidad
                 <small
-                  >Hasta tres · se puede publicar sin foto. Al seleccionar una
-                  foto se guarda inmediatamente y, si la pieza es nueva, se crea
-                  como borrador.</small
+                  >Hasta {{ data()?.sellerPlan?.photoLimit || 1 }} por pieza ·
+                  se puede publicar sin foto. Al seleccionar una foto se guarda
+                  inmediatamente y, si la pieza es nueva, se crea como
+                  borrador.</small
                 ><input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
+                  [disabled]="
+                    p.media.length >= (data()?.sellerPlan?.photoLimit || 1)
+                  "
                   (change)="photo('pieza', $event)" /></label
               ><button class="button full">
                 {{ busy() ? 'Guardando…' : 'Guardar pieza' }}
@@ -1521,7 +1578,9 @@ export class InventoryPage extends AsyncPage implements OnInit {
     this.route.queryParams.subscribe((params) => {
       this.billingReturn = params['billing'] === 'return';
       const next = this.billingReturn ? 'subscription' : params['tab'];
-      this.tab = ['profile', 'catalog', 'subscription'].includes(next)
+      this.tab = ['profile', 'catalog', 'subscription', 'statistics'].includes(
+        next,
+      )
         ? next
         : 'inventory';
       this.notice.set('');
@@ -1602,6 +1661,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
     );
   }
   partStatus(p: any) {
+    if (p.overLimit) return 'Oculta por límite del plan';
     return p.availability === 'vendida' ? 'Vendida' : this.publication(p.state);
   }
   openPreview(dialog: HTMLDialogElement, url: string, label: string) {
@@ -2032,6 +2092,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
       await this.refresh();
       this.notice.set(
         `${result.published} piezas publicadas y ${result.drafts} borradores guardados.`,
+      );
+    });
+  }
+  async feature(part: any) {
+    await this.task(async () => {
+      await this.client.request(
+        '/inventory/parts/' + part.id + '/featured',
+        'PUT',
+        { enabled: !part.featured },
+        true,
+      );
+      await this.refresh();
+      this.notice.set(
+        part.featured ? 'Destacado retirado.' : 'Pieza destacada.',
       );
     });
   }

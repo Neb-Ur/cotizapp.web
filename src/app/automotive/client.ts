@@ -221,6 +221,7 @@ export class AutoClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
+        keepalive: path === '/events',
         signal: path === '/stores' ? AbortSignal.timeout(20000) : undefined,
       });
     } catch {
@@ -419,11 +420,27 @@ export class AutoClient {
       );
     return result.data;
   }
-  event(name: string, resource = '') {
-    if (
-      typeof localStorage !== 'undefined' &&
-      localStorage.getItem('trovio.analytics') === 'yes'
-    )
-      void this.request('/events', 'POST', { name, resource }).catch(() => {});
+  event(name: string, resource = '', storeId?: string) {
+    if (typeof window === 'undefined') return;
+    void this.ready()
+      .then(async () => {
+        if (
+          localStorage.getItem('trovio.analytics') !== 'yes' ||
+          this.profile()?.admin ||
+          (storeId && this.profile()?.store?.id === storeId) ||
+          (this.user() && !this.profile()) ||
+          /bot|crawler|spider/i.test(navigator.userAgent)
+        )
+          return;
+        const key = 'trovio.event.' + name + '.' + resource;
+        if (
+          resource &&
+          Date.now() - Number(sessionStorage.getItem(key)) < 30 * 60000
+        )
+          return;
+        if (resource) sessionStorage.setItem(key, String(Date.now()));
+        await this.request('/events', 'POST', { name, resource });
+      })
+      .catch(() => {});
   }
 }

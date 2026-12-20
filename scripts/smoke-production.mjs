@@ -89,6 +89,26 @@ assert.deepEqual(
   options.sellerPlans.map((plan) => plan.monthlyClp),
   [0, 1000, 1100],
 );
+assert.deepEqual(
+  options.sellerPlans.map((p) => [
+    p.id,
+    p.activeLimit,
+    p.photoLimit,
+    p.featuredLimit,
+    p.homepage,
+    p.statsDays,
+    p.advancedStats,
+  ]),
+  [
+    ["gratis", 50, 1, 0, false, 7, false],
+    ["crecimiento", 250, 5, 5, false, 30, true],
+    ["profesional", 1000, 10, 15, true, 90, true],
+  ],
+);
+const showcase = await get("/api/auto/catalog?showcase=1");
+assert.equal(showcase.status, 200);
+const featured = JSON.parse(showcase.body).data.items;
+assert.ok(featured.length <= 4 && featured.every((p) => p.featured === true));
 assert.ok(options.makes.includes("Toyota"));
 assert.ok(
   options.vehicles.some((v) => v.make === "Toyota" && v.model === "Yaris"),
@@ -165,7 +185,11 @@ for (const path of ["/mi-negocio", "/cuenta", "/admin"]) {
   assert.equal(r.status, 200, path);
   assert.match(r.headers.get("x-robots-tag") || "", /noindex/);
 }
-for (const path of ["/api/auto/inventory", "/api/auto/admin"]) {
+for (const path of [
+  "/api/auto/inventory",
+  "/api/auto/inventory/statistics",
+  "/api/auto/admin",
+]) {
   const r = await get(path);
   assert.equal(r.status, 401, path);
 }

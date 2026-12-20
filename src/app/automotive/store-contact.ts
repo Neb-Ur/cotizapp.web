@@ -39,7 +39,7 @@ import { slug } from './client';
               [href]="whatsapp()"
               target="_blank"
               rel="noopener noreferrer"
-              (click)="contact.emit()"
+              (click)="contact.emit('whatsapp')"
               ><img
                 src="/assets/icons/whatsapp-logo.svg"
                 alt=""
@@ -50,7 +50,7 @@ import { slug } from './client';
           <a
             class="button store-call"
             [href]="'tel:+' + business.phone"
-            (click)="contact.emit()"
+            (click)="contact.emit('call')"
             ><img
               src="/assets/icons/phone.svg"
               alt=""
@@ -101,7 +101,7 @@ import { slug } from './client';
             [href]="whatsapp()"
             target="_blank"
             rel="noopener noreferrer"
-            (click)="contact.emit()"
+            (click)="contact.emit('whatsapp')"
             ><img
               src="/assets/icons/whatsapp-logo.svg"
               alt=""
@@ -112,7 +112,7 @@ import { slug } from './client';
         <a
           class="button store-call"
           [href]="'tel:+' + business.phone"
-          (click)="contact.emit()"
+          (click)="contact.emit('call')"
           ><img
             src="/assets/icons/phone.svg"
             alt=""
@@ -127,7 +127,7 @@ export class StoreContact {
   @Input({ required: true }) business: any;
   @Input() message = '';
   @Input() sticky = false;
-  @Output() contact = new EventEmitter<void>();
+  @Output() contact = new EventEmitter<'whatsapp' | 'call'>();
   slug = slug;
   map() {
     return mapsUrl(

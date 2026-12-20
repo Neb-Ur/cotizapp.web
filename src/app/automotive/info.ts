@@ -135,7 +135,9 @@ import { AsyncPage } from './shared';
         <p>
           El almacenamiento de sesión, borradores y controles de seguridad es
           necesario para la operación. La analítica de búsquedas, fichas y
-          contacto es opcional y puedes cambiar tu elección en la cuenta. No
+          contacto es opcional y puedes cambiar tu elección en la cuenta. Los
+          negocios ven recuentos agregados de visitas y clics en sus piezas
+          durante un máximo de 90 días, sin identificar a los visitantes. No
           usamos tu selección de negocios como autorización de campañas. Cerrar
           sesión retira los datos privados de la cuenta del dispositivo.
         </p>

@@ -1,3 +1,4 @@
+import { currentSellerPlan } from './billing.js';
 import { randomUUID } from 'node:crypto';
 import { AutoService, type Actor } from './service.js';
 import { id, problem, requireFields } from './domain.js';
@@ -91,6 +92,20 @@ export class AutoMedia {
         await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
           `${type}:${target}`,
         ]);
+        let limit = type === 'respuesta' ? 30 : 3;
+        if (type === 'pieza') {
+          const store = await this.service.owner(a, undefined, true, c);
+          const part = await this.service.one(
+            'SELECT id FROM findi.auto_parts WHERE store_id=$1 AND id=$2',
+            [store.id, target],
+            c,
+          );
+          requireFields(
+            store.id === storeId && !!part,
+            'La pieza ya no está disponible.',
+          );
+          limit = currentSellerPlan(store.auto_private.subscription).photoLimit;
+        }
         await c.query('SELECT id FROM findi.users WHERE id=$1 FOR UPDATE', [
           a.uid,
         ]);
@@ -125,10 +140,7 @@ export class AutoMedia {
           [type, target],
           c,
         );
-        requireFields(
-          count.n < (type === 'respuesta' ? 30 : 3),
-          'Se alcanzó el máximo de fotografías.',
-        );
+        requireFields(count.n < limit, 'Se alcanzó el máximo de fotografías.');
         if (privateImage) {
           const image = await prepareProductImage(body, contentType);
           requireFields(

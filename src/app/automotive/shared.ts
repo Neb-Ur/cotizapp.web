@@ -25,6 +25,9 @@ import { errorText, slug } from './client';
       <span class="image-label">{{ condition(part.condition) }}</span></a
     >
     <div class="part-body">
+      @if (part.featured) {
+        <span class="pill">★ Destacado</span>
+      }
       @if (part.store?.demo) {
         <span class="pill demo-label">DEMO · Pieza de ejemplo</span>
       }

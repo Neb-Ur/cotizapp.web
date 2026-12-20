@@ -144,89 +144,106 @@ import { AsyncPage, PartCard } from './shared';
         </button>
       </form>
     </section>
-    <section class="container section catalog-results" id="repuestos">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">Inventario real, contacto directo</span>
-          <h2>Repuestos publicados</h2>
-        </div>
-        <a routerLink="/negocios">Ver negocios →</a>
-      </div>
-      @if (error()) {
-        <div class="alert error" role="alert">
-          {{ error() }} <button (click)="load()">Reintentar</button>
-        </div>
-      }
-      @if (busy()) {
-        <div role="status" aria-live="polite" aria-label="Cargando repuestos">
-          <span class="loading-sr-only">Cargando repuestos…</span>
-          <div class="card-grid catalog-grid" aria-hidden="true">
-            @for (card of skeletonCards; track card) {
-              <div class="part-card product-skeleton">
-                <div class="skeleton-image skeleton-block"></div>
-                <div class="skeleton-body">
-                  <div class="skeleton-block skeleton-title"></div>
-                  <div class="skeleton-block skeleton-line"></div>
-                  <div class="skeleton-block skeleton-price"></div>
-                  <div class="skeleton-block skeleton-line"></div>
-                </div>
-              </div>
-            }
+    @if (showcase().length) {
+      <section class="container section" aria-label="Destacados de portada">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">Selección rotativa · Promocionados</span>
+            <h2>Destacados de portada</h2>
           </div>
         </div>
-      } @else if (!items().length) {
-        <div class="empty">
-          <h3>Todavía no encontramos esa pieza</h3>
-          <p>
-            Puede estar en un auto que aún no tiene todas sus piezas publicadas.
-            Descríbela y consulta a los negocios.
-          </p>
-          <div class="actions">
-            @if (filters.year) {
-              <button class="button secondary" (click)="relax('year')">
-                Buscar sin el año
-              </button>
-            }
-            @if (filters.commune) {
-              <button class="button secondary" (click)="relax('commune')">
-                Buscar en todas las comunas
-              </button>
-            }
-          </div>
-          <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
-        </div>
-      } @else {
         <div class="card-grid catalog-grid">
-          @for (part of items(); track part.id) {
+          @for (part of showcase(); track part.id) {
             <auto-part-card [part]="part" [compact]="true" />
           }
         </div>
-        <nav class="pagination" aria-label="Páginas de repuestos">
-          @if (page > 1) {
-            <button class="button secondary" (click)="search(page - 1)">
-              Anterior
-            </button>
-          }
-          @for (number of pages(); track number) {
-            <button
-              class="page-number"
-              [class.current]="number === page"
-              [attr.aria-current]="number === page ? 'page' : null"
-              [attr.aria-label]="'Página ' + number"
-              [disabled]="busy()"
-              (click)="search(number)"
-            >
-              {{ number }}
-            </button>
-          }
-          @if (hasMore()) {
-            <button class="button secondary" (click)="search(page + 1)">
-              Siguiente →
-            </button>
-          }
-        </nav>
-      }
-    </section>
+      </section>
+    }
+    @if (items().length || !showcase().length || hasMore()) {
+      <section class="container section catalog-results" id="repuestos">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">Inventario real, contacto directo</span>
+            <h2>Repuestos publicados</h2>
+          </div>
+          <a routerLink="/negocios">Ver negocios →</a>
+        </div>
+        @if (error()) {
+          <div class="alert error" role="alert">
+            {{ error() }} <button (click)="load()">Reintentar</button>
+          </div>
+        }
+        @if (busy()) {
+          <div role="status" aria-live="polite" aria-label="Cargando repuestos">
+            <span class="loading-sr-only">Cargando repuestos…</span>
+            <div class="card-grid catalog-grid" aria-hidden="true">
+              @for (card of skeletonCards; track card) {
+                <div class="part-card product-skeleton">
+                  <div class="skeleton-image skeleton-block"></div>
+                  <div class="skeleton-body">
+                    <div class="skeleton-block skeleton-title"></div>
+                    <div class="skeleton-block skeleton-line"></div>
+                    <div class="skeleton-block skeleton-price"></div>
+                    <div class="skeleton-block skeleton-line"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        } @else if (!items().length && !showcase().length) {
+          <div class="empty">
+            <h3>Todavía no encontramos esa pieza</h3>
+            <p>
+              Puede estar en un auto que aún no tiene todas sus piezas
+              publicadas. Descríbela y consulta a los negocios.
+            </p>
+            <div class="actions">
+              @if (filters.year) {
+                <button class="button secondary" (click)="relax('year')">
+                  Buscar sin el año
+                </button>
+              }
+              @if (filters.commune) {
+                <button class="button secondary" (click)="relax('commune')">
+                  Buscar en todas las comunas
+                </button>
+              }
+            </div>
+            <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
+          </div>
+        } @else {
+          <div class="card-grid catalog-grid">
+            @for (part of items(); track part.id) {
+              <auto-part-card [part]="part" [compact]="true" />
+            }
+          </div>
+          <nav class="pagination" aria-label="Páginas de repuestos">
+            @if (page > 1) {
+              <button class="button secondary" (click)="search(page - 1)">
+                Anterior
+              </button>
+            }
+            @for (number of pages(); track number) {
+              <button
+                class="page-number"
+                [class.current]="number === page"
+                [attr.aria-current]="number === page ? 'page' : null"
+                [attr.aria-label]="'Página ' + number"
+                [disabled]="busy()"
+                (click)="search(number)"
+              >
+                {{ number }}
+              </button>
+            }
+            @if (hasMore()) {
+              <button class="button secondary" (click)="search(page + 1)">
+                Siguiente →
+              </button>
+            }
+          </nav>
+        }
+      </section>
+    }
     @if (
       (filters.q || filters.make || filters.model || filters.donorId) &&
       donors().length &&
@@ -293,6 +310,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
   route = inject(ActivatedRoute);
   router = inject(Router);
   items = signal<any[]>([]);
+  showcase = signal<any[]>([]);
   donors = signal<any[]>([]);
   hasMore = signal(false);
   page = 1;
@@ -364,12 +382,25 @@ export class CatalogPage extends AsyncPage implements OnInit {
         page: this.page,
       }))
         if (value !== '' && value != null) query.set(key, String(value));
-      const [, result] = await Promise.all([
+      const home =
+        this.route.snapshot.routeConfig?.path === '' &&
+        this.page === 1 &&
+        !Object.values(this.filters).some(Boolean);
+      const [, result, promoted] = await Promise.all([
         this.client.loadConfig(true),
         this.client.request('/catalog?' + query),
+        home
+          ? this.client.request('/catalog?showcase=1').catch(() => null)
+          : null,
       ]);
       if (seq !== this.loadSequence) return;
-      this.items.set(result.items);
+      const highlights = promoted?.items?.filter((p: any) => p.featured) ?? [];
+      this.showcase.set(highlights);
+      this.items.set(
+        result.items.filter(
+          (p: any) => !highlights.some((h: any) => h.id === p.id),
+        ),
+      );
       this.donors.set(result.donors);
       this.hasMore.set(result.hasMore);
       this.client.event('search');
@@ -377,6 +408,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
       if (seq === this.loadSequence) {
         this.error.set(errorText(error));
         this.items.set([]);
+        this.showcase.set([]);
         this.donors.set([]);
       }
     } finally {

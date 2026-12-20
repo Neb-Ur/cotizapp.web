@@ -26,6 +26,7 @@ export function automotiveMigrationPlan(
     "035-curated-chile-models.sql",
     "036-piece-quantities.sql",
     "037-business-profile.sql",
+    "038-seller-benefits.sql",
   ];
 }
 export function assertCleanupRelease(expected, health) {

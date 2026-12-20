@@ -4,6 +4,11 @@ export interface SellerPlan {
   id: string;
   name: string;
   activeLimit: number;
+  photoLimit?: number;
+  featuredLimit?: number;
+  homepage?: boolean;
+  statsDays?: number;
+  advancedStats?: boolean;
   monthlyClp: number;
   available: boolean;
   publicKey?: string;
@@ -24,6 +29,9 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
 @Component({
   selector: 'seller-plans',
   standalone: true,
+  styles: [
+    '.benefits { margin:0 0 18px; padding-left:18px; line-height:1.65; font-size:14px } .benefits li::marker { color:#00816a }',
+  ],
   template: `
     <section
       class="plan-carousel"
@@ -67,6 +75,27 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
               {{ money(plan.monthlyClp) }} <small>/ mes</small>
             </p>
             <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
+            @if (plan.photoLimit) {
+              <ul class="benefits">
+                <li>
+                  {{ plan.photoLimit }}
+                  {{ plan.photoLimit === 1 ? 'foto' : 'fotos' }} por pieza
+                </li>
+                @if (plan.featuredLimit) {
+                  <li>{{ plan.featuredLimit }} publicaciones destacadas</li>
+                }
+                @if (plan.homepage) {
+                  <li>Rotación de destacados en portada</li>
+                }
+                <li>
+                  Estadísticas
+                  {{
+                    plan.advancedStats ? 'por pieza y gráficos' : 'generales'
+                  }}
+                  · {{ plan.statsDays }} días
+                </li>
+              </ul>
+            }
             @if (manage && plan.id !== 'gratis' && plan.available) {
               <button
                 type="button"
@@ -170,7 +199,8 @@ export class SellerPlans {
   move(track: HTMLElement, index: number) {
     const count = this.plans.length;
     if (count < 2) return;
-    if (track.contains(document.activeElement)) track.focus({ preventScroll: true });
+    if (track.contains(document.activeElement))
+      track.focus({ preventScroll: true });
     const target = (index + count) % count;
     track.scrollTo({ left: target * track.clientWidth });
   }

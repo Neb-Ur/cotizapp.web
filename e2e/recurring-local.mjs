@@ -123,6 +123,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
+      "038-seller-benefits.sql",
     ],
   });
   let next = Promise.resolve();

@@ -51,11 +51,14 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
         activeLimit: 250,
         monthlyClp: 1000,
         available: true,
-        ...(embedded || mode === 'both' ? { publicKey: 'fixture', hosted: !embedded } : {}),
+        ...(embedded || mode === 'both'
+          ? { publicKey: 'fixture', hosted: !embedded }
+          : {}),
       };
       const requests: object[] = [];
       let subscription: object | null = null;
       let verified = false;
+      let featured = false;
       await page.addInitScript(() => {
         localStorage.setItem('trovio.analytics', 'no');
         Object.assign(window, {
@@ -119,6 +122,27 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
             store: { id: 'store' },
             verified: true,
           });
+        if (path === '/api/auto/inventory/statistics') {
+          const totals = { views: 12, whatsapp: 4, calls: 2 };
+          return ok({
+            today: '2026-12-20',
+            days: verified ? 30 : 7,
+            totals,
+            ...(verified
+              ? {
+                  daily: Array.from({ length: 30 }, (_, ago) => ({
+                    ago,
+                    ...totals,
+                  })),
+                  parts: [{ id: 'lamp', name: 'Foco local', ...totals }],
+                }
+              : {}),
+          });
+        }
+        if (path.endsWith('/lamp/featured')) {
+          featured = route.request().postDataJSON().enabled;
+          return ok({ saved: true });
+        }
         if (path === '/api/auto/inventory')
           return ok({
             store: {
@@ -129,9 +153,28 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
               status: 'activo',
               email,
             },
-            sellerPlan: verified ? { ...plan, activeCount: 0 } : free,
+            sellerPlan: verified
+              ? {
+                  ...plan,
+                  activeCount: 1,
+                  photoLimit: 5,
+                  featuredLimit: 5,
+                  featuredCount: Number(featured),
+                }
+              : free,
             subscription,
-            parts: [],
+            parts: [
+              {
+                id: 'lamp',
+                name: 'Foco local',
+                featured,
+                media: [],
+                stock: 1,
+                availability: 'disponible',
+                state: 'publicado',
+                details: {},
+              },
+            ],
             catalog: [],
             donors: [],
           });
@@ -191,8 +234,12 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       }
       if (!embedded) {
         await expect(page.locator('subscription-card')).toHaveCount(0);
-        await expect(page.getByText(/sin cuenta y usar una tarjeta/)).toBeVisible();
-        await expect(page.locator('script[src*="sdk.mercadopago.com"]')).toHaveCount(0);
+        await expect(
+          page.getByText(/sin cuenta y usar una tarjeta/),
+        ).toBeVisible();
+        await expect(
+          page.locator('script[src*="sdk.mercadopago.com"]'),
+        ).toHaveCount(0);
       }
       expect(requests).toHaveLength(0);
       await page
@@ -227,6 +274,29 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           () => document.documentElement.scrollWidth <= innerWidth + 1,
         ),
       ).toBe(true);
+      await page
+        .getByRole('link', { name: 'Estadísticas', exact: true })
+        .click();
+      const stats = page.locator('seller-statistics');
+      await expect(stats).toContainText(
+        account ? 'Últimos 30 días' : 'Últimos 7 días',
+      );
+      await expect(stats.locator('.bars button')).toHaveCount(account ? 30 : 0);
+      await expect(stats.locator('tbody tr')).toHaveCount(account ? 1 : 0);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await page.getByRole('link', { name: 'Inventario', exact: true }).click();
+      await page
+        .getByRole('button', { name: 'Acciones para Foco local' })
+        .click();
+      const highlight = page.getByRole('button', { name: 'Destacar pieza' });
+      if (account) {
+        await highlight.click();
+        await expect(page.getByText('1 de 5 destacados')).toBeVisible();
+      } else await expect(highlight).toHaveCount(0);
       expect(errors).toEqual([]);
     },
   );

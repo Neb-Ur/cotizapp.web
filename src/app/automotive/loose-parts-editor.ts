@@ -442,8 +442,9 @@ import {
                     }
                   </div>
                   <p class="muted">
-                    Hasta 3 fotos. Puedes publicar sin fotografías. Se subirán
-                    al guardar.
+                    Hasta {{ photoSlots.length }}
+                    {{ photoSlots.length === 1 ? 'foto' : 'fotos' }}. Puedes
+                    publicar sin fotografías. Se subirán al guardar.
                   </p>
                   <div class="loose-row-actions">
                     <button
@@ -562,7 +563,12 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
   availabilities = ['disponible', 'vendida'];
   availabilityLabels = { disponible: 'Disponible', vendida: 'Vendida' };
   transmissions = ['Manual', 'Automática', 'Mixta'];
-  photoSlots = [0, 1, 2];
+  get photoSlots() {
+    return Array.from(
+      { length: this.sellerPlan?.photoLimit ?? 1 },
+      (_, i) => i,
+    );
+  }
   maxYear = new Date().getFullYear() + 1;
   progress = signal('');
   rows: any[] = [this.newRow()];
@@ -689,8 +695,8 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
       file = input.files?.[0];
     input.value = '';
     if (!file || this.busy()) return;
-    if (row.photos.length >= 3) {
-      this.error.set('Cada pieza admite hasta tres fotos.');
+    if (row.photos.length >= this.photoSlots.length) {
+      this.error.set('Alcanzaste el máximo de fotos por pieza de tu plan.');
       return;
     }
     if (

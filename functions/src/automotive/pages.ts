@@ -70,7 +70,7 @@ export function publicPages(service: AutoService) {
       const stores = (await service.stores()).filter((s) => !s.demo);
       const parts = (
         await service.pool.query(
-          `SELECT p.id,p.name FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE ${service.eligible()} AND p.state='publicado' AND p.stock>0 AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
+          `${service.partSelect(true)} AND p.stock>0 AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
         )
       ).rows;
       const donors = (

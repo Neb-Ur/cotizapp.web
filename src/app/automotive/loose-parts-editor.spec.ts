@@ -176,3 +176,17 @@ it('prevents a publication over the free quota but permits drafts and sold stock
   Object.assign(editor.rows[0], { availability: 'vendida', stock: 0 });
   expect(editor.validate(true)).toBe('');
 });
+
+it('limits photo slots and rejects excess files for every seller plan', () => {
+  for (const photoLimit of [1, 5, 10]) {
+    editor.sellerPlan = {
+      id: 'fixture', name: 'Plan', monthlyClp: 0, activeLimit: 50,
+      activeCount: 0, available: true, photoLimit,
+    };
+    expect(editor.photoSlots).toHaveLength(photoLimit);
+    const row = { photos: Array.from({ length: photoLimit }, () => ({})) };
+    editor.choosePhoto(row, { target: { files: [new File([], 'a.jpg')] } } as unknown as Event);
+    expect(row.photos).toHaveLength(photoLimit);
+    expect(editor.error()).toContain('máximo de fotos');
+  }
+});
