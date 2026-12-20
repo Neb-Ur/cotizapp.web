@@ -16,6 +16,14 @@ if(process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_WEBHOOK =
   if(version.data.state !== 'ENABLED') throw Error('MISSING_MP_WEBHOOK_SECRET');
   config.TROVIO_MP_WEBHOOK_ENABLED = 'true';
 }
+if(process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_HOSTED === 'true') {
+  const secrets = result.data.serviceConfig?.secretEnvironmentVariables || [];
+  if (existing.TROVIO_MP_WEBHOOK_ENABLED !== 'true' ||
+      !existing.TROVIO_MP_COLLECTOR || !existing.TROVIO_MP_APPLICATION ||
+      !['TROVIO_MP_WEBHOOK_SECRET', 'TROVIO_MERCADOPAGO_TOKEN'].every(key => secrets.some(s => s.key === key)))
+    throw Error('MP_WEBHOOK_NOT_DEPLOYED');
+  config.TROVIO_MP_MODE = 'hosted';
+}
 if(process.env.GITHUB_SHA)config.TROVIO_RELEASE=process.env.GITHUB_SHA;
 await writeFile(new URL('../.env',import.meta.url),Object.entries(config).map(([key,value])=>`${key}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600});
 console.log(`Preserving server storage configuration: USE_SQL_DATABASE=${config.USE_SQL_DATABASE}`);

@@ -9,8 +9,15 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const args = process.argv.slice(2);
-if (args.some((arg) => arg !== "--firestore" && arg !== "--mp-webhook"))
-  throw Error("Uso: npm run deploy:local [-- --firestore --mp-webhook]");
+if (
+  args.some(
+    (arg) =>
+      arg !== "--firestore" && arg !== "--mp-webhook" && arg !== "--mp-hosted",
+  )
+)
+  throw Error(
+    "Uso: npm run deploy:local [-- --firestore --mp-webhook --mp-hosted]",
+  );
 if (
   git("branch", "--show-current") !== "main" ||
   git("status", "--porcelain", "--untracked-files=no")
@@ -25,6 +32,7 @@ const env = {
   GCLOUD_PROJECT: project,
   GITHUB_SHA: release,
   TROVIO_LOCAL_DEPLOY: "1",
+  REQUESTED_MP_HOSTED: args.includes("--mp-hosted") ? "true" : "",
   REQUESTED_MP_WEBHOOK: args.includes("--mp-webhook") ? "true" : "",
   PRESERVE_HOSTED_BUNDLES: "false",
   PRODUCTION_URL: "https://trovio.cl",

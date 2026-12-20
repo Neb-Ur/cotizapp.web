@@ -705,12 +705,21 @@ export class MercadoPagoBilling {
           Date.parse(cancelledAt) &&
         Date.parse(p.until) >= Date.parse(cancelledAt),
     );
+    // Only the scheduler's expired hosted links qualify. A manual cancellation,
+    // an uncertain POST or any invoice always follows the normal settlement path.
+    const expiredWithoutPayment =
+      complete &&
+      offset === 0 &&
+      expectedTotal === 0 &&
+      !notifiedPayment &&
+      !Object.keys(periods).length &&
+      (await this.verifyExpiredCheckout(subscription, remote));
     const reconciled =
       complete &&
       offset === expectedTotal &&
       (remote.summarized?.pending_charge_quantity == null ||
         remote.summarized.pending_charge_quantity === 0) &&
-      covered &&
+      (covered || expiredWithoutPayment) &&
       [...listed].every(
         (id) =>
           terminal.has(id) || (periods[id] && periods[id].state !== 'partial'),
@@ -744,6 +753,66 @@ export class MercadoPagoBilling {
       legacyUntil,
       checkedAt: new Date().toISOString(),
     };
+  }
+  private async verifyExpiredCheckout(s: Subscription, remote: any) {
+    if (
+      !s.expiredAt ||
+      s.expiredAt !== s.cancelledAt ||
+      s.status !== 'cancelled' ||
+      s.template ||
+      s.paymentState ||
+      s.paidUntil ||
+      s.legacyUntil ||
+      s.legacyReview ||
+      !s.reference ||
+      !s.remoteId ||
+      !s.checkedAt
+    )
+      return false;
+    const expired = Date.parse(s.expiredAt);
+    // Require a separate post-cancellation observation and a cooling-off period.
+    if (!(
+      Date.now() - expired >= 10 * 60_000 &&
+      Date.parse(s.checkedAt) >= expired + 5 * 60_000
+    ))
+      return false;
+    const unchanged = (r: any) =>
+      r.status === 'cancelled' &&
+      Math.abs(Date.parse(r.last_modified) - expired) <= 60_000 &&
+      Date.parse(r.date_created) <= expired - 30 * 60_000 &&
+      r.payment_method_id === null &&
+      r.payment_method_id_secondary === null &&
+      !r.card_id &&
+      r.summarized?.last_charged_date === null &&
+      [
+        'charged_quantity',
+        'pending_charge_quantity',
+        'charged_amount',
+        'pending_charge_amount',
+        'last_charged_amount',
+      ].every((k) => r.summarized[k] === null || r.summarized[k] === 0);
+    if (!unchanged(remote)) return false;
+    const payments = await this.request(
+      '/v1/payments/search?' +
+        new URLSearchParams({
+          external_reference: s.reference,
+          limit: '1',
+          offset: '0',
+        }),
+    );
+    if (
+      payments.paging?.total !== 0 ||
+      !Array.isArray(payments.results) ||
+      payments.results.length
+    )
+      return false;
+    const confirmed = await this.request(
+      '/preapproval/' + encodeURIComponent(s.remoteId),
+    );
+    this.validRemote(s, confirmed);
+    return (
+      unchanged(confirmed) && confirmed.last_modified === remote.last_modified
+    );
   }
   private abandoned(subscription: Subscription, remote: any) {
     const cutoff = Date.now() - 30 * 60_000;

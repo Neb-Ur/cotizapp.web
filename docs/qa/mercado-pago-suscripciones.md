@@ -134,3 +134,11 @@ Una reserva que nunca salió de Trovio puede cerrarse a los 30 minutos. Si el en
 Para un enlace pendiente, el plazo se cuenta desde la fecha más reciente entre la creación en Mercado Pago y el consentimiento local. Se verifica el contrato, se exige una búsqueda completa sin cobros y se vuelve a leer el contrato antes de cancelar. Una autorización, un método de pago o actividad de cobro detienen la expiración. Se registra el vencimiento cuando el proveedor confirma la cancelación.
 
 El cierre del enlace y la confirmación de los cobros son independientes. Mientras exista incertidumbre, el contrato cancelado aparece en la revisión administrativa y se sigue consultando. Una búsqueda vacía por sí sola no permite volver a cobrar. Si se acredita un pago tardío, se conserva el período pagado. El botón de reintento requiere que el plan esté habilitado y no haya riesgo de duplicación.
+
+### Reintento de un enlace vencido sin cobros
+
+Solo se evalúa esta excepción para un enlace que venció automáticamente y no tiene períodos, cobros anteriores ni indicios de pago. Deben transcurrir al menos diez minutos desde el vencimiento y debe constar otra revisión al menos cinco minutos después del cierre. Estos tiempos son una precaución operativa de Trovio, sin garantía de liquidación del proveedor.
+
+Se exige cancelación confirmada, fecha de modificación correspondiente al cierre, métodos de pago nulos, resumen sin actividad, búsqueda completa de cobros sin resultados y búsqueda independiente de pagos por referencia externa sin resultados. Se vuelve a consultar el contrato y se repite la validación antes de permitir una nueva reserva. Un pago detectado, resultados incompletos o un fallo de red impiden la nueva contratación. Una cancelación manual conserva las reglas de conciliación originales.
+
+El comando `npm run deploy:local -- --mp-hosted` activa el pago alojado para las dos tarifas del piloto solo con el webhook ya desplegado y ambos secretos vinculados. Los despliegues posteriores conservan el modo configurado. El enlace requiere autorización en Mercado Pago y no concede cupo por sí solo.
