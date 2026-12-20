@@ -3740,20 +3740,26 @@ test("legacy hosted growth store reuses pending link until authorization and ind
     mp = provider(service);
   const reference = randomUUID();
   mp.remote.external_reference = reference;
-  await query(
+  const savePending = (amount) => query(
     "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb) WHERE id='store'",
     [
       {
         planId: "crecimiento",
         status: "pending",
         remoteId: "sub",
-        amount: 1000,
+        amount,
         payerEmail: actors.vendor.email,
         reference,
         checkoutUrl: mp.remote.init_point,
       },
     ],
   );
+  await savePending(1000);
+  await assert.rejects(
+    service.startSubscription(actors.vendor, "crecimiento"),
+    { code: "BILLING_ALREADY_EXISTS" },
+  );
+  await savePending(9990);
   for (let i = 0; i < 2; i++) {
     const response = await service.startSubscription(
       actors.vendor,
