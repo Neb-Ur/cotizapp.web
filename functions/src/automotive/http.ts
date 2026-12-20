@@ -314,14 +314,11 @@ export function createAutoApp(
       const body = req.body;
       requireFields(
         body?.recurringConsent === true &&
-          typeof body.payerEmail === 'string' &&
-          body.payerEmail.length <= 160 &&
           Object.keys(body).every((k) =>
             [
               'planId',
               'recurringConsent',
               'monthlyClp',
-              'payerEmail',
               'token',
               'device',
             ].includes(k),
@@ -337,7 +334,6 @@ export function createAutoApp(
         body.token === undefined
           ? undefined
           : { token: body.token, device: body.device },
-        body.payerEmail,
       );
     }),
   );

@@ -55,6 +55,7 @@ async function loadSDK() {
   `,
 })
 export class SubscriptionCard implements AfterViewInit, OnDestroy {
+  @Input({ required: true }) email!: string;
   @Input({ required: true }) publicKey!: string;
   @Input({ required: true }) amount!: number;
   @Output() tokenized = new EventEmitter<{ token: string; device?: string }>();
@@ -75,7 +76,7 @@ export class SubscriptionCard implements AfterViewInit, OnDestroy {
       const controller = await mp
         .bricks()
         .create('cardPayment', 'trovio-subscription-card', {
-          initialization: { amount: this.amount },
+          initialization: { amount: this.amount, payer: { email: this.email } },
           customization: { paymentMethods: { maxInstallments: 1 } },
           callbacks: {
             onReady: () => this.ready.set(true),

@@ -2831,7 +2831,6 @@ test("unmatched event retries after the remote subscription becomes visible; che
           },
           body: JSON.stringify({
             planId: "crecimiento",
-            payerEmail: "user@example.test",
             monthlyClp: 1000,
             recurringConsent: true,
             ...body,
@@ -2842,7 +2841,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
   for (const patch of [
     { monthlyClp: 1 },
     { recurringConsent: false },
-    { payerEmail: "bad" },
+    { payerEmail: "different@example.test" },
     { amount: 0 },
     { cardNumber: "invalid" },
   ])
@@ -2861,7 +2860,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
   );
   assert.equal((await dispatchOutbox(service)).failed, 1);
   assert.equal(await post({}), 200);
-  assert.equal(mp.payer, "user@example.test");
+  assert.equal(mp.payer, actors.vendor.email);
   mp.add(1);
   await query("UPDATE findi.auto_outbox SET available_at=now()");
   assert.equal((await dispatchOutbox(service)).sent, 1);

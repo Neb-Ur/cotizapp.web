@@ -13,7 +13,6 @@ for (const mode of ['guest', 'account', 'card']) {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.name));
       const email = 'fixture@example.test';
-      const payer = account ? email : 'payer@example.test';
       const id = 'local-billing';
       const user = {
         localId: id,
@@ -74,7 +73,8 @@ for (const mode of ['guest', 'account', 'card']) {
           return route.fulfill({
             contentType: 'text/javascript',
             body: `
-    window.MercadoPago=class {bricks(){return {create:async(type,id,{callbacks})=>{
+    window.MercadoPago=class {bricks(){return {create:async(type,id,{callbacks,initialization})=>{
+      if(initialization.payer.email!=="fixture@example.test") throw Error("Unexpected payer");
       const button=document.createElement('button');button.textContent='Simular tokenización';
       button.onclick=()=>{callbacks.onSubmit({token:'fixture-generated-token',payer:{},unexpected:'ignored'});callbacks.onSubmit({token:'fixture-generated-token'})};
       document.getElementById(id).append(button);callbacks.onReady();return {unmount:()=>button.remove()}
@@ -141,7 +141,7 @@ for (const mode of ['guest', 'account', 'card']) {
             status: embedded ? 'authorized' : 'pending',
             planId: plan.id,
             amount: 1000,
-            payerEmail: payer,
+            payerEmail: email,
           };
           return ok({
             subscription,
@@ -178,17 +178,13 @@ for (const mode of ['guest', 'account', 'card']) {
         .click({ timeout: 10000 });
       await page.getByRole('button', { name: 'Contratar plan' }).click();
       const consent = page.getByRole('checkbox', { name: /Acepto el cobro/ });
-      await expect(consent).toBeDisabled();
-      await page.getByLabel('Correo del pagador').fill(payer);
-      await expect(
-        page.getByText(/Usa el correo del titular/),
-      ).toBeVisible();
+      await expect(page.getByLabel('Correo del pagador')).toHaveCount(0);
+      await expect(consent).toBeEnabled();
       await consent.check();
       if (embedded) {
         await page.getByRole('button', { name: 'Volver', exact: true }).click();
         await page.getByRole('button', { name: 'Contratar plan' }).click();
         await expect(consent).not.toBeChecked();
-        await page.getByLabel('Correo del pagador').fill(payer);
         await consent.check();
       }
       expect(requests).toHaveLength(0);
@@ -216,7 +212,6 @@ for (const mode of ['guest', 'account', 'card']) {
           planId: 'crecimiento',
           monthlyClp: 1000,
           recurringConsent: true,
-          payerEmail: payer,
           ...(embedded ? { token: 'fixture-generated-token' } : {}),
         },
       ]);

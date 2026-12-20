@@ -532,10 +532,10 @@ async function run(mobile, scenario) {
       await choose(key).click();
       const consent = page.getByRole("checkbox", { name: /Acepto el cobro/ });
       await expect(consent).not.toBeChecked();
-      if (hosted) await expect(consent).toBeDisabled();
-      await page.getByLabel("Correo del pagador").fill(email);
+      await expect(consent).toBeEnabled();
+      await expect(page.getByLabel("Correo del pagador")).toHaveCount(0);
       const name = hosted
-        ? "Autorizar en Mercado Pago"
+        ? "Abrir Mercado Pago para pagar"
         : "Token " + prices[key];
       if (!hosted) await expect(btn(name)).toHaveCount(0);
       await consent.check();
@@ -572,7 +572,6 @@ async function run(mobile, scenario) {
     const body = {
       planId: first,
       monthlyClp: prices[first],
-      payerEmail: email,
       recurringConsent: true,
     };
     await page.goto(origin + "/login?next=%2Fmi-negocio");

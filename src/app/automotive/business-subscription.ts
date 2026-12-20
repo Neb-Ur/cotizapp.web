@@ -8,7 +8,6 @@ import {
   signal,
   OnInit,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
 import { SubscriptionCard } from './subscription-card';
@@ -23,7 +22,7 @@ import {
 @Component({
   selector: 'app-business-subscription',
   standalone: true,
-  imports: [CommonModule, FormsModule, SellerPlans, SubscriptionCard],
+  imports: [CommonModule, SellerPlans, SubscriptionCard],
   template: `
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
@@ -165,30 +164,14 @@ import {
               El cobro se repite cada mes hasta que canceles. Puedes cancelar en
               Mi negocio y conservar el período pagado.
             </p>
-            <label
-              >Correo del pagador
-              <input
-                type="email"
-                required
-                maxlength="160"
-                autocomplete="email"
-                [ngModel]="payerEmail()"
-                (ngModelChange)="payerEmail.set($event); consent.set(false)"
-                [readonly]="d.subscription?.status === 'pending'"
-              />
-            </label>
-            <p class="muted">
-              Usa el correo del titular del medio de pago. Puede ser distinto del de Trovio.
-            </p>
             @if (d.subscription?.status === 'pending') {
               <p>
-                Para cambiar el correo o pagar con tarjeta aquí, cancela primero la solicitud pendiente y espera la confirmación.
+                Para pagar con tarjeta aquí, cancela primero la solicitud pendiente y espera la confirmación.
               </p>
             }
             <label
               ><input
                 type="checkbox"
-                [disabled]="!validPayer()"
                 [checked]="consent()"
                 (change)="consent.set($any($event.target).checked)"
               />
@@ -202,6 +185,7 @@ import {
                 <subscription-card
                   [publicKey]="selected.publicKey"
                   [amount]="selected.monthlyClp"
+                  [email]="client.user()?.email || ''"
                   (tokenized)="startBilling(selected, $event)"
                 />
               }
@@ -238,7 +222,6 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
       nextPayment?: string;
       settlementPending?: boolean;
       reviewRequired?: boolean;
-      payerEmail?: string;
     } | null;
   }>();
   readonly editable = input.required<boolean>();
@@ -277,13 +260,8 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
   }
   selection = signal<SellerPlan | null>(null);
   consent = signal(false);
-  payerEmail = signal('');
-  validPayer() {
-    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(this.payerEmail().trim());
-  }
   selectBilling(plan: SellerPlan) {
     if (this.data()?.subscription?.settlementPending) return;
-    this.payerEmail.set(this.data()?.subscription?.payerEmail || '');
     this.consent.set(false);
     this.selection.set(plan);
   }
@@ -294,7 +272,6 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
     if (
       !this.canEdit() ||
       this.data()?.subscription?.settlementPending ||
-      !this.validPayer() ||
       !this.consent() ||
       this.selection() !== plan
     )
@@ -311,7 +288,6 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
             planId: plan.id,
             monthlyClp: plan.monthlyClp,
             recurringConsent: true,
-            payerEmail: this.payerEmail().trim(),
             ...card,
           },
           true,
