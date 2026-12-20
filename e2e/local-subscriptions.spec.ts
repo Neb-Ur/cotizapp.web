@@ -181,7 +181,7 @@ for (const mode of ['guest', 'account', 'card']) {
       await expect(consent).toBeDisabled();
       await page.getByLabel('Correo del pagador').fill(payer);
       await expect(
-        page.getByText(/Si usas una cuenta de Mercado Pago/),
+        page.getByText(/Usa el correo del titular/),
       ).toBeVisible();
       await consent.check();
       if (embedded) {
