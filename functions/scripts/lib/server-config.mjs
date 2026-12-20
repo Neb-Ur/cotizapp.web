@@ -57,3 +57,17 @@ export function preserveServerConfig(existing, project, requestedSql) {
       config[key] = existing[key] || defaults[key];
   return config;
 }
+
+// Bootstrap reconciliation for existing contracts without enabling checkout.
+export function initializeMerchant(config, collector, application) {
+  if (collector === undefined && application === undefined) return;
+  for (const [key, value] of [
+    ["TROVIO_MP_COLLECTOR", collector],
+    ["TROVIO_MP_APPLICATION", application],
+  ]) {
+    if (!/^[1-9][0-9]{0,19}$/.test(value) || (config[key] && config[key] !== value))
+      throw new Error("INVALID_OR_CONFLICTING_MERCHANT");
+  }
+  config.TROVIO_MP_COLLECTOR = collector;
+  config.TROVIO_MP_APPLICATION = application;
+}

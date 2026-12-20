@@ -284,3 +284,25 @@ it('blocks plan selection and card entry until cancelled charges settle', () => 
   selector.subscription.settlementPending = false;
   expect(selector.selectable('profesional')).toBe(true);
 });
+
+it('only prompts for payment authorization when the pending plan is available', () => {
+  const client = TestBed.inject(AutoClient);
+  page.data.set({
+    ...page.data(),
+    sellerPlan: { id: 'gratis', name: 'Gratis', activeCount: 0, activeLimit: 50 },
+    subscription: { planId: 'crecimiento', status: 'pending' },
+  });
+  for (const available of [false, true]) {
+    client.config.set({
+      ...client.config(),
+      sellerPlans: [{ id: 'crecimiento', available, monthlyClp: 1000, activeLimit: 250 }],
+    });
+    fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector('.seller-plan-usage').textContent;
+    expect(text.includes('Falta autorizar')).toBe(available);
+    expect(text.includes('temporalmente deshabilitado')).toBe(!available);
+    expect(text).toContain('Actualizar estado del pago');
+    expect(text).toContain('Cancelar solicitud');
+    expect(text).not.toContain('cancela la renovación');
+  }
+});

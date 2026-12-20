@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { preserveServerConfig } from "../functions/scripts/lib/server-config.mjs";
+import { initializeMerchant, preserveServerConfig } from "../functions/scripts/lib/server-config.mjs";
 
 const root = new URL("../", import.meta.url);
 const readJson = (path) =>
@@ -161,4 +161,20 @@ test("push validates without deploying and local releases preserve config before
     assert.ok(index > last, stage);
     last = index;
   }
+});
+
+test("local merchant initialization requires a complete matching pair and leaves checkout off", () => {
+  const config = { TROVIO_MP_MODE: "off" };
+  initializeMerchant(config);
+  assert.throws(() => initializeMerchant(config, "123"));
+  assert.throws(() => initializeMerchant(config, "123", "invalid"));
+  assert.deepEqual(config, { TROVIO_MP_MODE: "off" });
+  initializeMerchant(config, "123", "456");
+  assert.throws(() => initializeMerchant(config, "789", "456"));
+  assert.throws(() => initializeMerchant(config, "123", "789"));
+  assert.deepEqual(config, {
+    TROVIO_MP_MODE: "off",
+    TROVIO_MP_COLLECTOR: "123",
+    TROVIO_MP_APPLICATION: "456",
+  });
 });

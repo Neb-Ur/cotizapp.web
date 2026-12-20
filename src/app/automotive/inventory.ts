@@ -133,7 +133,12 @@ import {
               <p>
                 Suscripción {{ subscriptionStatus(subscription.status) }}.
                 @if (subscription.status === 'pending') {
-                  Falta autorizar el medio de pago en Mercado Pago.
+                  @if (planAvailable(subscription.planId)) {
+                    Falta autorizar el medio de pago en Mercado Pago.
+                  } @else {
+                    El pago de este plan está temporalmente deshabilitado.
+                    Puedes actualizar el estado o cancelar la solicitud.
+                  }
                 }
                 @if (
                   subscription.status === 'authorized' &&
@@ -204,6 +209,7 @@ import {
             }
             @if (
               d.subscription &&
+              d.subscription.status !== 'pending' &&
               (d.subscription.status !== 'cancelled' || plan.id !== 'gratis')
             ) {
               <p class="muted">
@@ -1700,6 +1706,11 @@ export class InventoryPage extends AsyncPage implements OnInit {
       )
         void this.updateBilling();
     });
+  }
+  planAvailable(id: string): boolean {
+    return !!this.client.config()?.sellerPlans?.some(
+      (plan: SellerPlan) => plan.id === id && plan.available,
+    );
   }
   subscriptionStatus(status: string) {
     return (
