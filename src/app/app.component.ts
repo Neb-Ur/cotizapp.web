@@ -75,7 +75,7 @@ import { RequestFeedback } from './automotive/request-feedback';
           </svg>
         </button>
         <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"
-          ><img src="/assets/trovio-mark.svg?v=2" width="44" height="44" alt="" /></a
+          ><img src="/assets/trovio-mark.svg?v=3" width="44" height="44" alt="" /></a
         >
         <span class="header-location">Repuestos en Chile</span>
         <nav class="desktop-nav" aria-label="Navegación principal">
@@ -104,7 +104,7 @@ import { RequestFeedback } from './automotive/request-feedback';
             routerLink="/"
             aria-label="Trovio, inicio"
             (click)="menu.set(false)"
-            ><img src="/assets/trovio-mark.svg?v=2" width="44" height="44" alt="" /></a
+            ><img src="/assets/trovio-mark.svg?v=3" width="44" height="44" alt="" /></a
           >
           <button
             type="button"
@@ -182,7 +182,7 @@ import { RequestFeedback } from './automotive/request-feedback';
     <footer class="site-footer" [attr.inert]="menu() ? '' : null">
       <div class="container footer-grid">
         <div>
-          <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"><img src="/assets/trovio-mark.svg?v=2" width="44" height="44" alt="" /></a>
+          <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"><img src="/assets/trovio-mark.svg?v=3" width="44" height="44" alt="" /></a>
           <p>
             Más oportunidades para tu auto.<br />Repuestos, autos donantes y
             negocios de Chile.
