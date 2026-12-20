@@ -137,7 +137,7 @@ El cierre del enlace y la confirmación de los cobros son independientes. Mientr
 
 ### Reintento de un enlace cancelado sin cobros
 
-Esta excepción cubre enlaces vencidos o cancelados anticipadamente sin autorización observada, períodos ni indicios de pago. Deben transcurrir al menos diez minutos desde la cancelación y debe constar otra revisión al menos cinco minutos después del cierre. Estos tiempos son una precaución operativa de Trovio, sin garantía de liquidación del proveedor.
+Esta excepción cubre enlaces vencidos o cancelados anticipadamente sin autorización observada, períodos ni indicios de pago. La cancelación manual de un enlace pendiente inicia la verificación de inmediato. Si las comprobaciones son satisfactorias, se puede volver a contratar sin espera fija. Si falla una consulta, se conserva la cancelación en revisión.
 
 Se exige cancelación confirmada, fecha de modificación correspondiente al cierre, métodos de pago nulos, resumen sin actividad, búsqueda completa de cobros sin resultados y búsqueda independiente de pagos por referencia externa sin resultados. Se vuelve a consultar el contrato y se repite la validación antes de permitir una nueva reserva. Un pago detectado, resultados incompletos o un fallo de red impiden la nueva contratación. En una cancelación anticipada se exige además un envío registrado y una fecha de creación que coincida con el consentimiento local con una tolerancia de un minuto. Si se observó autorización o pausa, se mantiene la conciliación habitual.
 

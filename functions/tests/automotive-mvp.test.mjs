@@ -3975,7 +3975,6 @@ for (const automatic of [true, false])
       await blocked({ consentAt: ago(60) });
       await blocked({ dispatchState: "prepared" });
     }
-    await blocked({ checkedAt: expiredAt });
     await blocked({ paymentState: "pending" });
     mp.remote.payment_method_id = "account_money";
     await blocked();
@@ -3989,10 +3988,21 @@ for (const automatic of [true, false])
       (await service.billing.refresh(previous)).settlementPending,
       false,
     );
-    await query(
-      "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb) WHERE id='store'",
-      [previous],
-    );
+    if (automatic) {
+      await query(
+        "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb) WHERE id='store'",
+        [previous],
+      );
+    } else {
+      Object.assign(mp.remote, {
+        status: "pending",
+        date_created: prior.consentAt,
+        last_modified: new Date().toISOString(),
+      });
+      const cancelled = await service.refreshSubscription(actors.vendor, true);
+      assert.equal(cancelled.subscription.status, "cancelled");
+      assert.equal(!!cancelled.subscription.settlementPending, false);
+    }
     mp.nextRemote = {
       ...mp.remote,
       status: "pending",
@@ -4006,5 +4016,5 @@ for (const automatic of [true, false])
     );
     assert.equal(result.subscription.status, "pending");
     assert.equal(mp.posts, 2);
-    assert.equal(mp.puts, 0);
+    assert.equal(mp.puts, automatic ? 0 : 1);
   });

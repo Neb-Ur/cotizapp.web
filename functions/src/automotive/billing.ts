@@ -727,7 +727,7 @@ export class MercadoPagoBilling {
       expectedTotal === 0 &&
       !notifiedPayment &&
       !Object.keys(periods).length &&
-      (await this.verifyUnpaidCheckout(subscription, remote));
+      (await this.verifyUnpaidCheckout({ ...updated, cancelledAt }, remote));
     const reconciled =
       complete &&
       offset === expectedTotal &&
@@ -798,12 +798,6 @@ export class MercadoPagoBilling {
         created <= closed
       )
     )
-      return false;
-    // Require a separate post-cancellation observation and a cooling-off period.
-    if (!(
-      Date.now() - closed >= 10 * 60_000 &&
-      Date.parse(s.checkedAt) >= closed + 5 * 60_000
-    ))
       return false;
     const unchanged = (r: any) =>
       r.status === 'cancelled' &&
@@ -876,7 +870,15 @@ export class MercadoPagoBilling {
         409,
       );
     this.validRemote(subscription, remote);
-    return this.closeRemote(subscription, remote);
+    const closed = await this.closeRemote(subscription, remote);
+    if (closed.template || closed.authorizationObserved || subscription.status !== 'pending')
+      return closed;
+    // Keep the confirmed cancellation even if a payment lookup is unavailable.
+    try {
+      return await this.refresh(closed);
+    } catch {
+      return closed;
+    }
   }
   private async closeRemote(
     subscription: Subscription,
