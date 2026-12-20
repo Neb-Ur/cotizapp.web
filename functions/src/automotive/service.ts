@@ -1981,8 +1981,27 @@ export class AutoService {
       year: 'numeric',
     });
     const currentMonth = month.format(now);
+    const parts = month.formatToParts(now);
+    const year = Number(parts.find((p) => p.type === 'year')?.value);
+    const index = Number(parts.find((p) => p.type === 'month')?.value) - 1;
+    const labels = new Intl.DateTimeFormat('es-CL', {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'America/Santiago',
+    });
+    const series = Array.from({ length: 12 }, (_, i) => {
+      const date = Date.UTC(year, index - 11 + i, 15);
+      return {
+        key: month.format(date),
+        label: labels.format(date),
+        amount: 0,
+        count: 0,
+      };
+    });
+    const buckets = new Map(series.map((item) => [item.key, item]));
     return {
       asOf: new Date(now).toISOString(),
+      series,
       stores: rows.map(({ contract, history, ...store }) => {
         const sub: Subscription | undefined = contract;
         const periods = Object.values(sub?.periods ?? {});
@@ -2005,9 +2024,14 @@ export class AutoService {
               period.state === 'approved' &&
               Number.isFinite(period.debit) &&
               period.debit <= now &&
-              month.format(period.debit) === currentMonth
-            )
-              collected += item.amount;
+              Number.isFinite(item.amount)
+            ) {
+              const bucket = buckets.get(month.format(period.debit));
+              if (!bucket) continue;
+              bucket.amount += item.amount;
+              bucket.count++;
+              if (bucket.key === currentMonth) collected += item.amount;
+            }
         }
         return {
           ...store,

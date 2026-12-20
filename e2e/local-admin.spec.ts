@@ -86,6 +86,26 @@ test('admin dashboard filters and moderates businesses', async ({
       return ok({
         asOf: new Date().toISOString(),
         reports: [],
+        series: Array.from({ length: 12 }, (_, i) => ({
+          key: String(i),
+          label:
+            [
+              'ene',
+              'feb',
+              'mar',
+              'abr',
+              'may',
+              'jun',
+              'jul',
+              'ago',
+              'sept',
+              'oct',
+              'nov',
+              'dic',
+            ][i] + ' 2026',
+          amount: [0, 0, 0, 0, 0, 0, 1000, 2200, 1000, 3300, 2100, 1100][i],
+          count: [0, 0, 0, 0, 0, 0, 1, 2, 1, 3, 2, 1][i],
+        })),
         stores: [
           {
             id: 'a',
@@ -114,9 +134,18 @@ test('admin dashboard filters and moderates businesses', async ({
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
 
   await expect(page.locator('.summary')).toContainText('$1.100 CLP');
+  await expect(page.locator('.scale')).toContainText('$3.300 CLP');
   await page.getByRole('button', { name: /Períodos vencidos/ }).click();
   await expect(page.locator('article')).toHaveCount(0);
   await page.getByRole('button', { name: /Vencen en 7 días/ }).click();
+  await expect(page.locator('.column')).toHaveCount(6);
+  await page.getByLabel('Período del gráfico').selectOption('12');
+  await page.getByRole('button', { name: 'Cantidad' }).click();
+  await page.locator('.column').nth(9).click();
+  await expect(page.locator('.reading')).toContainText('3 cobros');
+  await page.getByRole('button', { name: 'Monto' }).click();
+  await expect(page.locator('.reading')).toContainText('$3.300 CLP');
+  await page.locator('summary').click();
   page.on('dialog', (d) => d.accept('Prueba local'));
   await page.getByRole('button', { name: 'Deshabilitar negocio' }).click();
   await page

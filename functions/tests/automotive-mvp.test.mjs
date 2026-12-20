@@ -4042,6 +4042,12 @@ test("admin dashboard separates paid access, expiry, historical receipts and pri
   assert.equal(result.billing.plan,"Profesional");
   assert.equal(result.billing.soon,true);
   assert.equal(result.billing.collected,2100);
+  const {series} = await service.adminOverview(actors.admin);
+  assert.equal(series.length,12);
+  assert.equal(series.at(-1).amount,2100);
+  assert.equal(series.at(-1).count,2);
+  assert.equal(new Set(series.map(m => m.key)).size,12);
+  assert.equal(series[0].amount,0);
   assert.equal(result.billing.amount,1100);
   assert.ok(!JSON.stringify(result).includes("hidden@example.test"));
   await save({...contract, paidUntil:undefined, periods:{one:{...approved,until:new Date(now-1000).toISOString()}}});
