@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, signal } from '@angular/core';
 
 export interface SellerPlan {
   id: string;
@@ -25,48 +25,125 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
   selector: 'seller-plans',
   standalone: true,
   template: `
-    <div class="seller-plan-grid">
-      @for (plan of plans; track plan.id) {
-        <article
-          class="seller-plan-card"
-          [class.available-plan]="plan.available"
-        >
-          <span class="pill">{{
-            manage && plan.id === currentPlanId
-              ? 'Plan actual'
-              : !plan.available
-                ? 'Próximamente'
-                : manage && subscription?.settlementPending && plan.id !== 'gratis'
-                  ? 'En revisión'
-                  : 'Disponible'
-          }}</span>
-          <h3>{{ plan.name }}</h3>
-          <p class="seller-plan-price">
-            {{ money(plan.monthlyClp) }} <small>/ mes</small>
-          </p>
-          <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
-          @if (manage && plan.id !== 'gratis' && plan.available) {
-            <button
-              type="button"
-              class="button secondary full"
-              [disabled]="disabled || !selectable(plan.id)"
-              (click)="choose.emit(plan)"
+    <section
+      class="plan-carousel"
+      aria-label="Planes para vendedores"
+      aria-roledescription="carrusel"
+      (keydown.arrowleft)="move(trackEl, active() - 1); $event.preventDefault()"
+      (keydown.arrowright)="
+        move(trackEl, active() + 1); $event.preventDefault()
+      "
+    >
+      <div
+        #trackEl
+        class="seller-plan-grid"
+        tabindex="0"
+        aria-label="Usa las flechas para recorrer los planes"
+        (scroll)="sync(trackEl)"
+      >
+        @for (plan of plans; track plan.id) {
+          <article
+            class="seller-plan-card"
+            aria-roledescription="diapositiva"
+            [attr.aria-label]="
+              plan.name + ', ' + ($index + 1) + ' de ' + plans.length
+            "
+            [class.current-plan]="manage && plan.id === currentPlanId"
+            [class.available-plan]="plan.available"
+          >
+            <span class="pill">{{
+              manage && plan.id === currentPlanId
+                ? 'Plan actual'
+                : !plan.available
+                  ? 'Próximamente'
+                  : manage &&
+                      subscription?.settlementPending &&
+                      plan.id !== 'gratis'
+                    ? 'En revisión'
+                    : 'Disponible'
+            }}</span>
+            <h3>{{ plan.name }}</h3>
+            <p class="seller-plan-price">
+              {{ money(plan.monthlyClp) }} <small>/ mes</small>
+            </p>
+            <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
+            @if (manage && plan.id !== 'gratis' && plan.available) {
+              <button
+                type="button"
+                class="button secondary full"
+                [disabled]="disabled || !selectable(plan.id)"
+                [attr.tabindex]="$index === active() ? 0 : -1"
+                (click)="choose.emit(plan)"
+              >
+                {{
+                  subscription?.planId === plan.id &&
+                  subscription?.status === 'pending'
+                    ? 'Continuar pago'
+                    : subscription?.planId === plan.id &&
+                        subscription?.status === 'cancelled' &&
+                        selectable(plan.id)
+                      ? 'Reintentar pago'
+                      : 'Contratar plan'
+                }}
+              </button>
+            }
+          </article>
+        }
+      </div>
+      @if (plans.length > 1) {
+        <div class="plan-nav">
+          <button
+            type="button"
+            class="arrow"
+            aria-label="Plan anterior"
+            (click)="move(trackEl, active() - 1)"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
             >
-              {{
-                subscription?.planId === plan.id &&
-                subscription?.status === 'pending'
-                  ? 'Continuar pago'
-                  : subscription?.planId === plan.id &&
-                      subscription?.status === 'cancelled' &&
-                      selectable(plan.id)
-                    ? 'Reintentar pago'
-                    : 'Contratar plan'
-              }}
-            </button>
-          }
-        </article>
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <div class="steps">
+            @for (plan of plans; track plan.id) {
+              <button
+                type="button"
+                [attr.aria-label]="'Ver plan ' + plan.name"
+                [attr.aria-pressed]="$index === active()"
+                (click)="move(trackEl, $index)"
+              ></button>
+            }
+          </div>
+          <span aria-live="polite" aria-atomic="true"
+            >{{ active() + 1 }} de {{ plans.length }}</span
+          >
+          <button
+            type="button"
+            class="arrow"
+            aria-label="Plan siguiente"
+            (click)="move(trackEl, active() + 1)"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
       }
-    </div>
+    </section>
     <p class="muted">
       Precios de prueba del piloto. Crecimiento y Profesional corresponden a
       cobros mensuales mediante Mercado Pago, cuando esté habilitado. El cupo se
@@ -89,6 +166,26 @@ export class SellerPlans {
     settlementPending?: boolean;
   } | null = null;
   @Output() choose = new EventEmitter<SellerPlan>();
+  active = signal(0);
+  move(track: HTMLElement, index: number) {
+    const count = this.plans.length;
+    if (count < 2) return;
+    if (track.contains(document.activeElement)) track.focus({ preventScroll: true });
+    const target = (index + count) % count;
+    track.scrollTo({ left: target * track.clientWidth });
+  }
+  sync(track: HTMLElement) {
+    if (track.clientWidth)
+      this.active.set(
+        Math.max(
+          0,
+          Math.min(
+            this.plans.length - 1,
+            Math.round(track.scrollLeft / track.clientWidth),
+          ),
+        ),
+      );
+  }
   selectable(planId: string) {
     return (
       !this.subscription ||

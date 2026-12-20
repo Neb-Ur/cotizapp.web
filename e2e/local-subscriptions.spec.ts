@@ -176,6 +176,8 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       await page
         .getByRole('link', { name: 'Suscripción', exact: true })
         .click({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Plan siguiente' }).click();
+      await expect(page.locator('.plan-nav')).toContainText('2 de 2');
       await page.getByRole('button', { name: 'Contratar plan' }).click();
       const consent = page.getByRole('checkbox', { name: /Acepto el cobro/ });
       await expect(page.getByLabel('Correo del pagador')).toHaveCount(0);

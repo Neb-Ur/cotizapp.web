@@ -68,6 +68,21 @@ test('registration shows free signup and keeps proposed paid plans informational
   await page.goto('/registro');
   const cards = page.locator('.seller-plan-card');
   await expect(cards).toHaveCount(3);
+  const nav = page.locator('.plan-nav');
+  await page.getByRole('button', { name: 'Plan siguiente' }).click();
+  await expect(nav).toContainText('2 de 3');
+  await expect(cards.nth(1)).toBeInViewport({ ratio: 0.95 });
+  await page.keyboard.press('ArrowRight');
+  await expect(nav).toContainText('3 de 3');
+  await page.getByRole('button', { name: 'Ver plan Gratis' }).click();
+  await expect(nav).toContainText('1 de 3');
+  await page.getByRole('button', { name: 'Plan anterior' }).click();
+  await expect(nav).toContainText('3 de 3');
+  await expect(cards.nth(2)).toBeInViewport({ ratio: 0.95 });
+  await page
+    .locator('.seller-plan-grid')
+    .evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
+  await expect(nav).toContainText('1 de 3');
   await expect(cards.nth(0)).toContainText('50 piezas activas');
   await expect(cards.nth(1)).toContainText('CLP 1.000');
   await expect(cards.nth(1)).toContainText('250 piezas activas');
