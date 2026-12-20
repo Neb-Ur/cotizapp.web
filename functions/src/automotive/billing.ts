@@ -22,6 +22,7 @@ export type Subscription = {
   attemptedAt?: string;
   legacyUntil?: string;
   settlementPending?: boolean;
+  authorizationObserved?: boolean;
   legacyReview?: boolean;
   cancelledAt?: string;
   expiredAt?: string;
@@ -401,6 +402,19 @@ export class MercadoPagoBilling {
     });
     return this.withCheckout(subscription, remote);
   }
+  private authorizationObserved(s: Subscription, remote: any) {
+    return (
+      s.authorizationObserved ||
+      s.status === 'authorized' ||
+      s.status === 'paused' ||
+      remote.status === 'authorized' ||
+      remote.status === 'paused' ||
+      !!remote.card_id ||
+      !!remote.payment_method_id ||
+      !!remote.payment_method_id_secondary ||
+      undefined
+    );
+  }
   private withCheckout(subscription: Subscription, remote: any): Subscription {
     this.validRemote(subscription, remote);
     let checkout: URL | undefined;
@@ -430,6 +444,7 @@ export class MercadoPagoBilling {
     return {
       ...subscription,
       remoteId: remote.id as string,
+      authorizationObserved: this.authorizationObserved(subscription, remote),
       checkoutUrl:
         remote.status === 'pending'
           ? 'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=' +
@@ -705,21 +720,20 @@ export class MercadoPagoBilling {
           Date.parse(cancelledAt) &&
         Date.parse(p.until) >= Date.parse(cancelledAt),
     );
-    // Only the scheduler's expired hosted links qualify. A manual cancellation,
-    // an uncertain POST or any invoice always follows the normal settlement path.
-    const expiredWithoutPayment =
+    // An empty invoice page alone never releases a cancelled contract.
+    const closedWithoutPayment =
       complete &&
       offset === 0 &&
       expectedTotal === 0 &&
       !notifiedPayment &&
       !Object.keys(periods).length &&
-      (await this.verifyExpiredCheckout(subscription, remote));
+      (await this.verifyUnpaidCheckout(subscription, remote));
     const reconciled =
       complete &&
       offset === expectedTotal &&
       (remote.summarized?.pending_charge_quantity == null ||
         remote.summarized.pending_charge_quantity === 0) &&
-      (covered || expiredWithoutPayment) &&
+      (covered || closedWithoutPayment) &&
       [...listed].every(
         (id) =>
           terminal.has(id) || (periods[id] && periods[id].state !== 'partial'),
@@ -754,10 +768,11 @@ export class MercadoPagoBilling {
       checkedAt: new Date().toISOString(),
     };
   }
-  private async verifyExpiredCheckout(s: Subscription, remote: any) {
+  private async verifyUnpaidCheckout(s: Subscription, remote: any) {
     if (
-      !s.expiredAt ||
-      s.expiredAt !== s.cancelledAt ||
+      !s.cancelledAt ||
+      (s.expiredAt !== undefined && s.expiredAt !== s.cancelledAt) ||
+      s.authorizationObserved ||
       s.status !== 'cancelled' ||
       s.template ||
       s.paymentState ||
@@ -769,17 +784,31 @@ export class MercadoPagoBilling {
       !s.checkedAt
     )
       return false;
-    const expired = Date.parse(s.expiredAt);
+    const closed = Date.parse(s.cancelledAt);
+    // For early cancellations, match the original hosted reservation to the
+    // provider creation time. Do not infer automatic expiry or reset the clock.
+    const created = Date.parse(remote.date_created);
+    if (s.expiredAt) {
+      if (!(created <= closed - 30 * 60_000)) return false;
+    } else if (
+      s.dispatchState !== 'claimed' ||
+      !s.consentAt ||
+      !(
+        Math.abs(created - Date.parse(s.consentAt)) <= 60_000 &&
+        created <= closed
+      )
+    )
+      return false;
     // Require a separate post-cancellation observation and a cooling-off period.
     if (!(
-      Date.now() - expired >= 10 * 60_000 &&
-      Date.parse(s.checkedAt) >= expired + 5 * 60_000
+      Date.now() - closed >= 10 * 60_000 &&
+      Date.parse(s.checkedAt) >= closed + 5 * 60_000
     ))
       return false;
     const unchanged = (r: any) =>
       r.status === 'cancelled' &&
-      Math.abs(Date.parse(r.last_modified) - expired) <= 60_000 &&
-      Date.parse(r.date_created) <= expired - 30 * 60_000 &&
+      Math.abs(Date.parse(r.last_modified) - closed) <= 60_000 &&
+      Date.parse(r.date_created) === created &&
       r.payment_method_id === null &&
       r.payment_method_id_secondary === null &&
       !r.card_id &&
@@ -873,6 +902,9 @@ export class MercadoPagoBilling {
     // or a null card cannot rule out a delayed account-money debit.
     return {
       ...known,
+      authorizationObserved:
+        this.authorizationObserved(known, remote) ||
+        this.authorizationObserved(known, result),
       status: 'cancelled',
       cancelledAt: new Date(Date.now()).toISOString(),
       settlementPending: true,

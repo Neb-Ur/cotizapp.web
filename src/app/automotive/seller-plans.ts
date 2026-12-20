@@ -31,7 +31,13 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
           [class.available-plan]="plan.available"
         >
           <span class="pill">{{
-            plan.available ? 'Disponible' : 'Próximamente'
+            manage && plan.id === currentPlanId
+              ? 'Plan actual'
+              : !plan.available
+                ? 'Próximamente'
+                : manage && subscription?.settlementPending && plan.id !== 'gratis'
+                  ? 'En revisión'
+                  : 'Disponible'
           }}</span>
           <h3>{{ plan.name }}</h3>
           <p class="seller-plan-price">

@@ -338,6 +338,9 @@ it('explains expiry and only offers retry after settlement', async () => {
     fixture.detectChanges();
     const panel = fixture.nativeElement.querySelector('.seller-plan-usage');
     expect(panel.textContent).toContain('La solicitud venció');
+    expect(panel.textContent.includes('En revisión')).toBe(settlementPending);
+    expect(panel.textContent.includes('Estamos comprobando si hubo cobros')).toBe(settlementPending);
+    expect(fixture.nativeElement.textContent).not.toContain('Estado de suscripción actualizado.');
     expect(panel.textContent.includes('Reintentar pago')).toBe(!settlementPending);
     expect(panel.querySelector('seller-plans button').disabled).toBe(settlementPending);
   }

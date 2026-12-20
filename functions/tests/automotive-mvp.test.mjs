@@ -3897,85 +3897,97 @@ test("legacy pending checkout authorized during charge search is never expired",
   );
 });
 
-test("only a confirmed automatic expiry with two empty payment sources allows a hosted retry", async (t) => {
-  const { service, actors, query } = await fixture(t),
-    mp = provider(service);
-  await service.startSubscription(actors.vendor, "crecimiento");
-  const prior = (
-    await query("SELECT auto_private FROM findi.stores WHERE id='store'")
-  ).rows[0].auto_private.subscription;
-  const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
-  const expiredAt = ago(15);
-  Object.assign(mp.remote, {
-    status: "cancelled",
-    last_modified: expiredAt,
-    date_created: ago(55),
-    payment_method_id: null,
-    payment_method_id_secondary: null,
-    summarized: {
-      charged_quantity: null,
-      pending_charge_quantity: null,
-      charged_amount: null,
-      pending_charge_amount: null,
-      last_charged_date: null,
-      last_charged_amount: null,
-    },
-  });
-  const previous = {
-    ...prior,
-    consentAt: ago(55),
-    status: "cancelled",
-    expiredAt,
-    cancelledAt: expiredAt,
-    checkedAt: ago(5),
-    settlementPending: true,
-  };
-  const request = service.billing.request.bind(service.billing);
-  let payments = { paging: { total: 0 }, results: [] };
-  service.billing.request = async (path, ...args) => {
-    if (path.startsWith("/v1/payments/search?")) {
+for (const automatic of [true, false])
+  test(`confirmed ${automatic ? "expiry" : "early cancellation"} requires two empty payment sources before retry`, async (t) => {
+    const { service, actors, query } = await fixture(t),
+      mp = provider(service);
+    await service.startSubscription(actors.vendor, "crecimiento");
+    const prior = (
+      await query("SELECT auto_private FROM findi.stores WHERE id='store'")
+    ).rows[0].auto_private.subscription;
+    const ago = (minutes) =>
+      new Date(Date.now() - minutes * 60000).toISOString();
+    const expiredAt = ago(15);
+    const created = ago(automatic ? 55 : 32);
+    Object.assign(mp.remote, {
+      status: "cancelled",
+      last_modified: expiredAt,
+      date_created: created,
+      payment_method_id: null,
+      payment_method_id_secondary: null,
+      summarized: {
+        charged_quantity: null,
+        pending_charge_quantity: null,
+        charged_amount: null,
+        pending_charge_amount: null,
+        last_charged_date: null,
+        last_charged_amount: null,
+      },
+    });
+    const previous = {
+      ...prior,
+      consentAt: created,
+      status: "cancelled",
+      expiredAt: automatic ? expiredAt : undefined,
+      cancelledAt: expiredAt,
+      checkedAt: ago(5),
+      settlementPending: true,
+    };
+    const request = service.billing.request.bind(service.billing);
+    let payments = { paging: { total: 0 }, results: [] };
+    service.billing.request = async (path, ...args) => {
+      if (path.startsWith("/v1/payments/search?")) {
+        assert.equal(
+          new URLSearchParams(path.split("?")[1]).get("external_reference"),
+          prior.reference,
+        );
+        return payments;
+      }
+      return request(path, ...args);
+    };
+    const blocked = async (extra = {}) =>
       assert.equal(
-        new URLSearchParams(path.split("?")[1]).get("external_reference"),
-        prior.reference,
+        (await service.billing.refresh({ ...previous, ...extra }))
+          .settlementPending,
+        true,
       );
-      return payments;
+    await blocked({ expiredAt: ago(11) });
+    await blocked({ authorizationObserved: true });
+    if (!automatic) {
+      await blocked({ consentAt: undefined });
+      await blocked({ consentAt: ago(60) });
+      await blocked({ dispatchState: "prepared" });
     }
-    return request(path, ...args);
-  };
-  const blocked = async (extra = {}) =>
+    await blocked({ checkedAt: expiredAt });
+    await blocked({ paymentState: "pending" });
+    mp.remote.payment_method_id = "account_money";
+    await blocked();
+    mp.remote.payment_method_id = null;
+    payments = { paging: { total: 1 }, results: [{ status: "in_process" }] };
+    await blocked();
+    payments = { results: [] };
+    await blocked();
+    payments = { paging: { total: 0 }, results: [] };
     assert.equal(
-      (await service.billing.refresh({ ...previous, ...extra }))
-        .settlementPending,
-      true,
+      (await service.billing.refresh(previous)).settlementPending,
+      false,
     );
-  await blocked({ expiredAt: undefined });
-  await blocked({ checkedAt: expiredAt });
-  await blocked({ paymentState: "pending" });
-  mp.remote.payment_method_id = "account_money";
-  await blocked();
-  mp.remote.payment_method_id = null;
-  payments = { paging: { total: 1 }, results: [{ status: "in_process" }] };
-  await blocked();
-  payments = { results: [] };
-  await blocked();
-  payments = { paging: { total: 0 }, results: [] };
-  assert.equal(
-    (await service.billing.refresh(previous)).settlementPending,
-    false,
-  );
-  await query(
-    "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb) WHERE id='store'",
-    [previous],
-  );
-  mp.nextRemote = {
-    ...mp.remote,
-    status: "pending",
-    id: "sub2",
-    init_point:
-      "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=sub2",
-  };
-  const result = await service.startSubscription(actors.vendor, "crecimiento");
-  assert.equal(result.subscription.status, "pending");
-  assert.equal(mp.posts, 2);
-  assert.equal(mp.puts, 0);
-});
+    await query(
+      "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb) WHERE id='store'",
+      [previous],
+    );
+    mp.nextRemote = {
+      ...mp.remote,
+      status: "pending",
+      id: "sub2",
+      init_point:
+        "https://www.mercadopago.cl/subscriptions/checkout?preapproval_id=sub2",
+    };
+    const result = await service.startSubscription(
+      actors.vendor,
+      "crecimiento",
+    );
+    assert.equal(result.subscription.status, "pending");
+    assert.equal(mp.posts, 2);
+    assert.equal(mp.puts, 0);
+  });

@@ -706,6 +706,8 @@ export class AutoService {
             ...current,
             cancelledAt: next.cancelledAt,
             expiredAt: next.expiredAt ?? current.expiredAt,
+            authorizationObserved:
+              current.authorizationObserved || next.authorizationObserved,
             settlementPending: true,
             status: 'cancelled',
             checkoutUrl: undefined,

@@ -821,10 +821,8 @@ async function run(mobile, scenario) {
     Date.now = () => Date.parse(activeBefore.paidUntil) + 1000;
     await page.reload();
     await plan("gratis");
-    await page
-      .getByText("Estado de suscripción actualizado.")
-      .first()
-      .waitFor();
+    await expect(usage).toContainText("Estamos comprobando si hubo cobros");
+    await expect(choose(first)).toBeDisabled();
     const token = randomUUID();
     mp.issued.add(token);
     assert.equal(await post({ ...body, token }, 409), "BILLING_ALREADY_EXISTS");

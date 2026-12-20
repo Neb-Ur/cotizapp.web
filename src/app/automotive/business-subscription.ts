@@ -94,8 +94,9 @@ import {
               confirmado.
             }
             @if (subscription.settlementPending && plan.id === 'gratis') {
-              Estamos verificando los últimos cobros antes de habilitar otro
-              plan. Actualiza el estado o contacta a soporte.
+              Estamos comprobando si hubo cobros en Mercado Pago. La revisión es
+              automática y puede tardar varios minutos. Si el bloqueo continúa,
+              contacta a soporte.
             }
             @if (subscription.reviewRequired) {
               Tu solicitud requiere revisión de soporte. No vuelvas a pagar
@@ -331,9 +332,10 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
   async updateBilling() {
     this.selection.set(null);
     await this.task(async () => {
-      await this.client.request('/inventory/billing/refresh', 'POST', {}, true);
+      const result = await this.client.request('/inventory/billing/refresh', 'POST', {}, true);
       await this.reload();
-      this.notice.set('Estado de suscripción actualizado.');
+      if (!result?.subscription?.settlementPending)
+        this.notice.set('Estado de suscripción actualizado.');
     });
   }
   async cancelBilling() {
