@@ -82,7 +82,7 @@ export function paidMonthEnd(value: string) {
 export interface BillingConfig {
   collector: string;
   application: string;
-  mode: 'off' | 'hosted' | 'card';
+  mode: 'off' | 'hosted' | 'card' | 'both';
   publicKey?: string;
   templates?: Partial<Record<PaidPlan['id'], string>>;
 }
@@ -103,7 +103,7 @@ export class MercadoPagoBilling {
       c.collector &&
       c.application &&
       (c.mode === 'hosted' ||
-        (c.mode === 'card' &&
+        ((c.mode === 'card' || c.mode === 'both') &&
           c.publicKey &&
           c.publicKey !== this.accessToken &&
           c.templates?.[plan.id]))

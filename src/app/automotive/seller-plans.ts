@@ -7,6 +7,7 @@ export interface SellerPlan {
   monthlyClp: number;
   available: boolean;
   publicKey?: string;
+  hosted?: boolean;
 }
 export interface SellerPlanUsage extends SellerPlan {
   activeCount: number;
@@ -96,7 +97,7 @@ export class SellerPlans {
         this.currentPlanId === 'gratis') ||
       (this.subscription.planId === planId &&
         this.subscription.status === 'pending' &&
-        !this.plans.find((p) => p.id === planId)?.publicKey)
+        this.plans.some((p) => p.id === planId && (!p.publicKey || p.hosted)))
     );
   }
   moneyNumber(value: number) {

@@ -52,7 +52,7 @@ for (const mode of ['guest', 'account', 'card']) {
         activeLimit: 250,
         monthlyClp: 1000,
         available: true,
-        ...(embedded ? { publicKey: 'fixture' } : {}),
+        ...(embedded ? { publicKey: 'fixture', hosted: true } : {}),
       };
       const requests: object[] = [];
       let subscription: object | null = null;
@@ -194,7 +194,7 @@ for (const mode of ['guest', 'account', 'card']) {
       expect(requests).toHaveLength(0);
       await page
         .getByRole('button', {
-          name: embedded ? 'Simular tokenización' : 'Autorizar en Mercado Pago',
+          name: embedded ? 'Simular tokenización' : 'Abrir Mercado Pago para pagar',
         })
         .click();
       if (!embedded) {

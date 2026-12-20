@@ -24,6 +24,19 @@ if(process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_HOSTED ==
     throw Error('MP_WEBHOOK_NOT_DEPLOYED');
   config.TROVIO_MP_MODE = 'hosted';
 }
+if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_PUBLIC_KEY) {
+  const key = process.env.REQUESTED_MP_PUBLIC_KEY;
+  const growth = process.env.REQUESTED_MP_GROWTH_PLAN;
+  const pro = process.env.REQUESTED_MP_PRO_PLAN;
+  if (!/^APP_USR-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(key) ||
+      ![growth, pro].every(id => /^[a-f0-9]{32}$/.test(id)) || growth === pro ||
+      existing.TROVIO_MP_WEBHOOK_ENABLED !== 'true' || !existing.TROVIO_MP_APPLICATION ||
+      !existing.TROVIO_MP_COLLECTOR) throw Error('INVALID_MP_CONFIG');
+  Object.assign(config, {
+    TROVIO_MP_MODE: 'both', TROVIO_MP_PUBLIC_KEY: key,
+    TROVIO_MP_GROWTH_PLAN: growth, TROVIO_MP_PRO_PLAN: pro,
+  });
+}
 if(process.env.GITHUB_SHA)config.TROVIO_RELEASE=process.env.GITHUB_SHA;
 await writeFile(new URL('../.env',import.meta.url),Object.entries(config).map(([key,value])=>`${key}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600});
 console.log(`Preserving server storage configuration: USE_SQL_DATABASE=${config.USE_SQL_DATABASE}`);

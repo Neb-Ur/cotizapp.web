@@ -2556,6 +2556,23 @@ test("uncertain POST cannot be repeated or locally cancelled, delayed recovery s
   await service.refreshSubscription(actors.vendor, true);
   assert.equal(mp.puts, 1);
 });
+test("both methods keep card checkout inside Trovio and redirect only for wallet", async (t) => {
+  for (const card of [true, false]) {
+    const { service, actors } = await fixture(t);
+    const mp = provider(service, {
+      ...merchant, mode: "both", publicKey: "fixture-public",
+      templates: { profesional: "template", crecimiento: "growth" },
+    });
+    const plan = service.sellerPlans().find(p => p.id === "profesional");
+    assert.equal(plan.hosted, true);
+    assert.equal(plan.publicKey, "fixture-public");
+    const result = await service.startSubscription(actors.vendor,
+      card ? "profesional" : "crecimiento", card ? { token: randomUUID() } : undefined);
+    assert.equal(Boolean(result.checkoutUrl), !card);
+    assert.equal(Boolean(mp.card), card);
+  }
+});
+
 test("card plan, explicit rejection, token reuse, lost response and recovery", async (t) => {
   const { service, actors, query } = await fixture(t);
   const mp = provider(service, {

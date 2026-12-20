@@ -26,6 +26,7 @@ function billingProvider() {
           !!process.env.TROVIO_MP_WEBHOOK_SECRET &&
           process.env.TROVIO_MP_WEBHOOK_SECRET !== 'disabled' &&
           (process.env.TROVIO_MP_MODE === 'card' ||
+            process.env.TROVIO_MP_MODE === 'both' ||
             process.env.TROVIO_MP_MODE === 'hosted')
             ? process.env.TROVIO_MP_MODE
             : 'off',

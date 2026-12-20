@@ -178,13 +178,11 @@ import {
               />
             </label>
             <p class="muted">
-              Si usas una cuenta de Mercado Pago, indica su correo. Si continúas
-              como invitado, usa el mismo correo al pagar. Puede ser distinto
-              del de Trovio.
+              Usa el correo del titular del medio de pago. Puede ser distinto del de Trovio.
             </p>
             @if (d.subscription?.status === 'pending') {
               <p>
-                Para cambiar el correo, cancela primero la solicitud pendiente.
+                Para cambiar el correo o pagar con tarjeta aquí, cancela primero la solicitud pendiente y espera la confirmación.
               </p>
             }
             <label
@@ -197,7 +195,9 @@ import {
               Acepto el cobro mensual automático de CLP
               {{ selected.monthlyClp.toLocaleString('es-CL') }}.</label
             >
-            @if (selected.publicKey) {
+            @if (selected.publicKey && d.subscription?.status !== 'pending') {
+              <h3>Tarjeta de débito o crédito</h3>
+              <p>Paga aquí sin cuenta ni aplicación de Mercado Pago. Tu tarjeta debe admitir cobros mensuales.</p>
               @if (consent()) {
                 <subscription-card
                   [publicKey]="selected.publicKey"
@@ -205,13 +205,14 @@ import {
                   (tokenized)="startBilling(selected, $event)"
                 />
               }
-            } @else {
+            }
+            @if (!selected.publicKey || selected.hosted) {
               <button
                 class="button"
                 [disabled]="!consent() || busy()"
                 (click)="startBilling(selected)"
               >
-                Autorizar en Mercado Pago
+                Abrir Mercado Pago para pagar
               </button>
             }
             <button class="text-link" (click)="selection.set(null)">
@@ -321,7 +322,7 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
         await this.reload().catch(() => {});
         throw error;
       }
-      if (result.checkoutUrl && !this.destroyRef.destroyed)
+      if (!card && result.checkoutUrl && !this.destroyRef.destroyed)
         window.location.assign(result.checkoutUrl);
       else {
         await this.reload();

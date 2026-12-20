@@ -657,8 +657,8 @@ export class AutoService {
       available: plan.id === 'gratis' || !!this.billing?.enabled(plan),
       ...(plan.id !== 'gratis' &&
       this.billing?.enabled(plan) &&
-      this.billing.config.mode === 'card'
-        ? { publicKey: this.billing.config.publicKey }
+      ['card', 'both'].includes(this.billing.config.mode)
+        ? { publicKey: this.billing.config.publicKey, hosted: this.billing.config.mode === 'both' }
         : {}),
     }));
   }
@@ -777,7 +777,7 @@ export class AutoService {
         503,
       );
     const owned = await this.owner(a);
-    if (billing.config.mode === 'card') {
+    if (billing.config.mode === 'card' || (billing.config.mode === 'both' && card)) {
       requireFields(
         typeof card?.token === 'string' &&
           /^[a-zA-Z0-9_-]{16,128}$/.test(card.token) &&
