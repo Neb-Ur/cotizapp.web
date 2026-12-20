@@ -24,6 +24,7 @@ export type Subscription = {
   settlementPending?: boolean;
   legacyReview?: boolean;
   cancelledAt?: string;
+  expiredAt?: string;
   periods?: Record<
     string,
     {
@@ -54,6 +55,7 @@ export function publicSubscription(subscription?: Subscription) {
     paidUntil,
     checkedAt,
     amount: subscription.amount,
+    expiredAt: subscription.expiredAt,
     payerEmail:
       subscription.status === 'pending' ? subscription.payerEmail : undefined,
     nextPayment: subscription.nextPayment,
@@ -442,6 +444,7 @@ export class MercadoPagoBilling {
   async refresh(
     subscription: Subscription,
     notifiedPayment?: string,
+    expirePending = false,
   ): Promise<Subscription> {
     if (!subscription.remoteId) return subscription;
     const remote = await this.request(
@@ -539,7 +542,7 @@ export class MercadoPagoBilling {
           candidates.set(id, date);
       }
       offset += page.results.length;
-      const total = Number(page.paging?.total);
+      const total = page.paging?.total;
       if (expectedTotal === undefined) expectedTotal = total;
       if (
         !Number.isSafeInteger(total) ||
@@ -668,6 +671,30 @@ export class MercadoPagoBilling {
           throw Error('BILLING_INCOMPLETE_PAYMENT');
       }
     }
+    if (
+      expirePending &&
+      subscription.status === 'pending' &&
+      !subscription.template &&
+      !subscription.paidUntil &&
+      !subscription.paymentState &&
+      !subscription.legacyUntil &&
+      !Object.keys(periods).length &&
+      complete &&
+      offset === 0 &&
+      expectedTotal === 0 &&
+      this.abandoned(subscription, remote)
+    ) {
+      // Re-read after the payment search. Never use manual cancellation here:
+      // it may also cancel an authorized renewal.
+      const latestRemote = await this.request(
+        '/preapproval/' + encodeURIComponent(subscription.remoteId),
+      );
+      this.validRemote(subscription, latestRemote);
+      if (!this.abandoned(subscription, latestRemote))
+        return this.refresh(subscription);
+      const closed = await this.closeRemote(subscription, latestRemote);
+      return { ...closed, expiredAt: closed.cancelledAt };
+    }
     // A missing invoice (including an empty search) is not a negative receipt.
     const summaryCount = remote.summarized?.charged_quantity;
     // A complete-looking old page cannot settle the cycle at cancellation.
@@ -718,6 +745,26 @@ export class MercadoPagoBilling {
       checkedAt: new Date().toISOString(),
     };
   }
+  private abandoned(subscription: Subscription, remote: any) {
+    const cutoff = Date.now() - 30 * 60_000;
+    const summary = remote.summarized;
+    const created = remote.date_created ?? subscription.consentAt;
+    return (
+      remote.status === 'pending' &&
+      typeof created === 'string' &&
+      Date.parse(created) <= cutoff &&
+      (!subscription.consentAt ||
+        Date.parse(subscription.consentAt) <= cutoff) &&
+      !remote.card_id &&
+      !remote.payment_method_id &&
+      !summary?.last_charged_date &&
+      [
+        summary?.charged_amount,
+        summary?.charged_quantity,
+        summary?.pending_charge_quantity,
+      ].every((value) => value == null || value === 0)
+    );
+  }
   async cancel(subscription: Subscription): Promise<Subscription> {
     const remote = subscription.remoteId
       ? await this.request(
@@ -731,6 +778,12 @@ export class MercadoPagoBilling {
         409,
       );
     this.validRemote(subscription, remote);
+    return this.closeRemote(subscription, remote);
+  }
+  private async closeRemote(
+    subscription: Subscription,
+    remote: any,
+  ): Promise<Subscription> {
     const known = { ...subscription, remoteId: remote.id };
     const result =
       remote.status === 'cancelled'

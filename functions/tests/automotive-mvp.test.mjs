@@ -3818,3 +3818,68 @@ for (const adminFirst of [true, false])
       assert.equal(mp.posts, 1);
     },
   );
+
+test("expiration verifies an idle checkout, retries outages and preserves late payments", async (t) => {
+  const { service, actors, query } = await fixture(t),
+    mp = provider(service);
+  await service.startSubscription(actors.vendor, "crecimiento");
+  const age = (minutes) =>
+    query(
+      "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription,consentAt}',to_jsonb($1::text)) WHERE id='store'",
+      [new Date(Date.now() - minutes * 60000).toISOString()],
+    );
+  await age(29);
+  await service.syncSubscriptions();
+  await age(31);
+  mp.fail = true;
+  await service.syncSubscriptions();
+  mp.fail = false;
+  mp.total = 1;
+  await service.syncSubscriptions();
+  mp.total = 0;
+  mp.remote.payment_method_id = "account_money";
+  await service.syncSubscriptions();
+  delete mp.remote.payment_method_id;
+  assert.equal(mp.puts, 0);
+  await service.syncSubscriptions();
+  await service.syncSubscriptions();
+  assert.equal(mp.puts, 1);
+  const { subscription } = await service.inventory(actors.vendor);
+  assert.equal(subscription.status, "cancelled");
+  assert.ok(subscription.expiredAt);
+  assert.equal(subscription.settlementPending, true);
+  await assert.rejects(
+    service.startSubscription(actors.vendor, "crecimiento"),
+    { code: "BILLING_ALREADY_EXISTS" },
+  );
+  mp.add(1);
+  mp.total = 1;
+  await service.syncSubscriptions();
+  assert.equal(
+    (await service.inventory(actors.vendor)).sellerPlan.id,
+    "crecimiento",
+  );
+});
+
+test("legacy pending checkout authorized during charge search is never expired", async (t) => {
+  const { service, actors, query } = await fixture(t),
+    mp = provider(service);
+  await service.startSubscription(actors.vendor, "crecimiento");
+  await query(
+    "UPDATE findi.stores SET auto_private=auto_private #- '{subscription,consentAt}' WHERE id='store'",
+  );
+  mp.remote.date_created = timeAgo(1);
+  const request = service.billing.request.bind(service.billing);
+  service.billing.request = async (path, ...args) => {
+    const result = await request(path, ...args);
+    if (path.startsWith("/authorized_payments/search"))
+      mp.remote.status = "authorized";
+    return result;
+  };
+  await service.syncSubscriptions();
+  assert.equal(mp.puts, 0);
+  assert.equal(
+    (await service.inventory(actors.vendor)).subscription.status,
+    "authorized",
+  );
+});

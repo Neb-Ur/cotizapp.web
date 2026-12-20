@@ -49,7 +49,11 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
                 subscription?.planId === plan.id &&
                 subscription?.status === 'pending'
                   ? 'Continuar pago'
-                  : 'Contratar plan'
+                  : subscription?.planId === plan.id &&
+                      subscription?.status === 'cancelled' &&
+                      selectable(plan.id)
+                    ? 'Reintentar pago'
+                    : 'Contratar plan'
               }}
             </button>
           }

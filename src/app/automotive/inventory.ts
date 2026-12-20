@@ -131,10 +131,16 @@ import {
             }
             @if (d.subscription; as subscription) {
               <p>
-                Suscripción {{ subscriptionStatus(subscription.status) }}.
+                @if (subscription.expiredAt && plan.id === 'gratis') {
+                  La solicitud venció después de 30 minutos sin autorización.
+                  Sigues con el plan Gratis.
+                } @else {
+                  Suscripción {{ subscriptionStatus(subscription.status) }}.
+                }
                 @if (subscription.status === 'pending') {
                   @if (planAvailable(subscription.planId)) {
                     Falta autorizar el medio de pago en Mercado Pago.
+                    Si no lo autorizas en 30 minutos, la solicitud vencerá automáticamente.
                   } @else {
                     El pago de este plan está temporalmente deshabilitado.
                     Puedes actualizar el estado o cancelar la solicitud.
@@ -168,7 +174,10 @@ import {
                   confirmado.
                 }
                 @if (subscription.settlementPending && plan.id === 'gratis') {
-                  La renovación está cancelada. Estamos verificando los últimos
+                  @if (!subscription.expiredAt) {
+                    La renovación está cancelada.
+                  }
+                  Estamos verificando los últimos
                   cobros antes de habilitar otro plan. Actualiza el estado o
                   contacta a soporte.
                 }
@@ -217,7 +226,7 @@ import {
                 termine el período pagado. Tus piezas se conservan.
               </p>
             }
-            <details [open]="billingReturn">
+            <details [open]="billingReturn || !!d.subscription?.expiredAt">
               <summary>Ver planes y cómo se calcula el cupo</summary>
               @if (client.config()?.sellerPlans; as plans) {
                 <seller-plans

@@ -124,3 +124,13 @@ Los casos del servidor se ejecutan con PostgreSQL en memoria mediante PGlite. Lo
 Se corrigieron dos problemas de fixtures durante el desarrollo. El vendedor simulado debe figurar activo y la clave pública de prueba debe diferir del token simulado. Una prueba explícita comprueba que una clave pública idéntica al token deshabilita el formulario. No se exponen secretos ni se guardan trazas reales de tarjetas.
 
 **Pendientes de verificación externa**. Identidad del vendedor, habilitación específica de la aplicación, mínimos de Suscripciones, credenciales y planes del entorno de prueba, firma real y reintentos del simulador, invitado y usuario registrado en el proveedor, tarjetas y tokenización reales, validación del emisor, pagos y renovaciones efectivos, duración y capacidad del proceso programado en producción. Los casos sintéticos no demuestran estos puntos.
+
+## Vencimiento de solicitudes sin autorización
+
+Cada cinco minutos, `automotiveMaintenance` revisa hasta 30 contratos en orden de último intento. El resto del mantenimiento conserva su frecuencia de 15 minutos. La revisión puede tardar más de un ciclo si hay varias tandas o el proveedor falla.
+
+Una reserva que nunca salió de Trovio puede cerrarse a los 30 minutos. Si el envío llegó a iniciarse, un error de red o una búsqueda sin resultados deja el intento en recuperación. El proceso nunca repite la creación del contrato.
+
+Para un enlace pendiente, el plazo se cuenta desde la fecha más reciente entre la creación en Mercado Pago y el consentimiento local. Se verifica el contrato, se exige una búsqueda completa sin cobros y se vuelve a leer el contrato antes de cancelar. Una autorización, un método de pago o actividad de cobro detienen la expiración. Se registra el vencimiento cuando el proveedor confirma la cancelación.
+
+El cierre del enlace y la confirmación de los cobros son independientes. Mientras exista incertidumbre, el contrato cancelado aparece en la revisión administrativa y se sigue consultando. Una búsqueda vacía por sí sola no permite volver a cobrar. Si se acredita un pago tardío, se conserva el período pagado. El botón de reintento requiere que el plan esté habilitado y no haya riesgo de duplicación.

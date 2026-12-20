@@ -705,6 +705,7 @@ export class AutoService {
           next = {
             ...current,
             cancelledAt: next.cancelledAt,
+            expiredAt: next.expiredAt ?? current.expiredAt,
             settlementPending: true,
             status: 'cancelled',
             checkoutUrl: undefined,
@@ -855,12 +856,23 @@ export class AutoService {
             409,
           );
       }
-      if (prior?.remoteId) {
+      if (prior) {
         const { remoteId, reference, amount, planId, periods, template } =
           prior;
         store.auto_private.billingHistory = [
           ...(store.auto_private.billingHistory || []),
-          { remoteId, reference, amount, planId, periods, template },
+          {
+            remoteId,
+            reference,
+            amount,
+            planId,
+            periods,
+            template,
+            paymentState: prior.paymentState,
+            consentAt: prior.consentAt,
+            expiredAt: prior.expiredAt,
+            cancelledAt: prior.cancelledAt,
+          },
         ];
       }
       const reserved: Subscription = {
@@ -897,6 +909,7 @@ export class AutoService {
           ...attempt,
           status: 'cancelled',
           paymentState: 'rejected',
+          cancelledAt: new Date().toISOString(),
         });
       throw e;
     }
@@ -1089,7 +1102,7 @@ export class AutoService {
       // Late reversals are recorded against the original contract, never the new quota.
       const archived = await this.one(
         `SELECT id,h FROM findi.stores CROSS JOIN LATERAL jsonb_array_elements(auto_private->'billingHistory') h
-        WHERE h->>'remoteId'=$1 OR h->>'reference'=$2 OR (h->'periods') ? $3`,
+        WHERE h->>'remoteId' IS NOT NULL AND (h->>'remoteId'=$1 OR h->>'reference'=$2 OR (h->'periods') ? $3)`,
         params,
       );
       if (
@@ -1151,10 +1164,39 @@ export class AutoService {
     for (const row of stores) {
       const prior: Subscription = row.auto_private.subscription;
       try {
+        if (
+          prior.status === 'creating' &&
+          prior.dispatchState === 'prepared' &&
+          !prior.remoteId &&
+          prior.consentAt &&
+          Date.parse(prior.consentAt) <= Date.parse(cutoff) - 30 * 60_000
+        ) {
+          await this.commitBilling(
+            row.id,
+            prior,
+            {
+              ...prior,
+              status: 'cancelled',
+              dispatchState: 'abandoned',
+              expiredAt: cutoff,
+              cancelledAt: cutoff,
+            },
+            'abandon',
+          );
+          continue;
+        }
         const next = prior.remoteId
-          ? await billing.refresh(prior)
+          ? await billing.refresh(prior, undefined, true)
           : await billing.recover(prior);
-        if (next) await this.commitBilling(row.id, prior, next);
+        if (next)
+          await this.commitBilling(
+            row.id,
+            prior,
+            next,
+            prior.status === 'pending' && next.expiredAt
+              ? 'cancel'
+              : 'evidence',
+          );
       } catch {
         console.warn('Mercado Pago subscription synchronization failed');
       }

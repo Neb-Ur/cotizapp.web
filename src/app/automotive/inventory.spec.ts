@@ -306,3 +306,23 @@ it('only prompts for payment authorization when the pending plan is available', 
     expect(text).not.toContain('cancela la renovación');
   }
 });
+
+it('explains expiry and only offers retry after settlement', () => {
+  const client = TestBed.inject(AutoClient);
+  client.config.set({
+    ...client.config(),
+    sellerPlans: [{ id: 'crecimiento', available: true, monthlyClp: 1000, activeLimit: 250 }],
+  });
+  for (const settlementPending of [true, false]) {
+    page.data.set({
+      ...page.data(),
+      sellerPlan: { id: 'gratis', name: 'Gratis', activeCount: 0, activeLimit: 50 },
+      subscription: { planId: 'crecimiento', status: 'cancelled', expiredAt: new Date().toISOString(), settlementPending },
+    });
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('.seller-plan-usage');
+    expect(panel.textContent).toContain('La solicitud venció');
+    expect(panel.textContent.includes('Reintentar pago')).toBe(!settlementPending);
+    expect(panel.querySelector('seller-plans button').disabled).toBe(settlementPending);
+  }
+});

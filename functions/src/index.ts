@@ -88,15 +88,20 @@ export const api = onRequest(
 export const automotiveMaintenance = onSchedule(
   {
     region: 'southamerica-east1',
-    schedule: 'every 15 minutes',
+    schedule: '*/5 * * * *',
+    timeoutSeconds: 270,
     timeZone: 'America/Santiago',
     memory: '512MiB',
     maxInstances: 1,
     secrets,
   },
-  async () => {
+  async (event) => {
     const service = new AutoService(await sqlPool(), billingProvider());
-    await maintenance(service);
-    await service.syncSubscriptions();
+    try {
+      await service.syncSubscriptions();
+    } finally {
+      if (new Date(event.scheduleTime).getUTCMinutes() % 15 === 0)
+        await maintenance(service);
+    }
   },
 );
