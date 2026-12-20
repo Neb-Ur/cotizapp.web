@@ -1,0 +1,134 @@
+import { test, expect } from '@playwright/test';
+
+test('admin dashboard filters and moderates businesses', async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  expect(['127.0.0.1', 'localhost']).toContain(new URL(origin).hostname);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.name));
+  const email = 'fixture@example.test';
+  const id = 'local-billing';
+  const user = {
+    localId: id,
+    email,
+    emailVerified: true,
+    providerUserInfo: [{ providerId: 'password', email }],
+  };
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const jwt =
+    encode({ alg: 'none' }) +
+    '.' +
+    encode({
+      user_id: id,
+      sub: id,
+      iat: now,
+      exp: now + 3600,
+      auth_time: now,
+      email,
+      email_verified: true,
+      firebase: { sign_in_provider: 'password' },
+    }) +
+    '.';
+  let state = 'activo';
+  await page.addInitScript(() => {
+    localStorage.setItem('trovio.analytics', 'no');
+    Object.assign(window, {
+      __FIREBASE_CONFIG__: {
+        apiKey: 'local-only',
+        projectId: 'demo-test',
+        authDomain: 'localhost',
+      },
+      __FIREBASE_AUTH_EMULATOR_URL__: location.origin,
+    });
+  });
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    const path = url.pathname;
+    if (path.endsWith('accounts:signInWithPassword'))
+      return route.fulfill({
+        json: {
+          ...user,
+          idToken: jwt,
+          refreshToken: 'local-only',
+          expiresIn: '3600',
+        },
+      });
+    if (path.endsWith('accounts:lookup'))
+      return route.fulfill({ json: { users: [user] } });
+    const ok = (data: unknown) => route.fulfill({ json: { ok: true, data } });
+
+    if (path === '/api/auto/config')
+      return ok({
+        sellerPlans: [],
+        vehicles: [],
+        makes: [],
+        communes: [],
+        suggestions: {},
+        systems: [],
+      });
+    if (path === '/api/auto/account')
+      return ok({
+        admin: true,
+        verified: true,
+        accepted: true,
+        status: 'activo',
+      });
+    if (path === '/api/auto/admin/stores/a') {
+      state = route.request().postDataJSON().state;
+      return ok({ saved: true });
+    }
+    if (path === '/api/auto/admin')
+      return ok({
+        asOf: new Date().toISOString(),
+        reports: [],
+        stores: [
+          {
+            id: 'a',
+            auto_profile: {},
+            auto_private: {},
+            auto_status: state,
+            auto_verified_at: '2026-01-01',
+            business_name: 'Local A',
+            business_type: 'desarmaduria',
+            billing: {
+              plan: 'Profesional',
+              amount: 1100,
+              collected: 1100,
+              soon: true,
+            },
+          },
+        ],
+      });
+    return route.continue();
+  });
+  await page.goto('/login?next=%2Fadmin');
+  await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
+  await page
+    .getByLabel('Contraseña', { exact: true })
+    .fill('local-fixture-only');
+  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+
+  await expect(page.locator('.summary')).toContainText('$1.100 CLP');
+  await page.getByRole('button', { name: /Períodos vencidos/ }).click();
+  await expect(page.locator('article')).toHaveCount(0);
+  await page.getByRole('button', { name: /Vencen en 7 días/ }).click();
+  page.on('dialog', (d) => d.accept('Prueba local'));
+  await page.getByRole('button', { name: 'Deshabilitar negocio' }).click();
+  await page
+    .getByRole('button', { name: 'Habilitar negocio', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: 'Deshabilitar negocio' }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});

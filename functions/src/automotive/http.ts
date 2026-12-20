@@ -149,6 +149,7 @@ export function createAutoApp(
           );
         if (
           profile &&
+          profile.role !== 'admin' &&
           decoded.email_verified &&
           profile.email !== decoded.email
         ) {
@@ -161,7 +162,10 @@ export function createAutoApp(
           uid: decoded.uid,
           email: decoded.email!,
           verified: decoded.email_verified === true,
-          admin: profile?.role === 'admin',
+          admin:
+            profile?.role === 'admin' &&
+            decoded.email_verified === true &&
+            profile.email.toLowerCase() === decoded.email?.toLowerCase(),
           profile,
           secondFactor: decoded.firebase?.sign_in_second_factor,
         };

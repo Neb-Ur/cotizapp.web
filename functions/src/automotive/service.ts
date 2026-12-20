@@ -658,7 +658,10 @@ export class AutoService {
       ...(plan.id !== 'gratis' &&
       this.billing?.enabled(plan) &&
       ['card', 'both'].includes(this.billing.config.mode)
-        ? { publicKey: this.billing.config.publicKey, hosted: this.billing.config.mode === 'both' }
+        ? {
+            publicKey: this.billing.config.publicKey,
+            hosted: this.billing.config.mode === 'both',
+          }
         : {}),
     }));
   }
@@ -777,7 +780,10 @@ export class AutoService {
         503,
       );
     const owned = await this.owner(a);
-    if (billing.config.mode === 'card' || (billing.config.mode === 'both' && card)) {
+    if (
+      billing.config.mode === 'card' ||
+      (billing.config.mode === 'both' && card)
+    ) {
       requireFields(
         typeof card?.token === 'string' &&
           /^[a-zA-Z0-9_-]{16,128}$/.test(card.token) &&
@@ -1960,13 +1966,69 @@ export class AutoService {
     });
   }
   async adminOverview(a: Actor) {
+    if (!a.admin)
+      problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
     await this.audit(a, 'admin_overview', 'businesses');
+    const rows = (
+      await this.pool.query(
+        "SELECT s.auto_private->'subscription' AS contract,s.auto_private->'billingHistory' AS history,s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
+      )
+    ).rows;
+    const now = Date.now();
+    const month = new Intl.DateTimeFormat('es-CL', {
+      timeZone: 'America/Santiago',
+      month: '2-digit',
+      year: 'numeric',
+    });
+    const currentMonth = month.format(now);
     return {
-      stores: (
-        await this.pool.query(
-          "SELECT s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
-        )
-      ).rows,
+      asOf: new Date(now).toISOString(),
+      stores: rows.map(({ contract, history, ...store }) => {
+        const sub: Subscription | undefined = contract;
+        const periods = Object.values(sub?.periods ?? {});
+        const ends = periods
+          .filter((p) => ['approved', 'partial'].includes(p.state))
+          .map((p) => Date.parse(p.until))
+          .filter(Number.isFinite);
+        const end = sub?.paidUntil
+          ? Date.parse(sub.paidUntil)
+          : Math.max(...ends);
+        const plan = currentSellerPlan(sub);
+        const paid = plan.id !== 'gratis';
+        let collected = 0;
+        for (const item of [...(history ?? []), sub] as (
+          Subscription | undefined
+        )[]) {
+          if (!item) continue;
+          for (const period of Object.values(item.periods ?? {}))
+            if (
+              period.state === 'approved' &&
+              Number.isFinite(period.debit) &&
+              period.debit <= now &&
+              month.format(period.debit) === currentMonth
+            )
+              collected += item.amount;
+        }
+        return {
+          ...store,
+          billing: {
+            plan: plan.name,
+            requested: SELLER_PLANS.find((p) => p.id === sub?.planId)?.name,
+            amount: paid ? sub!.amount : 0,
+            collected,
+            until: Number.isFinite(end) ? new Date(end).toISOString() : null,
+            soon: paid && end <= now + 7 * 86400000,
+            overdue: Number.isFinite(end) && end <= now && !paid,
+            expired: !!sub?.expiredAt,
+            cancelled: sub?.status === 'cancelled' && !sub.expiredAt,
+            pending: sub?.status === 'pending' || sub?.status === 'creating',
+            review: !!sub && (needsSettlement(sub) || !!sub.legacyReview),
+            status: sub?.status,
+            next: sub?.nextPayment,
+            payment: sub?.paymentState,
+          },
+        };
+      }),
       reports: (
         await this.pool.query(
           'SELECT * FROM findi.auto_reports ORDER BY created_at DESC LIMIT 100',

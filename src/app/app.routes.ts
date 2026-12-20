@@ -19,6 +19,10 @@ const accepted: CanActivateFn = async (route, state) => {
     return router.createUrlTree(['/login'], {
       queryParams: { next: state.url },
     });
+  if (route.data['admin'] && !client.profile()?.verified)
+    return router.createUrlTree(['/verificar-correo'], {
+      queryParams: { next: state.url },
+    });
   if (!client.profile()?.accepted)
     return router.createUrlTree(['/cuenta'], {
       queryParams: { next: state.url },

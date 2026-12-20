@@ -864,6 +864,8 @@ test("historical private attachments stay restricted and retired quote notificat
 test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and retired endpoints", async (t) => {
   const { service, query } = await fixture(t);
   const app = createAutoApp(service, async (token) => {
+    if (token === "unverified") return {uid:"admin",email:"admin@example.test",email_verified:false};
+    if (token === "changed") return {uid:"admin",email:"other@example.test",email_verified:true};
     if (!["buyer", "vendor", "other", "admin"].includes(token))
       throw new Error("invalid");
     return { uid: token, email: `${token}@example.test`, email_verified: true };
@@ -916,6 +918,9 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     ["GET", "/api/auto/admin/quotes/example", "admin", 410],
     ["PUT", "/api/auto/media/solicitud/example/example", "buyer", 410],
     ["GET", "/api/auto/admin", "buyer", 403],
+    ["GET", "/api/auto/admin", "unverified", 403],
+    ["GET", "/api/auto/admin", "changed", 403],
+    ["GET", "/api/auto/admin", "admin", 200],
     ["GET", "/api/auto/account", "forged", 401],
     ["POST", "/api/maestros/buyer/proyectos", "buyer", 410],
   ]) {
@@ -4017,3 +4022,33 @@ for (const automatic of [true, false])
     assert.equal(mp.posts, 2);
     assert.equal(mp.puts, automatic ? 0 : 1);
   });
+
+test("admin dashboard separates paid access, expiry, historical receipts and private data", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const now = Date.now();
+  const until = new Date(now + 86400000).toISOString();
+  const approved = { state: "approved", debit: now, until };
+  const contract = {
+    amount: 1100, planId: "profesional", status: "authorized", paidUntil: until,
+    payerEmail: "hidden@example.test", periods: { one: approved, two: {...approved, state:"refunded"} },
+  };
+  const save = (subscription) => query("UPDATE findi.stores SET auto_private=$1 WHERE id='store'", [
+    {subscription, billingHistory:[{amount:1000,periods:{old:approved}}]},
+  ]);
+  await save(contract);
+  await assert.rejects(service.adminOverview(actors.vendor), {code:"ADMIN_REQUIRED"});
+  const read = async () => (await service.adminOverview(actors.admin)).stores.find(s=>s.id==="store");
+  const result = await read();
+  assert.equal(result.billing.plan,"Profesional");
+  assert.equal(result.billing.soon,true);
+  assert.equal(result.billing.collected,2100);
+  assert.equal(result.billing.amount,1100);
+  assert.ok(!JSON.stringify(result).includes("hidden@example.test"));
+  await save({...contract, paidUntil:undefined, periods:{one:{...approved,until:new Date(now-1000).toISOString()}}});
+  assert.equal((await read()).billing.overdue,true);
+  await save({status:"cancelled",expiredAt:new Date().toISOString()});
+  const {billing}=await read();
+  assert.equal(billing.expired,true);
+  assert.equal(billing.overdue,false);
+  assert.equal(billing.plan,"Gratis");
+});
