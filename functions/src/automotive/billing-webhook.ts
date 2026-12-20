@@ -27,7 +27,7 @@ export function verifiedEvent(req: Request, secret: string) {
     (requestId !== undefined && !/^[a-zA-Z0-9_-]{1,160}$/.test(requestId)) ||
     typeof type !== 'string' ||
     !Object.hasOwn(resources, type) ||
-    (query.has('type') && query.get('type') !== type) ||
+    (query.has('type') && !Object.hasOwn(resources, query.get('type')!)) ||
     (signedId !== undefined &&
       req.body?.data?.id != null &&
       String(req.body.data.id).toLowerCase() !== signedId.toLowerCase()) ||
@@ -49,15 +49,21 @@ export function verifiedEvent(req: Request, secret: string) {
     )
   )
     return;
+  // Mercado Pago's simulator may send different known topics in the URL
+  // and body. Neither topic is signed. Reconcile stored contracts only.
+  const routedId =
+    query.has('type') && query.get('type') !== type
+      ? undefined
+      : signedId?.toLowerCase();
   return {
     type: type as EventType,
-    id: signedId?.toLowerCase(),
+    id: routedId,
     // The topic is an untrusted routing hint, NOT part of MP's signature.
     // Partition replay keys so a misclassified copy cannot consume another topic.
     key: createHash('sha256')
       .update(manifest)
       .update('\0')
-      .update(signedId ? type : 'quarantine')
+      .update(routedId ? type : 'quarantine')
       .digest('hex'),
   };
 }

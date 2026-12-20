@@ -2666,6 +2666,7 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
     rid = "req",
     ts = old,
     type = "subscription_preapproval",
+    queryType = type,
     bad = false,
     extra = "",
   } = {}) {
@@ -2681,7 +2682,7 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
     const r = await fetch(
       base +
         "/api/auto/billing/webhook?type=" +
-        type +
+        queryType +
         (id ? "&data.id=" + id : "") +
         extra,
       {
@@ -2708,6 +2709,8 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
     { body: "other" },
     { extra: "&data.id=SUB" },
     { extra: "&type=payment" },
+    { queryType: "invalid" },
+    { queryType: "subscription_authorized_payment", bad: true },
   ])
     assert.equal(await send(forged), 401);
   const real = service.pool.query;
@@ -2728,6 +2731,15 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
   assert.equal(mp.paths.length, count);
   const queue = (await query("SELECT payload FROM findi.auto_outbox")).rows;
   assert.equal(queue.length, 3);
+  const mixed = { queryType: "subscription_authorized_payment" };
+  assert.equal(await send(mixed), 200);
+  assert.equal(await send(mixed), 200);
+  const quarantined = await query(
+    "SELECT payload FROM findi.auto_outbox WHERE payload->>'kind'='billing_reconcile'",
+  );
+  assert.deepEqual(quarantined.rows.map(row => row.payload), [
+    { kind: "billing_reconcile" }, { kind: "billing_reconcile" },
+  ]);
   assert.deepEqual(
     queue.find((x) => x.payload.kind === "billing_reconcile").payload,
     { kind: "billing_reconcile" },
