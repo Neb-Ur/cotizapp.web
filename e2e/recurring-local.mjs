@@ -479,10 +479,6 @@ async function run(mobile, scenario) {
         .locator(".seller-plan-card")
         .filter({ hasText: names[key] })
         .locator("button");
-    const open = async () => {
-      if (!(await usage.locator("details").evaluate((d) => d.open)))
-        await usage.locator("summary").click();
-    };
     const checkout = "/api/auto/inventory/billing/checkout";
     async function post(body, status) {
       const result = await page.evaluate(
@@ -533,7 +529,6 @@ async function run(mobile, scenario) {
       return json;
     }
     async function buy(key, hosted = false, reject = false) {
-      await open();
       await choose(key).click();
       const consent = page.getByRole("checkbox", { name: /Acepto el cobro/ });
       await expect(consent).not.toBeChecked();
@@ -584,6 +579,11 @@ async function run(mobile, scenario) {
     await page.getByLabel("Correo electrónico", { exact: true }).fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill("fixture-only");
     await btn("Ingresar").click();
+    await expect(page.locator(".inventory-search")).toBeVisible();
+    await expect(usage).toHaveCount(0);
+    await page.getByRole("link", {name: "Suscripción", exact:true}).click();
+    await expect(page.locator(".inventory-search")).toHaveCount(0);
+    await expect(page.locator(".inventory-add")).toHaveCount(0);
     await plan("gratis");
     await post({ ...body, monthlyClp: 1 }, 400);
     await post({ ...body, recurringConsent: false }, 400);
@@ -599,7 +599,7 @@ async function run(mobile, scenario) {
         mp.timeout = true;
         mp.visible = false;
         assert.equal(await post(body, 503), "BILLING_UNAVAILABLE");
-        await page.goto(origin + "/mi-negocio");
+        await page.goto(origin + "/mi-negocio?tab=subscription");
         await plan("gratis");
         await refresh();
         assert.equal((await sub()).status, "creating");
@@ -622,7 +622,6 @@ async function run(mobile, scenario) {
       await refresh();
       await plan("gratis");
       assert.equal((await sub()).settlementPending, true);
-      await open();
       await expect(choose(second)).toBeDisabled();
       assert.equal(
         await post(
@@ -675,7 +674,7 @@ async function run(mobile, scenario) {
     assert(!(await sub()).paidUntil);
     mp.payments[31].transaction_amount = prices[first];
     await webhook("payment", "31");
-    await page.goto(origin + "/mi-negocio");
+    await page.goto(origin + "/mi-negocio?tab=subscription");
     await plan(first);
     const hosted = await sub();
     assert.equal(hosted.periods[31].state, "approved");
@@ -698,7 +697,7 @@ async function run(mobile, scenario) {
     );
     Date.now = () => realNow() + 7400000;
     mp.card();
-    await page.goto(origin + "/mi-negocio");
+    await page.goto(origin + "/mi-negocio?tab=subscription");
     await plan("gratis");
     await buy(first, false, true);
     await expect(usage).toContainText("Cobro rechazado");
@@ -775,7 +774,6 @@ async function run(mobile, scenario) {
     assert.equal((await sub()).status, "cancelled");
     assert.equal((await sub()).paidUntil, renewed.paidUntil);
     await plan(first);
-    await open();
     await expect(choose(second)).toBeDisabled();
     const change = {
       ...body,

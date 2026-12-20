@@ -1,3 +1,5 @@
+import { By } from '@angular/platform-browser';
+import { BusinessSubscription } from './business-subscription';
 import { SellerPlans } from './seller-plans';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, ActivatedRoute } from '@angular/router';
@@ -222,7 +224,13 @@ it('shows the free plan usage and allows saving drafts when active quota is full
     },
   }));
   fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('0 cupos disponibles');
+  expect(fixture.nativeElement.querySelector('.seller-plan-usage')).toBeNull();
+  page.tab = 'subscription';
+  fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('50 de 50 piezas');
+  page.tab = 'inventory';
+  fixture.detectChanges();
   Object.assign(page.batchRows[0], { selected: true, price: 10000 });
   request.mockClear();
   await page.saveBatch(true);
@@ -279,13 +287,17 @@ it('blocks plan selection and card entry until cancelled charges settle', () => 
   };
   expect(selector.selectable('profesional')).toBe(false);
   page.data.set({ ...page.data(), subscription: selector.subscription });
-  page.selectBilling({ id: 'profesional' } as any);
-  expect(page.selection()).toBeNull();
+  page.tab = 'subscription';
+  fixture.detectChanges();
+  const panel = fixture.debugElement.query(By.directive(BusinessSubscription)).componentInstance;
+  panel.selectBilling({ id: 'profesional' } as any);
+  expect(panel.selection()).toBeNull();
   selector.subscription.settlementPending = false;
   expect(selector.selectable('profesional')).toBe(true);
 });
 
 it('only prompts for payment authorization when the pending plan is available', () => {
+  page.tab = 'subscription';
   const client = TestBed.inject(AutoClient);
   page.data.set({
     ...page.data(),
@@ -307,7 +319,8 @@ it('only prompts for payment authorization when the pending plan is available', 
   }
 });
 
-it('explains expiry and only offers retry after settlement', () => {
+it('explains expiry and only offers retry after settlement', async () => {
+  page.tab = 'subscription';
   const client = TestBed.inject(AutoClient);
   client.config.set({
     ...client.config(),
@@ -319,10 +332,32 @@ it('explains expiry and only offers retry after settlement', () => {
       sellerPlan: { id: 'gratis', name: 'Gratis', activeCount: 0, activeLimit: 50 },
       subscription: { planId: 'crecimiento', status: 'cancelled', expiredAt: new Date().toISOString(), settlementPending },
     });
+    request.mockResolvedValue(page.data());
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     const panel = fixture.nativeElement.querySelector('.seller-plan-usage');
     expect(panel.textContent).toContain('La solicitud venció');
     expect(panel.textContent.includes('Reintentar pago')).toBe(!settlementPending);
     expect(panel.querySelector('seller-plans button').disabled).toBe(settlementPending);
   }
+});
+
+it('keeps billing controls and checkout consent out of inventory', () => {
+  page.data.set({ ...page.data(), sellerPlan: {id:'gratis', name:'Gratis', activeCount:0, activeLimit:50} });
+  fixture.detectChanges();
+  const root = fixture.nativeElement;
+  expect(root.querySelector('.inventory-search')).toBeTruthy();
+  expect(root.querySelector('.seller-plan-usage')).toBeNull();
+  page.tab = 'subscription';
+  fixture.detectChanges();
+  expect(root.querySelector('.inventory-search')).toBeNull();
+  expect(root.querySelector('.inventory-add')).toBeNull();
+  const panel = () => fixture.debugElement.query(By.directive(BusinessSubscription)).componentInstance;
+  panel().consent.set(true);
+  page.tab = 'inventory';
+  fixture.detectChanges();
+  page.tab = 'subscription';
+  fixture.detectChanges();
+  expect(panel().consent()).toBe(false);
 });

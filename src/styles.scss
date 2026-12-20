@@ -3228,6 +3228,6 @@ business-location-input {
 .seller-plan-usage {
   margin-bottom: 18px;
 }
-.seller-plan-usage summary {
-  cursor: pointer;
+.seller-plan-usage > h3 {
+  margin: 24px 0 14px;
 }

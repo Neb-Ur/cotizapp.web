@@ -174,7 +174,7 @@ for (const mode of ['guest', 'account', 'card']) {
         .fill('local-fixture-only');
       await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
       await page
-        .locator('.seller-plan-usage summary')
+        .getByRole('link', { name: 'Suscripción', exact: true })
         .click({ timeout: 10000 });
       await page.getByRole('button', { name: 'Contratar plan' }).click();
       const consent = page.getByRole('checkbox', { name: /Acepto el cobro/ });
