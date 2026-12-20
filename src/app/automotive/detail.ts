@@ -184,7 +184,9 @@ import { A11yModule } from '@angular/cdk/a11y';
                       (change)="choose(o)"
                     />
                     <span
-                      ><strong>{{ o.name }} · {{ o.commune }}</strong
+                      ><strong
+                        >{{ o.name }} · {{ o.commune }}, {{ o.city }},
+                        {{ o.region }}</strong
                       ><br />{{ o.address }} {{ o.hours }}<br />{{
                         o.price
                           ? (o.price
@@ -269,7 +271,7 @@ import { A11yModule } from '@angular/cdk/a11y';
           {{
             value.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'
           }}
-          · {{ value.commune }}, {{ value.city }}
+          · {{ value.commune }}, {{ value.city }} · {{ value.region }}
         </p>
         @if (value.profile.address) {
           <p>{{ value.profile.address }}</p>
@@ -331,6 +333,7 @@ export class DetailPage extends AsyncPage implements OnInit {
     this.item.set({ ...p, price: o.price, stock: o.stock });
     this.store.set({
       ...business,
+      region: o.region,
       city: o.city,
       commune: o.commune,
       phone: o.phone,
@@ -399,7 +402,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         `/${this.kind}/${value.id}/${slug(label)}`,
         label,
         this.kind === 'negocios'
-          ? `Negocio con correo verificado en ${value.commune}, ${value.city}.`
+          ? `Negocio con correo verificado en ${value.commune}, ${value.city}, ${value.region}.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
       if (value.demo || value.store?.demo) {
@@ -467,7 +470,7 @@ export class DetailPage extends AsyncPage implements OnInit {
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `<section class="container section">
-    <span class="eyebrow">Santiago</span>
+    <span class="eyebrow">Chile</span>
     <h1>Negocios para encontrar tu repuesto</h1>
     <p>
       Desarmadurías y tiendas de repuestos con correo verificado, con contacto
@@ -496,7 +499,7 @@ export class DetailPage extends AsyncPage implements OnInit {
               }}
               · {{ store.commune }}
             </p>
-            <p>{{ store.city }}</p>
+            <p>{{ store.city }} · {{ store.region }}</p>
             <a
               class="text-link"
               [routerLink]="['/negocios', store.id, slug(store.name)]"

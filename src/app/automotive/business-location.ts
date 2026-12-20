@@ -7,6 +7,7 @@ export function mapsUrl(
   profile: { location?: BusinessLocation | null; address?: string },
   commune = '',
   city = '',
+  region = '',
 ) {
   const point = profile?.location;
   const gps =
@@ -18,7 +19,9 @@ export function mapsUrl(
   const query = gps
     ? `${point.latitude},${point.longitude}`
     : profile?.address?.trim()
-      ? [profile.address, commune, city, 'Chile'].filter(Boolean).join(', ')
+      ? [profile.address, commune, city, region, 'Chile']
+          .filter(Boolean)
+          .join(', ')
       : '';
   return query
     ? 'https://www.google.com/maps/search/?api=1&query=' +

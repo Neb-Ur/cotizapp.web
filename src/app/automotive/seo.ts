@@ -1,7 +1,7 @@
 import { Meta, Title } from '@angular/platform-browser';
 
 export const ROUTE_TITLES: Record<string, string> = {
-  '/': 'Repuestos y desarmadurías en Santiago',
+  '/': 'Repuestos y desarmadurías en Chile',
   '/buscar': 'Busca repuestos para tu auto',
   '/repuestos': 'Busca repuestos para tu auto',
   '/negocios': 'Desarmadurías y tiendas de repuestos con correo verificado',

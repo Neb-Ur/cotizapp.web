@@ -10,7 +10,7 @@ import { AsyncPage } from './shared';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `<section class="container section narrow">
-    <span class="eyebrow">Trovio · Santiago</span>
+    <span class="eyebrow">Trovio · Chile</span>
     <h1>
       {{
         mode === 'terms'
@@ -37,7 +37,7 @@ import { AsyncPage } from './shared';
         <h2>Buscar y consultar repuestos</h2>
         <p>
           La plataforma conecta personas con desarmadurías y tiendas de
-          repuestos de Santiago. Puedes explorar y contactar públicamente sin
+          repuestos de Chile. Puedes explorar y contactar públicamente sin
           cuenta. Trovio no procesa pagos, confirma pedidos, reserva stock ni
           organiza transporte. El precio, condición, aplicación, plazo, retiro y
           demás condiciones se confirman con el negocio vendedor.
@@ -69,10 +69,9 @@ import { AsyncPage } from './shared';
         </p>
         <p>
           Cada cuenta administra un negocio. Las credenciales son personales. El
-          registro es gratuito. Los planes pagados se contratan
-          voluntariamente mediante Mercado Pago y tienen renovación mensual
-          hasta su cancelación. El cupo pagado se activa después de confirmar el
-          cobro.
+          registro es gratuito. Los planes pagados se contratan voluntariamente
+          mediante Mercado Pago y tienen renovación mensual hasta su
+          cancelación. El cupo pagado se activa después de confirmar el cobro.
         </p>
         <h2>Moderación y soporte</h2>
         <p>

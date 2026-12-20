@@ -123,7 +123,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
-      "038-seller-benefits.sql", "039-business.sql",
+      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql",
     ],
   });
   let next = Promise.resolve();
@@ -352,7 +352,7 @@ async function run(mobile, scenario) {
     secret,
   );
   app.use(express.static(dir, { index: false, redirect: false }));
-  app.get(["/login", "/mi-negocio","/sucursales","/piezas/:id/:slug"], (_, res) =>
+  app.get(["/login", "/mi-negocio","/publicar-mi-negocio","/sucursales","/piezas/:id/:slug"], (_, res) =>
     res.sendFile(dir + "/index.html"),
   );
   active = app;
@@ -575,11 +575,49 @@ async function run(mobile, scenario) {
       monthlyClp: prices[first],
       recurringConsent: true,
     };
+    if (scenario === "territories") {
+      await page.goto(origin + "/publicar-mi-negocio");
+      const region = page.getByRole("combobox",{name:"Región",exact:true});
+      const commune = page.getByRole("combobox",{name:"Comuna",exact:true});
+      const city = page.getByLabel("Ciudad", {exact:true});
+      await expect(region.locator("option")).toHaveCount(17);
+      await region.selectOption("La Araucanía");
+      await commune.selectOption("Temuco");
+      await expect(page.locator('datalist option[value="Labranza"]')).toHaveCount(1);
+      await city.fill("Labranza");
+      await region.selectOption("Los Lagos");
+      await expect(city).toHaveValue("");
+      await expect(commune).toHaveValue("");
+      await expect(commune.locator('option[value="Temuco"]')).toHaveCount(0);
+      await commune.selectOption("Puerto Montt");
+      await city.fill("Alerce");
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
     await page.goto(origin + "/login?next=%2Fmi-negocio");
     await page.getByLabel("Correo electrónico", { exact: true }).fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill("fixture-only");
     await btn("Ingresar").click();
     await expect(page.locator(".inventory-search")).toBeVisible();
+    if (scenario === "territories") {
+      await page.goto(origin+"/mi-negocio?tab=profile");
+      await btn("Editar perfil").click();
+      await page.getByRole("combobox",{name:"Región",exact:true}).selectOption("La Araucanía");
+      await page.getByRole("combobox",{name:"Comuna",exact:true}).selectOption("Temuco");
+      await page.getByLabel("Ciudad",{exact:true}).fill("Labranza");
+      await page.locator('input[name="profileAddress"]').fill("Calle de prueba 123");
+      await btn("Guardar cambios").click();
+      await expect(page.getByText("Perfil del negocio actualizado.")).toBeVisible();
+      await page.reload();
+      await btn("Editar perfil").click();
+      await expect(page.getByRole("combobox",{name:"Región",exact:true})).toHaveValue("La Araucanía");
+      await expect(page.getByRole("combobox",{name:"Comuna",exact:true})).toHaveValue("Temuco");
+      await expect(page.getByLabel("Ciudad",{exact:true})).toHaveValue("Labranza");
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      assert.deepEqual(issues,[]);
+      assert.deepEqual(blocked,[]);
+      console.log("PASS territories registration and profile reload");
+      return;
+    }
     if (scenario === "business") {
       await query(
         "UPDATE findi.stores SET commune='Maipú',city='Santiago',auto_private=$1 WHERE id='store'",
@@ -974,7 +1012,7 @@ async function run(mobile, scenario) {
 try {
   for (const mobile of [false, true]) {
     console.log(mobile ? "mobile" : "desktop");
-    for (const scenario of ["business","absent", "explicit", "account_money", "main"]) {
+    for (const scenario of ["territories","business","absent", "explicit", "account_money", "main"]) {
       console.log("scenario", scenario);
       await run(mobile, scenario);
     }

@@ -4,43 +4,6 @@ export const TERMS_VERSION = 'auto-2026-12-04';
 export const SITE = 'https://trovio.cl';
 export const isActiveListing = (p: any) =>
   p.state === 'publicado' && p.availability === 'disponible' && p.stock > 0;
-export const COMMUNES = [
-  'Santiago',
-  'Cerrillos',
-  'Cerro Navia',
-  'Conchalí',
-  'El Bosque',
-  'Estación Central',
-  'Huechuraba',
-  'Independencia',
-  'La Cisterna',
-  'La Florida',
-  'La Granja',
-  'La Pintana',
-  'La Reina',
-  'Las Condes',
-  'Lo Barnechea',
-  'Lo Espejo',
-  'Lo Prado',
-  'Macul',
-  'Maipú',
-  'Ñuñoa',
-  'Pedro Aguirre Cerda',
-  'Peñalolén',
-  'Providencia',
-  'Pudahuel',
-  'Quilicura',
-  'Rancagua',
-  'Quinta Normal',
-  'Recoleta',
-  'Renca',
-  'San Joaquín',
-  'San Miguel',
-  'San Ramón',
-  'Vitacura',
-  'Puente Alto',
-  'San Bernardo',
-];
 export const SYSTEMS = [
   'Motor',
   'Transmisión',
@@ -530,13 +493,13 @@ export function businessInput(input: any) {
     name = text(input.name, 160),
     address = text(input.address, 300),
     commune = text(input.commune, 80),
-    city = input.city === undefined ? 'Santiago' : text(input.city, 100),
+    city = text(input.city, 100),
     contactPhone = phone(input.phone);
   requireFields(
     responsibleName.length >= 3 &&
       name.length >= 2 &&
       (address.length >= 5 || location) &&
-      COMMUNES.includes(commune) &&
+      commune &&
       city.length >= 2 &&
       contactPhone,
     'Completa el responsable, nombre, ciudad, dirección, comuna y teléfono del negocio.',

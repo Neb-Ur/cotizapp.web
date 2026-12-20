@@ -72,8 +72,11 @@ import { slug } from './client';
           <strong
             >{{ business.commune
             }}{{ business.commune && business.city ? ', ' : ''
-            }}{{ business.city }}</strong
-          >
+            }}{{ business.city }}
+            @if (business.region) {
+              · {{ business.region }}
+            }
+          </strong>
           @if (business.profile?.address) {
             <p>{{ business.profile.address }}</p>
           } @else if (map()) {
@@ -137,6 +140,7 @@ export class StoreContact {
       this.business.profile,
       this.business.commune,
       this.business.city,
+      this.business.region,
     );
   }
   displayPhone() {

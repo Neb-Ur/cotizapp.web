@@ -77,7 +77,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"
           >trovio<span>.</span></a
         >
-        <span class="header-location">Repuestos en Santiago</span>
+        <span class="header-location">Repuestos en Chile</span>
         <nav class="desktop-nav" aria-label="Navegación principal">
           <ng-container [ngTemplateOutlet]="navigationLinks" />
         </nav>
@@ -185,7 +185,7 @@ import { RequestFeedback } from './automotive/request-feedback';
           <a class="wordmark" routerLink="/">trovio<span>.</span></a>
           <p>
             Más oportunidades para tu auto.<br />Repuestos, autos donantes y
-            negocios de Santiago.
+            negocios de Chile.
           </p>
         </div>
         <nav aria-label="Ayuda y condiciones">
@@ -282,7 +282,7 @@ export class AppComponent {
           this.title,
           path,
           ROUTE_TITLES[path] || 'Trovio, repuestos para tu auto',
-          'Encuentra piezas y autos donantes de negocios de Santiago.',
+          'Encuentra piezas y autos donantes de negocios de Chile.',
         );
       }
     });

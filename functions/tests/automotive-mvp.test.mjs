@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql"]:[]),
           ]
         : []),
     ],
@@ -1542,7 +1542,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql"]});
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await service.part(p.id)).id, p.id);
@@ -4508,4 +4508,45 @@ test("Business HTTP: scopes, invitation replacement, metrics and atomic denials"
     "SELECT reason FROM findi.auto_audit WHERE action LIKE 'branch_%'",
   );
   assert.ok(!JSON.stringify(info.rows).includes(fresh.json.data.token));
+});
+
+test("Territories: all Chilean communes, registration, profile, branches and public location filters", async t=>{
+ const {service,query,actors}=await fixture(t);
+ const api=await localBillingHttp(t,service);
+ const config=(await api("config")).json.data;
+ assert.equal(config.communes.length,346);
+ assert.equal(new Set(config.territories.map(t=>t.region)).size,16);
+ assert.equal(new Set(config.communes).size,346);
+ const first={region:"La Araucanía",commune:"Temuco",city:"Labranza"};
+ assert.ok(config.territories.find(t=>t.commune===first.commune).cities.includes(first.city));
+ const actor=actors.buyer;
+ await assert.rejects(service.registerBusiness(actor,business({...first,region:"Atacama"})),{code:"FIELDS_REQUIRED"});
+ const {storeId}=await service.registerBusiness(actor,business(first));
+ const saved=(await service.inventory(actor)).store;
+ const location=({region,commune,city})=>({region,commune,city});
+ assert.deepEqual(location(saved),first);
+ const part=piece({price:50000});
+ await service.saveParts(actor,[part]);
+ assert.deepEqual(location((await service.part(part.id)).offers[0]),first);
+ const second={region:"Los Lagos",commune:"Puerto Montt",city:"Alerce"};
+ const profile={...business(second),revision:saved.revision};
+ await assert.rejects(service.saveProfile(actor,{...profile,region:first.region}),{code:"FIELDS_REQUIRED"});
+ await service.saveProfile(actor,profile);
+ assert.deepEqual(location((await service.inventory(actor)).store),second);
+ assert.deepEqual(location(await service.store(storeId)),second);
+ assert.deepEqual(location((await service.part(part.id)).offers[0]),second);
+ assert.equal((await service.catalog(first)).items.length,0);
+ assert.equal((await service.catalog({...second,city:"alerce"})).items.length,1);
+ await query("UPDATE findi.stores SET auto_private=$2 WHERE id=$1",[storeId,{subscription:{planId:"business",paidUntil:"2099-01-01"}}]);
+ const {branches}=await import("../lib/automotive/branches.js");
+ const local={storeId,name:"Sur",phone:"56912345678",...first};
+ await assert.rejects(branches(service,actor,"create",{...local,region:"Maule"}),{code:"FIELDS_REQUIRED"});
+ const b=await branches(service,actor,"create",local);
+ assert.deepEqual(location(b),first);
+ await branches(service,actor,"offers",{storeId,partId:part.id,revision:1,offers:[{branchId:b.id,stock:1,revision:0,state:"publicado",priceMode:"fixed",priceOverrideClp:40000}]});
+ assert.equal((await service.catalog({...second,maxPrice:41000})).items.length,0);
+ assert.equal((await service.catalog({...first,maxPrice:41000})).items[0].price,40000);
+ const custom={region:"Los Ríos",commune:"Valdivia",city:"Niebla"};
+ await branches(service,actor,"edit",{storeId,branchId:b.id,revision:b.revision,...custom});
+ assert.deepEqual(location((await service.catalog(custom)).items[0].store),custom);
 });

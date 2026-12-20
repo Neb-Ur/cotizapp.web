@@ -267,7 +267,7 @@ test('direct business signup verifies email and admin blocks and unblocks withou
   await page.getByLabel('Correo electrónico', { exact: true }).fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByLabel('Nombre del negocio', { exact: true }).fill(name);
-  await page.getByLabel('Ciudad', { exact: true }).fill('Santiago');
+  await page.getByRole('combobox', { name: 'Región', exact: true }).selectOption('Metropolitana de Santiago');
   await page
     .getByRole('combobox', { name: 'Tipo de negocio', exact: true })
     .selectOption('repuestera');
@@ -277,6 +277,7 @@ test('direct business signup verifies email and admin blocks and unblocks withou
   await page
     .getByRole('combobox', { name: 'Comuna', exact: true })
     .selectOption('Santiago');
+  await page.getByLabel('Ciudad', { exact: true }).fill('Santiago');
   await page
     .getByLabel('Teléfono del negocio', { exact: true })
     .fill('56912345678');
@@ -513,10 +514,11 @@ test('seller updates the business profile and phone directly while retaining add
   await page
     .getByLabel('Teléfono del negocio', { exact: true })
     .fill('+56 9 8765 4321');
-  await page.getByLabel('Ciudad', { exact: true }).fill('Santiago');
+  await page.getByRole('combobox', { name: 'Región', exact: true }).selectOption('Metropolitana de Santiago');
   await page
     .getByRole('combobox', { name: 'Comuna', exact: true })
     .selectOption('Maipú');
+  await page.getByLabel('Ciudad', { exact: true }).fill('Santiago');
   await page
     .getByLabel('Dirección del negocio', { exact: true })
     .fill('Avenida local de prueba 456');
@@ -547,6 +549,7 @@ test('seller updates the business profile and phone directly while retaining add
   const { data } = await stores.json();
   const store = data.find((s: any) => s.name === 'Desarmaduría de validación');
   expect(store.phone).toBe('56987654321');
+  expect(store.region).toBe('Metropolitana de Santiago');
   expect(store.city).toBe('Santiago');
   expect(store.commune).toBe('Maipú');
   expect(store.profile.address).toBe('');

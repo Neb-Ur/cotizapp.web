@@ -28,7 +28,7 @@ beforeEach(async () => {
       name: 'Desarmaduría de prueba',
       type: 'desarmaduria',
       status: 'activo',
-      city: 'Santiago',
+      region: 'Metropolitana de Santiago',city: 'Santiago',
       commune: 'Maipú',
       phone: '56912345678',
       email: 'negocio@example.test',
@@ -56,6 +56,7 @@ beforeEach(async () => {
           config: signal({
             suggestions: { Motor: ['Alternador', 'Motor completo'] },
             communes: ['Santiago', 'Maipú'],
+            territories: [{region:'Metropolitana de Santiago',commune:'Maipú',cities:['Maipú']},{region:'Los Lagos',commune:'Castro',cities:['Castro']}],
           }),
           loadConfig: vi.fn(),
           request,
@@ -156,6 +157,8 @@ it('shows business information first and edits contact and location without obso
   fixture.detectChanges();
   expect(root.querySelector('input[name="profilePhone"]')).not.toBeNull();
   expect(root.querySelector('input[name="profileCity"]')).not.toBeNull();
+  expect(root.querySelector('select[name="profileRegion"]')).not.toBeNull();
+  expect(root.querySelector('select[name="profileCommune"]')).not.toBeNull();
   expect(root.querySelector('input[name="profileAddress"]')).not.toBeNull();
   for (const label of [
     'Horario',

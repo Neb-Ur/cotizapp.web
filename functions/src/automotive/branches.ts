@@ -7,7 +7,6 @@ import {
   text,
   email,
   hash,
-  COMMUNES,
   partInput,
 } from './domain.js';
 import { BUSINESS } from './seller-plans.js';
@@ -245,8 +244,9 @@ export async function branches(
       };
       const name = owner ? text(value.name, 100) : branch.name;
       requireFields(
-        name && COMMUNES.includes(value.commune) && text(value.city, 100),
+        name && text(value.commune, 80) && text(value.city, 100).length >= 2,
       );
+      await service.validateTerritory(value.commune, input.region, c);
       const args = [
         store,
         name,

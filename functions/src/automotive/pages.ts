@@ -100,11 +100,11 @@ export function publicPages(service: AutoService) {
   router.get('*', async (req, res) => {
     if (req.path.startsWith('/api/') || req.accepts('html') !== 'html')
       return res.status(404).end();
-    let title = 'Repuestos y desarmadurías en Santiago',
+    let title = 'Repuestos y desarmadurías en Chile',
       description =
-        'Encuentra piezas y autos donantes de negocios de Santiago.',
+        'Encuentra piezas y autos donantes de negocios de Chile.',
       body =
-        '<h1>Repuestos para tu auto en Santiago</h1><p>Busca repuestos y contacta directamente al negocio.</p><a href="/buscar">Buscar repuestos</a>',
+        '<h1>Repuestos para tu auto en Chile</h1><p>Busca repuestos y contacta directamente al negocio.</p><a href="/buscar">Buscar repuestos</a>',
       noindex = false,
       status = 200,
       schema: any;
@@ -119,7 +119,7 @@ export function publicPages(service: AutoService) {
           noindex = p.store.demo;
           title = p.name;
           canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
-          description = `${p.name}. ${p.condition}. ${p.store.name}, ${p.store.commune}. Confirma la aplicación con el negocio.`;
+          description = `${p.name}. ${p.condition}. ${p.store.name}, ${p.store.commune}, ${p.store.city}, ${p.store.region}. Confirma la aplicación con el negocio.`;
           body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.fromPrice?'Desde ':''}${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'Consultar precio'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${p.store.id}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
           schema = p.store.demo
             ? undefined
@@ -156,7 +156,7 @@ export function publicPages(service: AutoService) {
           noindex = s.demo;
           title = s.name;
           canonicalPath = `/negocios/${s.id}/${slug(s.name)}`;
-          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, ${s.city}.`;
+          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, ${s.city}, ${s.region}.`;
           body = `<h1>${escape(s.name)}</h1><p>${escape(description)}</p><p>${escape(s.profile.address || s.city)}</p><ul>${s.inventory.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
         }
       } else if (['/', '/buscar', '/repuestos'].includes(req.path)) {
@@ -165,8 +165,8 @@ export function publicPages(service: AutoService) {
         body += `<ul>${catalog.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul>`;
       } else if (req.path === '/negocios') {
         const stores = await service.stores();
-        title = 'Negocios de repuestos publicados en Santiago';
-        body = `<h1>${title}</h1><ul>${stores.map((s) => `<li><a href="/negocios/${s.id}/${slug(s.name)}">${escape(s.name)}</a> — ${escape(s.commune)}</li>`).join('')}</ul>`;
+        title = 'Negocios de repuestos publicados en Chile';
+        body = `<h1>${title}</h1><ul>${stores.map((s) => `<li><a href="/negocios/${s.id}/${slug(s.name)}">${escape(s.name)}</a> — ${escape(s.commune)}, ${escape(s.city)}, ${escape(s.region)}</li>`).join('')}</ul>`;
       } else if (
         [
           '/publicar-mi-negocio',

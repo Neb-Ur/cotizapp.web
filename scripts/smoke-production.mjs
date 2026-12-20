@@ -106,11 +106,15 @@ const showcase = await get("/api/auto/catalog?showcase=1");
 assert.equal(showcase.status, 200);
 const featured = JSON.parse(showcase.body).data.items;
 assert.ok(featured.length <= 4 && featured.every((p) => p.featured === true));
+assert.equal(new Set(options.territories.map(t=>t.region)).size,16);
+assert.equal(new Set(options.communes).size,346);
+assert.ok(options.territories.some(t=>t.region==="La Araucanía"&&t.commune==="Temuco"&&t.cities.includes("Labranza")));
 assert.ok(options.makes.includes("Toyota"));
 assert.ok(
   options.vehicles.some((v) => v.make === "Toyota" && v.model === "Yaris"),
 );
 for (const query of [
+  "region=La%20Araucan%C3%ADa&city=Labranza&commune=Temuco",
   "condition=con_detalles&make=Toyota&model=Yaris&year=2014",
   "minPrice=0&maxPrice=100000&commune=Maip%C3%BA&sort=price_desc",
 ]) {

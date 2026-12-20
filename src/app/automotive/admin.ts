@@ -351,8 +351,8 @@ type Month = { key: string; label: string; amount: number; count: number };
                   </div>
                 </div>
                 <p>
-                  {{ s.business_type }} · {{ s.commune }},
-                  {{ s.city || 'Santiago' }} · {{ s.public_phone }}
+                  {{ s.business_type }} · {{ s.commune }}, {{ s.city }} ·
+                  {{ s.region }} · {{ s.public_phone }}
                 </p>
                 <p>
                   Responsable: {{ s.auto_responsible_name || 'No informado' }} ·
@@ -538,7 +538,7 @@ export class AdminPage extends AsyncPage implements OnInit {
     return this.data().stores.filter(
       (s: any) =>
         this.matches(s, this.filter) &&
-        [s.business_name, s.owner_email, s.commune]
+        [s.business_name, s.owner_email, s.commune, s.city, s.region]
           .join(' ')
           .toLowerCase()
           .includes(q),

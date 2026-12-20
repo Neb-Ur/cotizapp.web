@@ -1,3 +1,4 @@
+import { TerritoryFields } from './territory-fields';
 import { vehicleMakes, vehicleModels } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -8,12 +9,12 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: `
     <section class="hero catalog-hero">
       <div class="container hero-grid">
         <div>
-          <span class="pill">Repuestos · Santiago</span>
+          <span class="pill">Repuestos · Chile</span>
           <h1>
             La pieza que buscas.<br /><em>Más opciones para encontrarla.</em>
           </h1>
@@ -92,20 +93,7 @@ import { AsyncPage, PartCard } from './shared';
                 <option value="para_reparar">Para reparar o repuestos</option>
               </select></label
             >
-            <label
-              >Comuna · Región Metropolitana<select
-                name="commune"
-                [(ngModel)]="filters.commune"
-              >
-                <option value="">Todas las comunas</option>
-                @for (
-                  commune of client.config()?.communes || [];
-                  track commune
-                ) {
-                  <option>{{ commune }}</option>
-                }
-              </select></label
-            >
+            <territory-fields [model]="filters" [filter]="true" />
             <label
               >Precio mínimo CLP<input
                 name="minPrice"
@@ -203,6 +191,16 @@ import { AsyncPage, PartCard } from './shared';
                   Buscar sin el año
                 </button>
               }
+              @if (filters.city) {
+                <button class="button secondary" (click)="relax('city')">
+                  Buscar en todas las ciudades
+                </button>
+              }
+              @if (filters.region) {
+                <button class="button secondary" (click)="relax('region')">
+                  Buscar en todo Chile
+                </button>
+              }
               @if (filters.commune) {
                 <button class="button secondary" (click)="relax('commune')">
                   Buscar en todas las comunas
@@ -283,7 +281,10 @@ import { AsyncPage, PartCard } from './shared';
                 >{{ auto.year }}
                 <span class="muted">{{ auto.engine }}</span></strong
               >
-              <p>{{ auto.business_name }} · {{ auto.commune }}</p>
+              <p>
+                {{ auto.business_name }} · {{ auto.commune }} ·
+                {{ auto.city }} · {{ auto.region }}
+              </p>
               <span
                 >{{ auto.part_count }} piezas publicadas · Consultar otras
                 →</span
@@ -337,11 +338,18 @@ export class CatalogPage extends AsyncPage implements OnInit {
     return vehicleModels(this.client.config(), this.filters.make);
   }
   advanced() {
-    return ['year', 'condition', 'commune', 'minPrice', 'maxPrice'].some(
-      (key) => this.filters[key] !== '' && this.filters[key] != null,
-    );
+    return [
+      'year',
+      'condition',
+      'region',
+      'city',
+      'commune',
+      'minPrice',
+      'maxPrice',
+    ].some((key) => this.filters[key] !== '' && this.filters[key] != null);
   }
   relax(key: string) {
+    if (key === 'region') this.filters.commune = this.filters.city = '';
     this.filters[key] = '';
     this.search(1);
   }
@@ -359,6 +367,8 @@ export class CatalogPage extends AsyncPage implements OnInit {
         'model',
         'year',
         'condition',
+        'region',
+        'city',
         'commune',
         'minPrice',
         'maxPrice',

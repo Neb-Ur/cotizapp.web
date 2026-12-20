@@ -9,7 +9,6 @@ import { AutoMedia } from './media.js';
 import {
   AutoError,
   TERMS_VERSION,
-  COMMUNES,
   SYSTEMS,
   SUGGESTIONS,
   requireFields,
@@ -218,13 +217,22 @@ export function createAutoApp(
     '/config',
     run(async () => {
       const vehicles = await service.vehicleOptions();
+      const territories = (
+        await service.pool.query(
+          'SELECT region,commune,cities FROM findi.auto_territories ORDER BY code',
+        )
+      ).rows;
+      const communes = territories
+        .map((t) => t.commune as string)
+        .sort((a, b) => a.localeCompare(b, 'es'));
       return {
         version: 'automotive-mvp-v2',
         makes: [...new Set(vehicles.map((v: any) => v.make))],
         vehicles,
         termsVersion: TERMS_VERSION,
         sellerPlans: service.sellerPlans(),
-        communes: COMMUNES,
+        communes,
+        territories,
         systems: SYSTEMS,
         suggestions: SUGGESTIONS,
         limits: {

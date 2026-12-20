@@ -74,7 +74,13 @@ import { errorText, slug } from './client';
           >{{ part.store.name }} <span>Correo verificado</span></a
         >
         <p class="muted">
-          {{ part.store.commune }}, {{ part.store.city || 'Santiago' }}
+          {{ part.store.commune }}
+          @if (part.store.city && part.store.city !== part.store.commune) {
+            , {{ part.store.city }}
+          }
+          @if (part.store.region) {
+            · {{ part.store.region }}
+          }
           @if (part.offers?.length > 1) {
             · {{ part.offers.length }} sedes
           }

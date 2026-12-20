@@ -1,10 +1,11 @@
+import { TerritoryFields } from './territory-fields';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AutoClient } from './client';
 
 @Component({
   standalone: true,
-  imports: [FormsModule],
+  imports: [TerritoryFields, FormsModule],
   changeDetection: ChangeDetectionStrategy.Default,
   styles: [
     `
@@ -134,14 +135,7 @@ import { AutoClient } from './client';
                   <label
                     >Nombre<input [(ngModel)]="b.name" [disabled]="!owner"
                   /></label>
-                  <label>Ciudad<input [(ngModel)]="b.city" /></label>
-                  <label
-                    >Comuna<select [(ngModel)]="b.commune">
-                      @for (n of client.config()?.communes; track n) {
-                        <option>{{ n }}</option>
-                      }
-                    </select></label
-                  >
+                  <territory-fields [model]="b" />
                   <label>Dirección<input [(ngModel)]="b.address" /></label>
                   <label>Horario<input [(ngModel)]="b.hours" /></label>
                   <label
@@ -182,7 +176,8 @@ import { AutoClient } from './client';
                   }
                 </div>
                 <small
-                  >{{ b.address }} · {{ b.commune }} · Tel. {{ b.phone }}
+                  >{{ b.address }} · {{ b.commune }}, {{ b.city }},
+                  {{ b.region }} · Tel. {{ b.phone }}
                   {{
                     b.whatsapp_enabled ? ' · WhatsApp ' + b.whatsapp : ''
                   }}</small

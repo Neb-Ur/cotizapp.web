@@ -1,3 +1,4 @@
+import { TerritoryFields } from './territory-fields';
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,6 +11,7 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
 @Component({
   standalone: true,
   imports: [
+    TerritoryFields,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -133,15 +135,7 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
               [(ngModel)]="value.whatsapp"
             />Este número recibe WhatsApp</label
           >
-          <label
-            >Ciudad<input
-              name="city"
-              required
-              minlength="2"
-              maxlength="100"
-              autocomplete="address-level2"
-              [(ngModel)]="value.city"
-          /></label>
+          <territory-fields [model]="value" />
           <label
             >Dirección del negocio<input
               name="address"
@@ -158,14 +152,6 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
               type="checkbox"
               [(ngModel)]="value.publicAddress"
             />Mostrar dirección y ubicación en la ficha pública</label
-          >
-          <label
-            >Comuna<select name="commune" required [(ngModel)]="value.commune">
-              <option value="">Selecciona una comuna</option>
-              @for (commune of client.config()?.communes || []; track commune) {
-                <option>{{ commune }}</option>
-              }
-            </select></label
           >
           <label
             >Sitio web o perfil del negocio <small>Opcional</small
@@ -225,7 +211,8 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
     type: 'desarmaduria',
     address: '',
     location: null,
-    city: 'Santiago',
+    region: '',
+    city: '',
     publicAddress: true,
     commune: '',
     phone: '',

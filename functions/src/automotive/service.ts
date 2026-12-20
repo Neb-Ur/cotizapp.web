@@ -8,7 +8,6 @@ import {
   businessInput,
   businessLocation,
   businessLink,
-  COMMUNES,
   MAKES,
   CONDITIONS,
   SUGGESTIONS,
@@ -157,6 +156,23 @@ export class AutoService {
         );
     });
   }
+  async validateTerritory(
+    commune: string,
+    region: unknown,
+    c: Connection = this.pool,
+  ) {
+    const match = await this.one(
+      'SELECT region FROM findi.auto_territories WHERE commune=$1',
+      [commune],
+      c,
+    );
+    // Older clients only send the commune. Every commune has a unique name.
+    requireFields(
+      match && (region === undefined || match.region === region),
+      'Selecciona una comuna de la región indicada.',
+    );
+    return match.region as string;
+  }
   async registerBusiness(a: Actor, input: any) {
     const data = businessInput(input),
       fingerprint = hash(JSON.stringify(data));
@@ -177,6 +193,7 @@ export class AutoService {
         [a.uid],
         c,
       );
+      await this.validateTerritory(data.commune, input.region, c);
       const upgradingLegacy =
         existing?.auto_registration_method === 'legacy' &&
         existing.auto_status === 'pendiente_activacion' &&
@@ -257,8 +274,9 @@ export class AutoService {
       name: s.business_name,
       demo: s.auto_profile?.demo === true,
       type: s.business_type,
+      region: s.region,
       commune: s.commune,
-      city: s.city || 'Santiago',
+      city: s.city || s.commune,
       phone: s.public_phone,
       verified: !!s.auto_verified_at,
       emailVerified: !!(s.auto_email_verified_at || s.auto_verified_at),
@@ -278,7 +296,13 @@ export class AutoService {
     ).rows;
     return rows
       .map((s) => this.publicStore(s))
-      .filter((s) => !query.q || normalize(s.name).includes(normalize(query.q)))
+      .filter(
+        (s) =>
+          !query.q ||
+          normalize([s.name, s.commune, s.city, s.region].join(' ')).includes(
+            normalize(query.q),
+          ),
+      )
       .map((s) => ({ ...s, specialtyMatch: true }));
   }
 
@@ -378,6 +402,7 @@ export class AutoService {
         p.locations?.length
           ? {
               ...p,
+              region: p.locations[0].region,
               commune: p.locations[0].commune,
               city: p.locations[0].city,
               public_phone:
@@ -408,7 +433,7 @@ export class AutoService {
           `('${plan.id}',${plan.photoLimit},${plan.featuredLimit},${plan.homepage},${plan.activeLimit})`,
       )
       .join(',');
-    const offers = `FROM (SELECT br.id,br.name,br.commune,br.city,br.address,br.phone,br.hours,
+    const offers = `FROM (SELECT br.id,br.name,br.region,br.commune,br.city,br.address,br.phone,br.hours,
            CASE WHEN br.whatsapp_enabled THEN br.whatsapp END AS whatsapp,o.stock,
            CASE o.price_mode WHEN 'inherit' THEN p.price WHEN 'fixed' THEN o.price_override_clp END AS price
            FROM findi.auto_part_offers o JOIN findi.auto_branches br ON br.id=o.branch_id
@@ -419,7 +444,7 @@ export class AutoService {
       ? 'p.id,p.name,p.donor_id'
       : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
       (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) AS promoted,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`;
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`;
     return `SELECT ${fields} FROM findi.auto_parts p
       LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id
       JOIN findi.stores s ON s.id=p.store_id
@@ -462,8 +487,10 @@ export class AutoService {
       requireFields(CONDITIONS.includes(q.condition), 'Revisa la condición.');
       add('p.condition=?', q.condition);
     }
+    if (q.region) local('x.region=', text(q.region, 100));
+    if (q.city) local('findi.auto_normalize(x.city)=', normalize(q.city));
     if (q.commune) {
-      requireFields(COMMUNES.includes(q.commune), 'Revisa la comuna.');
+      await this.validateTerritory(text(q.commune, 80), q.region || undefined);
       local('x.commune=', q.commune);
     }
     const normalizeSql = (v: string) => `findi.auto_normalize(${v})`;
@@ -554,7 +581,7 @@ export class AutoService {
       (q.model ? await this.vehicleModelAliases(q.make, q.model) : []);
     const rows = (
       await this.pool.query(
-        `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.commune,
+        `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.region,s.city,s.commune,
         (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
         coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
         JOIN findi.stores s ON s.id=d.store_id
@@ -567,6 +594,8 @@ export class AutoService {
       .filter(
         (d) =>
           (!q.storeId || d.store_id === q.storeId) &&
+          (!q.region || d.region === q.region) &&
+          (!q.city || normalize(d.city) === normalize(q.city)) &&
           (!q.commune || d.commune === q.commune) &&
           (!q.make || normalize(d.make) === normalize(q.make)) &&
           (!q.model || modelAliases.includes(normalize(d.model))) &&
@@ -1872,7 +1901,7 @@ export class AutoService {
       );
       const name = text(input.name ?? s.business_name, 160);
       const type = input.type ?? s.business_type;
-      const city = text(input.city ?? s.city ?? 'Santiago', 100);
+      const city = text(input.city ?? s.city ?? s.commune, 100);
       const commune = text(input.commune ?? s.commune, 80);
       const address = text(
         input.address ?? s.auto_private.address ?? s.auto_profile.address,
@@ -1891,11 +1920,10 @@ export class AutoService {
         'Completa el nombre y tipo de negocio.',
       );
       requireFields(
-        city.length >= 2 &&
-          COMMUNES.includes(commune) &&
-          (address.length >= 5 || location),
+        city.length >= 2 && commune && (address.length >= 5 || location),
         'Completa la ciudad, comuna y dirección del negocio.',
       );
+      await this.validateTerritory(commune, input.region, c);
       requireFields(requestedPhone, 'Indica el teléfono del negocio.');
       const profile = {
         ...s.auto_profile,
@@ -2266,7 +2294,7 @@ export class AutoService {
     await this.audit(a, 'admin_overview', 'businesses');
     const rows = (
       await this.pool.query(
-        "SELECT (SELECT count(DISTINCT user_id)::int FROM findi.auto_branch_members m WHERE m.store_id=s.id AND revoked_at IS NULL) AS member_count,(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'suspended',b.suspended,'active',b.status='active' AND NOT b.suspended)) FROM findi.auto_branches b WHERE b.store_id=s.id) AS branches,s.auto_private->'subscription' AS contract,s.auto_private->'billingHistory' AS history,s.id,s.owner_id,s.business_name,s.business_type,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
+        "SELECT (SELECT count(DISTINCT user_id)::int FROM findi.auto_branch_members m WHERE m.store_id=s.id AND revoked_at IS NULL) AS member_count,(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'suspended',b.suspended,'active',b.status='active' AND NOT b.suspended)) FROM findi.auto_branches b WHERE b.store_id=s.id) AS branches,s.auto_private->'subscription' AS contract,s.auto_private->'billingHistory' AS history,s.id,s.owner_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera') ORDER BY s.business_name",
       )
     ).rows;
     const now = Date.now();

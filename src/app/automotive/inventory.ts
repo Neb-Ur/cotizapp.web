@@ -1,3 +1,4 @@
+import { TerritoryFields } from './territory-fields';
 import {
   conditionLabel,
   CatalogEntry,
@@ -33,6 +34,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
 @Component({
   standalone: true,
   imports: [
+    TerritoryFields,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -570,8 +572,12 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     </dd>
                   </div>
                   <div>
+                    <dt>Región</dt>
+                    <dd>{{ d.store.region || 'No informada' }}</dd>
+                  </div>
+                  <div>
                     <dt>Ciudad</dt>
-                    <dd>{{ d.store.city || 'Santiago' }}</dd>
+                    <dd>{{ d.store.city || 'No informada' }}</dd>
                   </div>
                   <div>
                     <dt>Comuna</dt>
@@ -666,29 +672,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                       placeholder="+56 9 1234 5678"
                       [(ngModel)]="profile.phone"
                   /></label>
-                  <label
-                    >Ciudad<input
-                      name="profileCity"
-                      required
-                      minlength="2"
-                      maxlength="100"
-                      autocomplete="address-level2"
-                      [(ngModel)]="profile.city"
-                  /></label>
-                  <label
-                    >Comuna<select
-                      name="profileCommune"
-                      required
-                      [(ngModel)]="profile.commune"
-                    >
-                      @for (
-                        commune of client.config()?.communes || [];
-                        track commune
-                      ) {
-                        <option>{{ commune }}</option>
-                      }
-                    </select></label
-                  >
+                  <territory-fields [profile]="true" [model]="profile" />
                   <label
                     >Dirección del negocio<input
                       name="profileAddress"
@@ -1620,7 +1604,8 @@ export class InventoryPage extends AsyncPage implements OnInit {
       name: store.name,
       type: store.type,
       phone: store.phone,
-      city: store.city || 'Santiago',
+      region: store.region || '',
+      city: store.city || '',
       commune: store.commune,
       address: store.private.address || store.profile.address || '',
       location: store.private.location || store.profile.location || null,
