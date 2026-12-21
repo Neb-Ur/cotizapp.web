@@ -3472,3 +3472,12 @@ seller-plans {
   .business-profile .form-grid label {margin-bottom:10px;gap:4px}
   .business-profile .form-grid input,.business-profile .form-grid select {min-height:44px;padding-block:8px}
 }
+
+app-root {
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+  min-height:100dvh;
+}
+app-root > main {flex:1; min-width:0}
+app-root > main:has(page-placeholder) + .site-footer {display:none}

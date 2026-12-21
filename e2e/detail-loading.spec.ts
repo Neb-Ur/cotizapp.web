@@ -1,14 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 test('detail reserves photo space and replaces skeleton on retry without floating feedback', async ({
   page,
 }, info) => {
-  const catalog = await (
-    await fetch('https://trovio.cl/api/auto/catalog')
-  ).json();
-  const item = catalog.data.items.find((p: any) => p.media?.length);
-  const product = await (
-    await fetch('https://trovio.cl/api/auto/parts/' + item.id)
-  ).json();
+  const product = JSON.parse(
+    readFileSync('e2e/fixtures/store-contact.json', 'utf8'),
+  );
+  const item = product.data;
+  for (const photo of item.media) {
+    photo.url = photo.thumbnail_url = '/assets/demo-pieces/foco.svg';
+  }
   await page.addInitScript(() =>
     localStorage.setItem('trovio.analytics', 'no'),
   );

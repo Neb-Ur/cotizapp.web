@@ -1,3 +1,4 @@
+import { PagePlaceholder } from './page-placeholder';
 import { TerritoryFields } from './territory-fields';
 import {
   conditionLabel,
@@ -44,8 +45,13 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     BusinessLocationInput,
     BusinessSubscription,
     SellerStatistics,
+    PagePlaceholder,
   ],
-  template: `<section class="container section merchant">
+  template: `
+    @if (!data() && busy()) {
+      <page-placeholder />
+    }
+    <section class="container section merchant" [hidden]="!data() && busy()">
     <div class="section-heading">
       <div>
         <h1>{{ data()?.store.name || 'Mi negocio' }}</h1>
@@ -191,13 +197,16 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     </nav>
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
+      @if (!data()) {
+        <button class="button secondary" (click)="load()">Reintentar</button>
+      }
     }
     @if (notice()) {
       <p role="status" class="alert success">{{ notice() }}</p>
     }
     @if (busy()) {
       <p role="status" class="merchant-loading">
-        {{ data() ? 'Actualizando…' : 'Cargando tu negocio…' }}
+        Actualizando…
       </p>
     }
     @if (data(); as d) {
@@ -1687,13 +1696,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   readonly reloadBusiness = () => this.refresh();
   async refresh() {
-    await this.client.loadConfig(true);
-    const result = await this.client.request(
-      '/inventory',
-      'GET',
-      undefined,
-      true,
-    );
+    const [result] = await Promise.all([
+      this.client.request('/inventory', 'GET', undefined, true),
+      this.client.loadConfig(true),
+    ]);
     this.data.set(result);
     this.resetProfile();
   }

@@ -1,3 +1,4 @@
+import { PagePlaceholder } from './automotive/page-placeholder';
 import { Component, inject, signal, effect, HostListener } from '@angular/core';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { A11yModule } from '@angular/cdk/a11y';
@@ -8,6 +9,7 @@ import {
   RouterLinkActive,
   RouterOutlet,
   NavigationEnd,
+  NavigationError,
 } from '@angular/router';
 import { Meta, Title } from '@angular/platform-browser';
 import { AutoClient, errorText } from './automotive/client';
@@ -22,17 +24,18 @@ import { RequestFeedback } from './automotive/request-feedback';
     NgTemplateOutlet,
     A11yModule,
     RequestFeedback,
+    PagePlaceholder,
   ],
   template: `
     <app-request-feedback
       [initializing]="client.initializing()"
-      [suppressed]="isCatalogRoute() || onMerchantPage()"
+      [suppressed]="opening() || isCatalogRoute() || onMerchantPage()"
     />
     <ng-template #navigationLinks>
       <a
         routerLink="/buscar"
-        [class.nav-current]="inSearch()"
-        [attr.aria-current]="inSearch() ? 'page' : null"
+        [class.nav-current]="!opening() && inSearch()"
+        [attr.aria-current]="!opening() && inSearch() ? 'page' : null"
       >
         <svg
           aria-hidden="true"
@@ -87,7 +90,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         <button class="text-link" [disabled]="signingOut()" (click)="logout()">
           {{ signingOut() ? 'Cerrando sesión…' : 'Salir' }}
         </button>
-      } @else {
+      } @else if (!client.initializing()) {
         <a class="button small" routerLink="/login">Ingresar</a>
       }
     </ng-template>
@@ -126,7 +129,7 @@ import { RequestFeedback } from './automotive/request-feedback';
             alt=""
           />Trovio</a
         >
-        @if (!client.user()) {
+        @if (!client.user() && !client.initializing()) {
           <a class="quick-login" routerLink="/login">Ingresar</a>
         }
         <span class="header-location">Repuestos en Chile</span>
@@ -233,6 +236,14 @@ import { RequestFeedback } from './automotive/request-feedback';
           >
         </section>
       } @else {
+        @if (opening()) {
+          <page-placeholder />
+        } @else if (failedToOpen()) {
+          <section class="container section" role="alert">
+            <h1>No se pudo abrir esta página</h1>
+            <button class="button" (click)="document.location.reload()">Reintentar</button>
+          </section>
+        }
         <router-outlet />
       }
     </main>
@@ -263,7 +274,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         </nav>
       </div>
     </footer>
-    @if (consent()) {
+    @if (consent() && !opening()) {
       <aside
         class="consent-banner"
         aria-label="Preferencias de almacenamiento"
@@ -295,6 +306,8 @@ export class AppComponent {
   document = inject(DOCUMENT);
   title = inject(Title);
   menu = signal(false);
+  readonly opening = signal(!this.router.navigated);
+  readonly failedToOpen = signal(false);
   onMerchantPage() {
     return this.router.url.split(/[?#]/)[0] === '/mi-negocio';
   }
@@ -317,7 +330,13 @@ export class AppComponent {
       } catch {}
     }
     this.router.events.subscribe((event) => {
+      if (event instanceof NavigationError && this.opening()) {
+        this.opening.set(false);
+        this.failedToOpen.set(true);
+      }
       if (event instanceof NavigationEnd) {
+        this.opening.set(false);
+        this.failedToOpen.set(false);
         this.menu.set(false);
         this.blockedArea.set(
           /^\/(sucursales|mi-negocio|admin)(\/|$)/.test(

@@ -234,6 +234,55 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
         .getByLabel('Contraseña', { exact: true })
         .fill('local-fixture-only');
       await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+      if (account) {
+        await expect(page.locator('.inventory-search')).toBeVisible();
+        let resumeSession!: () => void, resumeData!: () => void;
+        const session = new Promise<void>(
+          (resolve) => (resumeSession = resolve),
+        );
+        const data = new Promise<void>((resolve) => (resumeData = resolve));
+        await page.route(
+          '**/api/auto/account',
+          async (route) => {
+            await session;
+            await route.fallback();
+          },
+          { times: 1 },
+        );
+        await page.route(
+          '**/api/auto/inventory',
+          async (route) => {
+            await data;
+            await route.fulfill({
+              status: 503,
+              json: { ok: false, error: { message: 'Intenta nuevamente' } },
+            });
+          },
+          { times: 1 },
+        );
+        const waitingForSession = page.waitForRequest('**/api/auto/account');
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitingForSession;
+        const loading = page.locator('page-placeholder');
+        await expect(loading).toBeVisible();
+        await expect(page.locator('.site-footer')).not.toBeInViewport();
+        await page.screenshot({
+          path: 'tmp/opening-' + test.info().project.name + '.png',
+        });
+        const waitingForData = page.waitForRequest('**/api/auto/inventory');
+        resumeSession();
+        await waitingForData;
+        await expect(loading).toBeVisible();
+        await expect(page.locator('.site-footer')).not.toBeInViewport();
+        await expect(page.locator('.request-feedback')).toHaveCount(0);
+        resumeData();
+        await page
+          .getByRole('button', { name: 'Reintentar', exact: true })
+          .click();
+        await expect(page.locator('.inventory-search')).toBeVisible();
+        await expect(loading).toHaveCount(0);
+        await expect(page.locator('.site-footer')).toBeVisible();
+      }
       await page
         .getByRole('link', { name: 'Suscripción', exact: true })
         .click({ timeout: 10000 });
