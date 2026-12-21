@@ -37,6 +37,13 @@ if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_PUBLIC_K
     TROVIO_MP_GROWTH_PLAN: growth, TROVIO_MP_PRO_PLAN: pro,
   });
 }
+if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_BASIC_TEST) {
+  const enabled = process.env.REQUESTED_BASIC_TEST;
+  if (!['true', 'false'].includes(enabled)) throw Error('INVALID_BASIC_TEST');
+  if (enabled === 'true' && (!['hosted','both'].includes(config.TROVIO_MP_MODE) ||
+      config.TROVIO_MP_WEBHOOK_ENABLED !== 'true')) throw Error('MP_HOSTED_REQUIRED');
+  config.COTIZAPP_BASIC_TEST = enabled;
+}
 if(process.env.GITHUB_SHA)config.TROVIO_RELEASE=process.env.GITHUB_SHA;
 await writeFile(new URL('../.env',import.meta.url),Object.entries(config).map(([key,value])=>`${key}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600});
 console.log(`Preserving server storage configuration: USE_SQL_DATABASE=${config.USE_SQL_DATABASE}`);

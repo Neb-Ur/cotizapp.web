@@ -35,6 +35,18 @@ export const SELLER_PLANS = [
     monthlyClp: 19990,
     available: false,
   },
+  {
+    id: 'basica',
+    name: 'Básica (prueba)',
+    activeLimit: 50,
+    photoLimit: 1,
+    featuredLimit: 0,
+    homepage: false,
+    statsDays: 7,
+    advancedStats: false,
+    monthlyClp: 1100,
+    available: false,
+  },
 ] as const;
 
 // Kept outside the checkout catalogue until commercial approval.

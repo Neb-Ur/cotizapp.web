@@ -450,7 +450,7 @@ export class AutoService {
       JOIN findi.stores s ON s.id=p.store_id
       JOIN (VALUES ${benefits}) AS b(plan_id,photo_limit,feature_limit,homepage,active_limit)
         ON b.plan_id=CASE WHEN (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()
-          AND s.auto_private->'subscription'->>'planId' IN ('crecimiento','profesional','business')
+          AND s.auto_private->'subscription'->>'planId' IN ('basica','crecimiento','profesional','business')
           THEN s.auto_private->'subscription'->>'planId' ELSE 'gratis' END
       JOIN LATERAL (
         SELECT max(1) AS locations,min(x.price) AS price
@@ -778,10 +778,10 @@ export class AutoService {
     });
   }
   sellerPlans() {
-    return SELLER_PLANS.map((plan) => ({
+    return SELLER_PLANS.filter((p) => p.id !== 'basica' || this.billing?.enabled(p)).map((plan) => ({
       ...plan,
       available: plan.id === 'gratis' || !!this.billing?.enabled(plan),
-      ...(plan.id !== 'gratis' &&
+      ...(plan.id !== 'gratis' && plan.id !== 'basica' &&
       this.billing?.enabled(plan) &&
       ['card', 'both'].includes(this.billing.config.mode)
         ? {
@@ -905,6 +905,8 @@ export class AutoService {
         'El plan aún no está habilitado.',
         503,
       );
+    if (plan.id === 'basica' && card)
+      return problem('PLAN_INVALID', 'Usa el enlace de Mercado Pago.');
     const owned = await this.owner(a);
     if (
       billing.config.mode === 'card' ||

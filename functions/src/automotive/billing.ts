@@ -1,7 +1,7 @@
 import { resources, type EventType } from './billing-webhook.js';
 import { problem } from './domain.js';
 import { entitlementPlans, SELLER_PLANS } from './seller-plans.js';
-export type PaidPlan = (typeof SELLER_PLANS)[1 | 2];
+export type PaidPlan = (typeof SELLER_PLANS)[1 | 2 | 3];
 export type Subscription = {
   reference: string;
   planId: PaidPlan['id'];
@@ -84,6 +84,7 @@ export interface BillingConfig {
   application: string;
   mode: 'off' | 'hosted' | 'card' | 'both';
   publicKey?: string;
+  basicTestEnabled?: boolean;
   templates?: Partial<Record<PaidPlan['id'], string>>;
 }
 export type CardInput = { token: string; device?: string };
@@ -99,6 +100,9 @@ export class MercadoPagoBilling {
   ) {}
   enabled(plan: PaidPlan) {
     const c = this.config;
+    if (plan.id === 'basica')
+      return !!(c.basicTestEnabled && c.collector && c.application &&
+        (c.mode === 'hosted' || c.mode === 'both'));
     return !!(
       c.collector &&
       c.application &&

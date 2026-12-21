@@ -4550,3 +4550,17 @@ test("Territories: all Chilean communes, registration, profile, branches and pub
  await branches(service,actor,"edit",{storeId,branchId:b.id,revision:b.revision,...custom});
  assert.deepEqual(location((await service.catalog(custom)).items[0].store),custom);
 });
+
+test("Básica solo permite el checkout alojado con la prueba activa", async () => {
+  const config = { collector: "1", application: "2", mode: "both" };
+  const service = new AutoService(null, new MercadoPagoBilling("test", fetch, config));
+  const basic = () => service.sellerPlans().find(p => p.id === "basica");
+  assert.equal(basic(), undefined);
+  await assert.rejects(service.startSubscription({ email: "test@example.com" }, "basica"), /habilitado/);
+  config.basicTestEnabled = true;
+  assert.equal(basic().monthlyClp, 1100);
+  assert.equal(basic().available, true);
+  assert.equal(basic().publicKey, undefined);
+  config.mode = "card";
+  assert.equal(basic(), undefined);
+});

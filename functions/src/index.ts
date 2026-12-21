@@ -31,6 +31,7 @@ function billingProvider() {
             ? process.env.TROVIO_MP_MODE
             : 'off',
         publicKey: process.env.TROVIO_MP_PUBLIC_KEY,
+        basicTestEnabled: process.env.COTIZAPP_BASIC_TEST === 'true',
         templates: {
           crecimiento: process.env.TROVIO_MP_GROWTH_PLAN,
           profesional: process.env.TROVIO_MP_PRO_PLAN,
