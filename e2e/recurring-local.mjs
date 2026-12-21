@@ -579,6 +579,8 @@ async function run(mobile, scenario) {
     };
     if (scenario === "territories") {
       await page.goto(origin + "/publicar-mi-negocio");
+      await expect(page.locator("seller-plans")).toHaveCount(0);
+      await query("UPDATE findi.stores SET auto_private=jsonb_build_object('planWelcomePending',true) WHERE id='store'");
       const region = page.getByRole("combobox",{name:"Región",exact:true});
       const commune = page.getByRole("combobox",{name:"Comuna",exact:true});
       const city = page.getByLabel("Ciudad", {exact:true});
@@ -599,6 +601,17 @@ async function run(mobile, scenario) {
     await page.getByLabel("Correo electrónico", { exact: true }).fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill("fixture-only");
     await btn("Ingresar").click();
+    if (scenario === "territories") {
+      await expect(page).toHaveURL(/tab=subscription/);
+      await plan("gratis");
+      await expect(usage.locator('[aria-current="true"]')).toContainText("Gratis");
+      await expect(usage.locator(".business-access summary")).toContainText("79.990");
+      await expect.poll(async () => (await data()).planWelcomePending).toBeUndefined();
+      await page.getByRole("link",{name:"Continuar con Gratis"}).click();
+      await expect(page.locator(".inventory-search")).toBeVisible();
+      await page.goto(origin+"/mi-negocio");
+      console.log("PASS first verified visit shows Business and preselects Gratis only once");
+    }
     await expect(page.locator(".inventory-search")).toBeVisible();
     if (scenario === "territories") {
       await page.goto(origin+"/mi-negocio?tab=profile");

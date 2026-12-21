@@ -6,8 +6,6 @@ import { Router, RouterLink } from '@angular/router';
 import { AutoClient, ClientError } from './client';
 import { AsyncPage } from './shared';
 import { BusinessLocationInput } from './business-location';
-import { SellerPlans } from './seller-plans';
-import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
 @Component({
   standalone: true,
   imports: [
@@ -16,12 +14,14 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
     FormsModule,
     RouterLink,
     BusinessLocationInput,
-    SellerPlans,
   ],
   template: ` <section class="container section auth-width">
     <span class="eyebrow">Desarmadurías y tiendas de repuestos</span>
     <h1>Registra tu negocio</h1>
-    <p>Crea tu cuenta gratis y verifica tu correo para empezar a publicar.</p>
+    <p>
+      Crea tu cuenta y verifica tu correo. Empezarás con el plan Gratis y podrás
+      cambiarlo cuando quieras.
+    </p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
     }
@@ -41,10 +41,6 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
         }
       </div>
     } @else {
-      <section class="panel" aria-labelledby="seller-plan-title">
-        <h2 id="seller-plan-title">Planes para vendedores</h2>
-        <seller-plans [plans]="client.config()?.sellerPlans || sellerPlans" />
-      </section>
       <form class="panel" (ngSubmit)="submit()" #form="ngForm">
         <fieldset [disabled]="busy()">
           <h2>Datos del responsable</h2>
@@ -200,7 +196,6 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
 })
 export class BusinessRegistrationPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
-  sellerPlans = SELLER_PLANS.filter((plan) => plan.id !== 'basica');
   router = inject(Router);
   email = '';
   password = '';

@@ -299,6 +299,11 @@ export function createAutoApp(
     }),
   );
   router.post(
+    '/business/plans-seen',
+    auth(),
+    run((_req, res) => service.acknowledgePlans(actor(res))),
+  );
+  router.post(
     '/business/register',
     auth(),
     limited('business-register', 12),

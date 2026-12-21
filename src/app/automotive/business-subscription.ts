@@ -58,6 +58,7 @@ import {
         font-size: 18px;
         margin: 0;
       }
+      .comparison > p,
       .usage p,
       .checkout p,
       .business-access p,
@@ -139,10 +140,12 @@ import {
         font-weight: 800;
       }
       .business-access {
+        display: block;
+        border: none;
         background: #103446;
         color: white;
         border-radius: 12px;
-        margin: 8px 0 0;
+        margin: 0;
         padding: 0 12px;
       }
       .business-access summary {
@@ -380,38 +383,53 @@ import {
             @if (client.config()?.sellerPlans; as plans) {
               <seller-plans
                 [plans]="plans"
-                [manage]="true"
                 [disabled]="!canEdit()"
                 [currentPlanId]="plan.id"
                 [subscription]="d.subscription || null"
                 (choose)="selectBilling($event)"
-              />
+              >
+                <details
+                  class="business-access seller-plan-card"
+                  name="plan-details"
+                >
+                  <summary>
+                    Trovio Business
+                    {{ plan.id === 'business' ? '· Actual' : '' }}
+                    @if (client.config()?.businessMonthlyClp; as price) {
+                      <span
+                        >&#36;{{ price.toLocaleString('es-CL') }} CLP al
+                        mes</span
+                      >
+                    }
+                  </summary>
+                  <p>
+                    Piezas sin límite, hasta 5 sucursales, gestión de equipo y
+                    365 días de estadísticas.
+                  </p>
+                  @if (plan.id === 'business') {
+                    <a class="button small" routerLink="/sucursales"
+                      >Sucursales y equipo</a
+                    >
+                  } @else {
+                    <p>La contratación en línea aún no está disponible.</p>
+                    <a class="button small" routerLink="/contacto"
+                      >Consultar por Business</a
+                    >
+                  }
+                </details>
+              </seller-plans>
             }
-
-            <details class="business-access">
-              <summary>
-                Trovio Business
-                @if (client.config()?.businessMonthlyClp; as price) {
-                  <span
-                    >&#36;{{ price.toLocaleString('es-CL') }} CLP al mes</span
-                  >
-                }
-              </summary>
+            @if (plan.id === 'gratis' && !d.subscription) {
               <p>
-                Hasta 5 sucursales, gestión de equipo y 365 días de
-                estadísticas.
+                Puedes cambiar de plan en cualquier momento desde Suscripción.
               </p>
-              @if (plan.id === 'business') {
-                <a class="button small" routerLink="/sucursales"
-                  >Sucursales y equipo</a
-                >
-              } @else {
-                <p>La contratación en línea aún no está disponible.</p>
-                <a class="button small" routerLink="/contacto"
-                  >Consultar por Business</a
-                >
-              }
-            </details>
+              <a
+                class="button full"
+                routerLink="/mi-negocio"
+                [queryParams]="{ tab: 'inventory' }"
+                >Continuar con Gratis</a
+              >
+            }
             <details class="guide">
               <summary>Cupos, pagos y cambios de plan</summary>
               <p>

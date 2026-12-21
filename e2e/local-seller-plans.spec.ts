@@ -69,34 +69,12 @@ test.beforeEach(async ({ page, baseURL }) => {
   );
 });
 
-test('registration shows free signup and keeps proposed paid plans informational without overflow', async ({
+test('registration defers plan selection until email verification', async ({
   page,
 }) => {
   await page.goto('/registro');
-  const cards = page.locator('.seller-plan-card');
-  await expect(cards).toHaveCount(3);
-  const nav = page.locator('.plan-nav');
-  await page.getByRole('button', { name: 'Plan siguiente' }).click();
-  await expect(nav).toContainText('2 de 3');
-  await expect(cards.nth(1)).toBeInViewport({ ratio: 0.95 });
-  await page.keyboard.press('ArrowRight');
-  await expect(nav).toContainText('3 de 3');
-  await page.getByRole('button', { name: 'Ver plan Gratis' }).click();
-  await expect(nav).toContainText('1 de 3');
-  await page.getByRole('button', { name: 'Plan anterior' }).click();
-  await expect(nav).toContainText('3 de 3');
-  await expect(cards.nth(2)).toBeInViewport({ ratio: 0.95 });
-  await page
-    .locator('.seller-plan-grid')
-    .evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
-  await expect(nav).toContainText('1 de 3');
-  await expect(cards.nth(0)).toContainText('50 piezas activas');
-  await expect(cards.nth(1)).toContainText('CLP 9.990');
-  await expect(cards.nth(1)).toContainText('250 piezas activas');
-  await expect(cards.nth(2)).toContainText('CLP 19.990');
-  await expect(cards.nth(2)).toContainText('1.000 piezas activas');
-  await expect(page.getByText('Próximamente', { exact: true })).toHaveCount(2);
-  await expect(page.getByText(/Precios de lanzamiento/)).toBeVisible();
+  await expect(page.locator('seller-plans')).toHaveCount(0);
+  await expect(page.getByText(/Empezarás con el plan Gratis/)).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Crear mi negocio gratis' }),
   ).toBeVisible();
@@ -174,7 +152,7 @@ test('search card title opens no-photo detail and its placeholder stays inside i
   await expect(page).toHaveURL(/\/login\?next=/);
 });
 
-test('seller plans remain visible on the business registration route if configuration fails', async ({
+test('configuration failure does not expose subscriptions before registration', async ({
   page,
 }) => {
   await page.route('**/api/auto/config', (route) =>
@@ -187,10 +165,7 @@ test('seller plans remain visible on the business registration route if configur
     }),
   );
   await page.goto('/publicar-mi-negocio');
-  await expect(page.locator('.seller-plan-card')).toHaveCount(3);
-  await expect(page.locator('.seller-plan-card').first()).toContainText(
-    '50 piezas activas',
-  );
+  await expect(page.locator('seller-plans')).toHaveCount(0);
   await expect(
     page.getByText('Configuración local no disponible'),
   ).toBeVisible();

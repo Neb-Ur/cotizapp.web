@@ -1283,6 +1283,8 @@ test("self-service registration activates only verified email, protects personal
   const unverified = { ...actors.buyer, verified: false };
   const created = await service.registerBusiness(unverified, business());
   assert.equal(created.status, "pendiente_activacion");
+  assert.equal((await service.account(unverified)).showPlanWelcome, false);
+  await assert.rejects(service.acknowledgePlans(unverified), {code: "EMAIL_UNVERIFIED"});
   assert.equal(
     (await service.account(unverified)).store.auto_status,
     "pendiente_activacion",
@@ -1299,6 +1301,9 @@ test("self-service registration activates only verified email, protects personal
     (await service.account(actors.buyer)).store.auto_status,
     "activo",
   );
+  assert.equal((await service.account(actors.buyer)).showPlanWelcome, true);
+  await service.acknowledgePlans(actors.buyer);
+  assert.equal((await service.account(actors.buyer)).showPlanWelcome, false);
   const publicStore = await service.store(created.storeId);
   assert.equal(publicStore.emailVerified, true);
   assert.equal(

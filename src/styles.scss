@@ -3192,26 +3192,7 @@ seller-plans {
   display: block;
   min-width: 0;
 }
-.plan-carousel {
-  max-width: 580px;
-  margin: 16px auto;
-}
-.seller-plan-grid {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  border-radius: 18px;
-  @media (prefers-reduced-motion: no-preference) {
-    scroll-behavior: smooth;
-  }
-}
-.seller-plan-grid::-webkit-scrollbar { display: none; }
 .seller-plan-card {
-  flex: 0 0 100%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: clamp(18px, 4vw, 28px);
@@ -3221,47 +3202,8 @@ seller-plans {
   align-items: flex-start;
   background: white;
 }
-.seller-plan-card.available-plan {
-  border-color: #b1dacf;
-  background: linear-gradient(125deg, #effaf6, #fff);
-}
 .seller-plan-card.current-plan {
   border-color: #138367;
-}
-.seller-plan-card h3 { margin: 16px 0 6px; font-size: 22px; }
-.seller-plan-card p { margin: 0 0 12px; }
-.seller-plan-card .button { margin-top: auto; }
-.seller-plan-price { font-weight: 750; font-size: clamp(22px,4vw,30px); }
-.seller-plan-price small { font-size: 14px; color: var(--muted); }
-.plan-nav, .plan-nav button, .plan-nav .steps {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.plan-nav {
-  margin-top: 10px;
-  gap: 10px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  button { cursor: pointer; height: 44px; padding: 0; }
-  .arrow {
-    background: white;
-    color: var(--ink);
-    border: 1px solid var(--line);
-    width: 44px;
-    border-radius: 50%;
-  }
-  .arrow:hover { background: #e7f6f1; }
-  .steps button { width: 28px; border: none; background: transparent; }
-  .steps button::before {
-    content: '';
-    width: 8px;
-    height: 8px;
-    border-radius: 8px;
-    background: #b7c8ce;
-  }
-  .steps button[aria-pressed='true']::before { width: 24px; background: #00785f; }
 }
 .seller-plan-usage {
   margin-bottom: 18px;

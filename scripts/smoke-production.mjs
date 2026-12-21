@@ -74,8 +74,16 @@ for (const path of [
   const r = await get(path);
   assert.equal(r.status, 200, path);
   assert.match(r.body, /<app-root/);
+  if (path === "/publicar-mi-negocio")
+    assert.doesNotMatch(r.body, /<seller-plans|Planes para vendedores/);
   assert.ok(r.body.includes(`href="${canonical}${path}"`), path + " canonical");
 }
+const plansSeen = await fetch(base + "/api/auto/business/plans-seen", {
+  method: "POST",
+  headers: cookie ? { Cookie: cookie } : {},
+  signal: AbortSignal.timeout(45000),
+});
+assert.equal(plansSeen.status, 401, "Only an authenticated owner can acknowledge plans");
 const health = await get("/api/health");
 assert.equal(health.status, 200);
 if (process.env.TROVIO_LOCAL_DEPLOY === "1")

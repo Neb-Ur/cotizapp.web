@@ -160,8 +160,9 @@ export class AccessPage extends AsyncPage implements OnInit {
         return;
       }
       if (
-        this.client.profile()?.store &&
-        !this.route.snapshot.queryParamMap.has('next')
+        this.client.profile()?.showPlanWelcome ||
+        (this.client.profile()?.store &&
+          !this.route.snapshot.queryParamMap.has('next'))
       )
         this.next = '/mi-negocio';
       await this.router.navigateByUrl(
@@ -187,7 +188,9 @@ export class AccessPage extends AsyncPage implements OnInit {
   async check() {
     await this.task(async () => {
       if (await this.client.checkVerification())
-        await this.router.navigateByUrl(this.next);
+        await this.router.navigateByUrl(
+          this.client.profile()?.showPlanWelcome ? '/mi-negocio' : this.next,
+        );
       else
         this.notice.set(
           'El correo todavía no aparece verificado. Abre el enlace y vuelve a intentar.',

@@ -118,10 +118,13 @@ export class AutoService {
       [a.uid],
     );
     const store = await this.one(
-      "SELECT id,business_name,business_type,auto_status,auto_registration_method,auto_verified_at FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera')",
+      "SELECT id,business_name,business_type,auto_status,auto_registration_method,auto_verified_at,coalesce(auto_private->'planWelcomePending'='true'::jsonb,false) AS pending FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera')",
       [a.uid],
     );
+    const pending = store?.pending;
+    if (store) delete store.pending;
     return {
+      showPlanWelcome: !!(a.verified && pending && store.auto_status === 'activo'),
       uid: a.uid,
       email: a.email,
       verified: a.verified,
@@ -139,11 +142,22 @@ export class AutoService {
       store: store || null,
     };
   }
+  async acknowledgePlans(a: Actor) {
+    if (!a.verified)
+      problem('EMAIL_UNVERIFIED', 'Verifica tu correo para continuar.', 403);
+    await this.pool.query(
+      `UPDATE findi.stores SET auto_private=auto_private-'planWelcomePending'
+       WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera')
+       AND auto_status='activo' AND auto_private ? 'planWelcomePending'`,
+      [a.uid],
+    );
+    return { acknowledged: true };
+  }
   async activateRegisteredStore(a: Actor) {
     if (!a.verified) return;
     await this.tx(async (c) => {
       const updated = await c.query(
-        `UPDATE findi.stores s SET auto_status='activo',auto_email_verified_at=now(),auto_revision=auto_revision+1 WHERE s.owner_id=$1 AND s.auto_registration_method='self_service' AND s.auto_status='pendiente_activacion' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=s.owner_id AND u.account_status='activo' AND NOT u.processing_blocked AND u.auto_terms_version=$2) RETURNING s.id`,
+        `UPDATE findi.stores s SET auto_status='activo',auto_email_verified_at=now(),auto_private=auto_private || '{"planWelcomePending":true}'::jsonb,auto_revision=auto_revision+1 WHERE s.owner_id=$1 AND s.auto_registration_method='self_service' AND s.auto_status='pendiente_activacion' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=s.owner_id AND u.account_status='activo' AND NOT u.processing_blocked AND u.auto_terms_version=$2) RETURNING s.id`,
         [a.uid, TERMS_VERSION],
       );
       for (const row of updated.rows)
@@ -245,6 +259,7 @@ export class AutoService {
             address: data.address,
             location: data.location,
             registrationHash: fingerprint,
+            planWelcomePending: true,
             businessTermsVersion: 'business-2026-12-05',
           },
           data.responsibleName,

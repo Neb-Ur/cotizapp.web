@@ -53,6 +53,7 @@ beforeEach(async () => {
       {
         provide: AutoClient,
         useValue: {
+          profile: signal(null),
           config: signal({
             suggestions: { Motor: ['Alternador', 'Motor completo'] },
             communes: ['Santiago', 'Maipú'],

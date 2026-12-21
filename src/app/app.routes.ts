@@ -39,6 +39,15 @@ const accepted: CanActivateFn = async (route, state) => {
     });
   if (route.data['seller'] && !client.profile()?.store)
     return router.createUrlTree(['/publicar-mi-negocio']);
+  if (
+    route.data['seller'] &&
+    client.profile()?.showPlanWelcome &&
+    route.queryParams['tab'] !== 'subscription' &&
+    route.queryParams['billing'] !== 'return'
+  )
+    return router.createUrlTree(['/mi-negocio'], {
+      queryParams: { tab: 'subscription' },
+    });
   return true;
 };
 const catalog = () => import('./automotive/catalog').then((m) => m.CatalogPage);

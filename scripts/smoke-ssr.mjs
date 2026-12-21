@@ -113,7 +113,7 @@ try {
       assert.match(html, /name="businessName"/);
       assert.match(html, /value="desarmaduria"/);
       assert.match(html, /value="repuestera"/);
-      assert.doesNotMatch(html, /Nombre o alias/);
+      assert.doesNotMatch(html, /Nombre o alias|<seller-plans|Planes para vendedores/);
     }
     if (path === "/login") {
       assert.match(html, /href="\/registro"[^>]*>Registra tu negocio/);

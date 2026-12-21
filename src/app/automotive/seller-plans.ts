@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, signal } from '@angular/core';
+import { Component, Input, Output, EventEmitter } from '@angular/core';
 
 export interface SellerPlan {
   id: string;
@@ -110,215 +110,87 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
     '.benefits { margin:0 0 18px; padding-left:18px; line-height:1.65; font-size:14px } .benefits li::marker { color:#00816a }',
   ],
   template: `
-    @if (manage) {
-      <div class="plan-options">
-        @for (plan of plans; track plan.id) {
-          <article
-            class="seller-plan-card"
-            [class.current-plan]="plan.id === currentPlanId"
-          >
-            <details name="plan-details">
-              <summary>
-                <span
-                  ><b>{{ plan.name }}</b>
-                  <small
-                    >{{
-                      plan.activeLimit === null
-                        ? 'Sin límite'
-                        : moneyNumber(plan.activeLimit) + ' piezas'
-                    }}
-                    @if (plan.id === currentPlanId) {
-                      · Actual
-                    } @else if (!plan.available) {
-                      · Próximamente
-                    } @else if (
-                      subscription?.settlementPending && plan.id !== 'gratis'
-                    ) {
-                      · En revisión
-                    }
-                  </small>
-                </span>
-                <strong>{{
-                  plan.monthlyClp ? '$' + moneyNumber(plan.monthlyClp) : '$0'
-                }}</strong>
-              </summary>
-              <ul class="benefits">
-                @if (plan.photoLimit) {
-                  <li>
-                    {{ plan.photoLimit }}
-                    {{ plan.photoLimit === 1 ? 'foto' : 'fotos' }} por pieza
-                  </li>
-                }
-                @if (plan.featuredLimit) {
-                  <li>{{ plan.featuredLimit }} destacados</li>
-                }
-                @if (plan.homepage) {
-                  <li>Rotación en portada</li>
-                }
-                @if (plan.statsDays) {
-                  <li>
-                    Estadísticas
-                    {{ plan.advancedStats ? 'por pieza' : 'generales' }} ·
-                    {{ plan.statsDays }} días
-                  </li>
-                }
-              </ul>
-              @if (manage && plan.id !== 'gratis' && plan.available) {
-                <button
-                  type="button"
-                  class="button small"
-                  [disabled]="disabled || !selectable(plan.id)"
-                  (click)="choose.emit(plan)"
-                >
-                  {{
-                    subscription?.planId === plan.id &&
-                    subscription?.status === 'pending'
-                      ? 'Continuar pago'
-                      : subscription?.planId === plan.id &&
-                          subscription?.status === 'cancelled' &&
-                          selectable(plan.id)
-                        ? 'Reintentar pago'
-                        : 'Contratar plan'
-                  }}
-                </button>
-              }
-            </details>
-          </article>
-        }
-      </div>
-    } @else {
-      <section
-        class="plan-carousel"
-        aria-label="Planes para vendedores"
-        aria-roledescription="carrusel"
-        (keydown.arrowleft)="
-          move(trackEl, active() - 1); $event.preventDefault()
-        "
-        (keydown.arrowright)="
-          move(trackEl, active() + 1); $event.preventDefault()
-        "
-      >
-        <div
-          #trackEl
-          class="seller-plan-grid"
-          tabindex="0"
-          aria-label="Usa las flechas para recorrer los planes"
-          (scroll)="sync(trackEl)"
+    <div class="plan-options">
+      @for (plan of plans; track plan.id) {
+        <article
+          class="seller-plan-card"
+          [attr.aria-current]="plan.id === currentPlanId ? 'true' : null"
+          [class.current-plan]="plan.id === currentPlanId"
         >
-          @for (plan of plans; track plan.id) {
-            <article
-              class="seller-plan-card"
-              aria-roledescription="diapositiva"
-              [attr.aria-label]="
-                plan.name + ', ' + ($index + 1) + ' de ' + plans.length
-              "
-              [class.available-plan]="plan.available"
-            >
-              <span class="pill">{{
-                plan.available ? 'Disponible' : 'Próximamente'
-              }}</span>
-              <h3>{{ plan.name }}</h3>
-              <p class="seller-plan-price">
-                {{ money(plan.monthlyClp) }} <small>/ mes</small>
-              </p>
-              @if (plan.activeLimit === null) {
-                <p>Piezas sin límite comercial</p>
-              } @else {
-                <p>Hasta {{ moneyNumber(plan.activeLimit) }} piezas activas</p>
-              }
+          <details name="plan-details">
+            <summary>
+              <span
+                ><b>{{ plan.name }}</b>
+                <small
+                  >{{
+                    plan.activeLimit === null
+                      ? 'Sin límite'
+                      : moneyNumber(plan.activeLimit) + ' piezas'
+                  }}
+                  @if (plan.id === currentPlanId) {
+                    · Seleccionado
+                  } @else if (!plan.available) {
+                    · Próximamente
+                  } @else if (
+                    subscription?.settlementPending && plan.id !== 'gratis'
+                  ) {
+                    · En revisión
+                  }
+                </small>
+              </span>
+              <strong>{{
+                plan.monthlyClp ? '$' + moneyNumber(plan.monthlyClp) : '$0'
+              }}</strong>
+            </summary>
+            <ul class="benefits">
               @if (plan.photoLimit) {
-                <ul class="benefits">
-                  <li>
-                    {{ plan.photoLimit }}
-                    {{ plan.photoLimit === 1 ? 'foto' : 'fotos' }} por pieza
-                  </li>
-                  @if (plan.featuredLimit) {
-                    <li>{{ plan.featuredLimit }} publicaciones destacadas</li>
-                  }
-                  @if (plan.homepage) {
-                    <li>Rotación de destacados en portada</li>
-                  }
-                  <li>
-                    Estadísticas
-                    {{
-                      plan.advancedStats ? 'por pieza y gráficos' : 'generales'
-                    }}
-                    · {{ plan.statsDays }} días
-                  </li>
-                </ul>
+                <li>
+                  {{ plan.photoLimit }}
+                  {{ plan.photoLimit === 1 ? 'foto' : 'fotos' }} por pieza
+                </li>
               }
-            </article>
-          }
-        </div>
-        @if (plans.length > 1) {
-          <div class="plan-nav">
-            <button
-              type="button"
-              class="arrow"
-              aria-label="Plan anterior"
-              (click)="move(trackEl, active() - 1)"
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path d="M15 5l-7 7 7 7" />
-              </svg>
-            </button>
-            <div class="steps">
-              @for (plan of plans; track plan.id) {
-                <button
-                  type="button"
-                  [attr.aria-label]="'Ver plan ' + plan.name"
-                  [attr.aria-pressed]="$index === active()"
-                  (click)="move(trackEl, $index)"
-                ></button>
+              @if (plan.featuredLimit) {
+                <li>{{ plan.featuredLimit }} destacados</li>
               }
-            </div>
-            <span aria-live="polite" aria-atomic="true"
-              >{{ active() + 1 }} de {{ plans.length }}</span
-            >
-            <button
-              type="button"
-              class="arrow"
-              aria-label="Plan siguiente"
-              (click)="move(trackEl, active() + 1)"
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
+              @if (plan.homepage) {
+                <li>Rotación en portada</li>
+              }
+              @if (plan.statsDays) {
+                <li>
+                  Estadísticas
+                  {{ plan.advancedStats ? 'por pieza' : 'generales' }} ·
+                  {{ plan.statsDays }} días
+                </li>
+              }
+            </ul>
+            @if (plan.id !== 'gratis' && plan.available) {
+              <button
+                type="button"
+                class="button small"
+                [disabled]="disabled || !selectable(plan.id)"
+                (click)="choose.emit(plan)"
               >
-                <path d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-        }
-      </section>
-      <p class="muted">
-        Precios de lanzamiento. Crecimiento y Profesional se cobran cada mes
-        mediante Mercado Pago. El cupo se amplía tras la confirmación del pago.
-      </p>
-      <p class="muted">
-        Cada pieza publicada y disponible ocupa un cupo, aunque tenga varias
-        unidades. Los borradores, pausadas, vendidas y archivadas no ocupan
-        cupos.
-      </p>
-    }
+                {{
+                  subscription?.planId === plan.id &&
+                  subscription?.status === 'pending'
+                    ? 'Continuar pago'
+                    : subscription?.planId === plan.id &&
+                        subscription?.status === 'cancelled' &&
+                        selectable(plan.id)
+                      ? 'Reintentar pago'
+                      : 'Contratar plan'
+                }}
+              </button>
+            }
+          </details>
+        </article>
+      }
+      <ng-content />
+    </div>
   `,
 })
 export class SellerPlans {
   @Input({ required: true }) plans: readonly SellerPlan[] = [];
-  @Input() manage = false;
   @Input() disabled = false;
   @Input() currentPlanId = 'gratis';
   @Input() subscription: {
@@ -327,27 +199,6 @@ export class SellerPlans {
     settlementPending?: boolean;
   } | null = null;
   @Output() choose = new EventEmitter<SellerPlan>();
-  active = signal(0);
-  move(track: HTMLElement, index: number) {
-    const count = this.plans.length;
-    if (count < 2) return;
-    if (track.contains(document.activeElement))
-      track.focus({ preventScroll: true });
-    const target = (index + count) % count;
-    track.scrollTo({ left: target * track.clientWidth });
-  }
-  sync(track: HTMLElement) {
-    if (track.clientWidth)
-      this.active.set(
-        Math.max(
-          0,
-          Math.min(
-            this.plans.length - 1,
-            Math.round(track.scrollLeft / track.clientWidth),
-          ),
-        ),
-      );
-  }
   selectable(planId: string) {
     return (
       !this.subscription ||
@@ -361,8 +212,5 @@ export class SellerPlans {
   }
   moneyNumber(value: number) {
     return new Intl.NumberFormat('es-CL').format(value);
-  }
-  money(value: number) {
-    return 'CLP ' + this.moneyNumber(value);
   }
 }

@@ -1702,6 +1702,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
     ]);
     this.data.set(result);
     this.resetProfile();
+    const account = this.client.profile();
+    if (
+      this.tab === 'subscription' &&
+      account?.showPlanWelcome &&
+      result.sellerPlan &&
+      this.client.config()?.sellerPlans?.length
+    ) {
+      await this.client.request('/business/plans-seen', 'POST', {}, true);
+      this.client.profile.update((profile) =>
+        profile?.uid === account.uid
+          ? { ...profile, showPlanWelcome: false }
+          : profile,
+      );
+    }
   }
   resetProfile() {
     const store = this.data().store;
