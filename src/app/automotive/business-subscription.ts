@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import {
   Component,
@@ -22,7 +23,33 @@ import {
 @Component({
   selector: 'app-business-subscription',
   standalone: true,
-  imports: [CommonModule, SellerPlans, SubscriptionCard],
+  imports: [RouterLink, CommonModule, SellerPlans, SubscriptionCard],
+  styles: [
+    `
+      .business-access {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 18px;
+        margin: 20px 0;
+        background: #edf8f5;
+        border: 1px solid #c8e7df;
+        border-radius: 14px;
+      }
+      .business-access div {
+        flex: 1 1 300px;
+      }
+      .business-access h3 {
+        color: #075c50;
+        margin: 0;
+      }
+      .business-access p {
+        margin: 5px 0 0;
+        font-size: 14px;
+      }
+    `,
+  ],
   template: `
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
@@ -41,7 +68,13 @@ import {
       >
         <h2>Plan {{ plan.name }}</h2>
         <p>
-          <strong>{{ plan.activeCount }}{{ plan.activeLimit === null ? '' : ' de ' + plan.activeLimit }} piezas activas</strong>
+          <strong
+            >{{ plan.activeCount
+            }}{{
+              plan.activeLimit === null ? '' : ' de ' + plan.activeLimit
+            }}
+            piezas activas</strong
+          >
           @if (plan.activeLimit !== null) {
             · {{ remainingListings(plan) }} disponibles
           }
@@ -147,6 +180,27 @@ import {
             el período pagado. Tus piezas se conservan.
           </p>
         }
+        <section class="business-access" aria-label="Trovio Business">
+          <div>
+            <h3>Trovio Business</h3>
+            <p>
+              Gestiona hasta 5 sucursales, organiza tu equipo y consulta 365
+              días de estadísticas.
+            </p>
+            @if (plan.id !== 'business') {
+              <p>La contratación en línea aún no está disponible.</p>
+            }
+          </div>
+          @if (plan.id === 'business') {
+            <a class="button small" routerLink="/sucursales"
+              >Sucursales y equipo</a
+            >
+          } @else {
+            <a class="button small" routerLink="/contacto"
+              >Consultar por Business</a
+            >
+          }
+        </section>
         <h3>Planes y cupos</h3>
         @if (client.config()?.sellerPlans; as plans) {
           <seller-plans

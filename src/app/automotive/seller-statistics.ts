@@ -19,75 +19,196 @@ type Stats = {
       :host {
         display: block;
         min-width: 0;
+        scroll-margin-top: 96px;
+        container-type: inline-size;
+      }
+      .panel {
+        padding: clamp(14px, 4cqw, 32px);
+      }
+      header,
+      .week,
+      .legend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      h2 {
+        margin: 0;
+        font-size: clamp(17px, 5cqw, 25px);
+        letter-spacing: -0.025em;
+      }
+      h3 {
+        margin: 0;
+        font-size: 17px;
+      }
+      header p,
+      .muted {
+        margin: 5px 0 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: #536978;
+      }
+      button {
+        cursor: pointer;
+      }
+      .refresh,
+      .week button {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: center;
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: #096b5b;
+        min-height: 44px;
+        min-width: 44px;
+        font-weight: 700;
+      }
+      .refresh {
+        padding: 0 14px;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
       .totals {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-        gap: 10px;
-        margin: 16px 0;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: clamp(5px, 2cqw, 16px);
+        margin: 22px 0;
       }
       .totals div {
-        padding: 16px;
-        border-radius: 14px;
-        background: #102f40;
-        color: white;
-        font-size: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: clamp(7px, 2.4cqw, 22px);
+        border-radius: 13px;
+        background: #edf6fa;
+        color: #184966;
+        font-size: clamp(11px, 3.6cqw, 15px);
+        font-weight: 650;
+      }
+      .totals div:nth-child(2) {
+        background: #e5f7f1;
+        color: #006452;
+      }
+      .totals div:last-child {
+        background: #eff0fc;
+        color: #424e9e;
+      }
+      .totals svg {
+        width: 21px;
+        height: 21px;
+        margin: 4px 0 10px;
       }
       strong {
-        display: block;
-        font-size: 1.65rem;
+        font-size: clamp(21px, 6cqw, 32px);
+        font-variant-numeric: tabular-nums;
+        line-height: 1.25;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      .empty {
+        text-align: center;
+        background: #f6f9fb;
+        border-radius: 14px;
+        padding: 30px 14px;
+      }
+      .empty svg {
+        color: #087562;
+        margin-bottom: 10px;
+      }
+      .legend {
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .legend div {
+        display: flex;
+        gap: 16px;
+        font-size: 13px;
+      }
+      .legend span {
+        color: #007963;
+      }
+      .legend span + span {
+        color: #475fc2;
+      }
+      .week {
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .week button {
+        font-size: 23px;
       }
       .bars {
-        display: flex;
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
         gap: 3px;
-        overflow-x: auto;
-        padding: 8px 0;
+        margin: 12px 0;
       }
       .bars button {
         display: flex;
-        flex: 1 0 31px;
-        padding: 4px;
-        max-width: 66px;
         flex-direction: column;
-        gap: 6px;
         align-items: center;
-        background: #f4f7f9;
+        gap: 8px;
+        padding: 6px 0;
+        min-width: 0;
+        background: transparent;
         border: 1px solid transparent;
-        border-radius: 6px;
-        font-size: 12px;
-        cursor: pointer;
         color: var(--ink);
+        border-radius: 8px;
+        font-size: 12px;
+        white-space: nowrap;
       }
       .bars button[aria-pressed='true'] {
         border-color: #087663;
+        background: #ecfaf6;
+        font-weight: 700;
       }
       .bar {
         display: flex;
         align-items: end;
-        gap: 2px;
-        height: 120px;
+        justify-content: center;
+        gap: 3px;
+        height: 125px;
         width: 100%;
-        border-bottom: 1px solid #879aa1;
+        border-bottom: 1px solid #bdcdd4;
+        background: repeating-linear-gradient(
+          to bottom,
+          #dce6ec 0 1px,
+          transparent 1px 25%
+        );
       }
       i {
-        flex: 1;
+        width: 24%;
+        max-width: 23px;
         background: #007963;
-        border-radius: 3px 3px 0 0;
+        border-radius: 4px 4px 0 0;
       }
       i + i {
         background: #475fc2;
       }
-      .parts {
-        overflow: auto;
+      .reading {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        background: #f4f7fa;
+        font-size: 13px;
+        padding: 12px;
+        border-radius: 10px;
+        margin-bottom: 26px;
       }
       table {
         width: 100%;
         font-size: 14px;
         border-collapse: collapse;
+        margin: 10px 0 20px;
       }
       td,
       th {
-        padding: 10px 5px;
+        padding: 12px 6px;
         border-bottom: 1px solid var(--line);
         text-align: right;
       }
@@ -96,29 +217,85 @@ type Stats = {
         text-align: left;
         overflow-wrap: anywhere;
       }
-      .legend {
-        display: flex;
-        gap: 20px;
-        font-size: 14px;
-        color: #007963;
+      .note {
+        border-top: 1px solid var(--line);
+        padding-top: 15px;
+        margin-top: 20px;
       }
-      .legend span + span {
-        color: #475fc2;
+      @container (max-width:520px) {
+        .refresh {
+          padding: 0;
+        }
+        .refresh span,
+        thead {
+          display: none;
+        }
+        table,
+        tbody {
+          display: block;
+        }
+        tr {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          border-bottom: 1px solid var(--line);
+          padding: 10px 0;
+        }
+        td {
+          display: block;
+          text-align: left;
+          border: none;
+          padding: 3px 0;
+        }
+        td:first-child {
+          grid-column: 1/-1;
+          font-weight: 700;
+        }
+        td[data-label]::before {
+          content: attr(data-label);
+          display: block;
+          font-size: 12px;
+          color: #536978;
+        }
       }
     `,
   ],
   template: ` <section class="panel">
-    <div class="section-heading">
-      <h2>Estadísticas de piezas</h2>
-      <button class="button secondary" (click)="load()" [disabled]="busy()">
-        Actualizar
+    <header>
+      <div>
+        <h2>Estadísticas de piezas</h2>
+        @if (stats(); as s) {
+          <p>Últimos {{ s.days }} días · Hora de Chile</p>
+        }
+      </div>
+      <button
+        class="refresh"
+        aria-label="Actualizar estadísticas"
+        (click)="load()"
+        [disabled]="busy()"
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path
+            d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"
+          />
+        </svg>
+        <span>Actualizar</span>
       </button>
-    </div>
+    </header>
+    @if (busy()) {
+      <p role="status">Actualizando estadísticas…</p>
+    }
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
     }
     @if (stats(); as s) {
-      <p>Últimos {{ s.days }} días · Hora de Chile</p>
       @if (s.inventory; as inventory) {
         <p>
           {{ inventory.products }} productos distintos ·
@@ -138,53 +315,123 @@ type Stats = {
       }
       <div class="totals">
         <div>
-          Visitas<strong>{{ s.totals.views }}</strong>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
+            /></svg
+          >Visitas<strong>{{ s.totals.views }}</strong>
         </div>
         <div>
-          Clics en WhatsApp<strong>{{ s.totals.whatsapp }}</strong>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          >
+            <path d="M3 21l1-5a9 9 0 1 1 4 4ZM8 10h8M8 14h5" /></svg
+          >WhatsApp<strong>{{ s.totals.whatsapp }}</strong>
         </div>
         <div>
-          Clics en llamar<strong>{{ s.totals.calls }}</strong>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          >
+            <path d="M4 3h5l1 5-3 2q2 5 7 7l2-3 5 1v5Q6 23 3 4Z" /></svg
+          >Llamadas<strong>{{ s.totals.calls }}</strong>
         </div>
       </div>
-      <p class="muted">
-        Solo incluye actividad con permiso de analítica en las fichas de tus
-        piezas. Los clics indican intención de contacto y no confirman una
-        venta.
-      </p>
-      @if (s.daily; as daily) {
-        <h3>Actividad diaria</h3>
-        <div class="legend"><span>● Visitas</span><span>● Contactos</span></div>
-        @if (daily[selected]; as day) {
-          <p aria-live="polite">
-            {{ date(day.ago) }} · {{ day.views }} visitas ·
-            {{ day.whatsapp }} WhatsApp · {{ day.calls }} llamadas
+      @if (!s.totals.views && !s.totals.calls && !s.totals.whatsapp) {
+        <div class="empty">
+          <svg
+            width="36"
+            height="36"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M3 3v18h18M8 16v-4M13 16V6M18 16V9" />
+          </svg>
+          <h3>Sin actividad en este período</h3>
+          <p class="muted">
+            Aquí verás las visitas y los clics de contacto que reciban tus
+            piezas.
           </p>
-        }
-        <div class="bars">
-          @for (day of daily; track day.ago) {
-            <button
-              [attr.aria-label]="
-                date(day.ago) +
-                ' · ' +
-                day.views +
-                ' visitas · ' +
-                (day.calls + day.whatsapp) +
-                ' contactos'
-              "
-              [attr.aria-pressed]="selected === $index"
-              (click)="selected = $index"
-            >
-              <span class="bar"
-                ><i [style.height.%]="(day.views * 100) / max"></i
-                ><i
-                  [style.height.%]="((day.whatsapp + day.calls) * 100) / max"
-                ></i
-              ></span>
-              {{ date(day.ago) }}
-            </button>
-          }
         </div>
+      } @else if (s.daily; as daily) {
+        <div class="legend">
+          <h3>Actividad diaria</h3>
+          <div><span>● Visitas</span><span>● Contactos</span></div>
+        </div>
+        @let week = daily.slice(offset, offset + 7).reverse();
+        @if (week.length) {
+          <div class="week">
+            <button
+              aria-label="Días anteriores"
+              [disabled]="offset + 7 >= daily.length"
+              (click)="show(offset + 7)"
+            >
+              ‹
+            </button>
+            <span
+              >{{ date(week[0].ago) }} –
+              {{ date(week[week.length - 1].ago) }}</span
+            >
+            <button
+              aria-label="Días posteriores"
+              [disabled]="!offset"
+              (click)="show(offset - 7)"
+            >
+              ›
+            </button>
+          </div>
+          <div class="bars">
+            @for (day of week; track day.ago) {
+              <button
+                [attr.aria-label]="
+                  date(day.ago) +
+                  ' · ' +
+                  day.views +
+                  ' visitas · ' +
+                  (day.calls + day.whatsapp) +
+                  ' contactos'
+                "
+                [attr.aria-pressed]="selected === day.ago"
+                (click)="selected = day.ago"
+              >
+                <span class="bar"
+                  ><i [style.height.%]="(day.views * 100) / max"></i
+                  ><i
+                    [style.height.%]="((day.whatsapp + day.calls) * 100) / max"
+                  ></i
+                ></span>
+                {{ day.ago ? date(day.ago).split('/')[0] : 'Hoy' }}
+              </button>
+            }
+          </div>
+          @if (daily[selected]; as day) {
+            <div class="reading" aria-live="polite">
+              <b>{{ date(day.ago) }}</b><span>{{ day.views }} visitas</span
+              ><span>{{ day.whatsapp }} WhatsApp</span
+              ><span>{{ day.calls }} llamadas</span>
+            </div>
+          }
+        }
         <h3>Piezas con actividad</h3>
         @if (s.parts?.length) {
           <div class="parts">
@@ -201,9 +448,9 @@ type Stats = {
                 @for (p of s.parts; track p.id) {
                   <tr>
                     <td>{{ p.name }}</td>
-                    <td>{{ p.views }}</td>
-                    <td>{{ p.whatsapp }}</td>
-                    <td>{{ p.calls }}</td>
+                    <td data-label="Visitas">{{ p.views }}</td>
+                    <td data-label="WhatsApp">{{ p.whatsapp }}</td>
+                    <td data-label="Llamar">{{ p.calls }}</td>
                   </tr>
                 }
               </tbody>
@@ -214,17 +461,25 @@ type Stats = {
         }
       } @else {
         <p>
-          Los planes Crecimiento y Profesional incluyen gráficos e información
-          por pieza.
+          Los planes Crecimiento, Profesional y Business incluyen gráficos e
+          información por pieza.
         </p>
       }
+      <p class="muted note">
+        Solo se cuenta la actividad con permiso de analítica. Los contactos son
+        clics en WhatsApp o en llamar y no confirman ventas.
+      </p>
     }
   </section>`,
 })
 export class SellerStatistics extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   stats = signal<Stats | null>(null);
+  offset = 0;
   selected = 0;
+  show(offset: number) {
+    this.offset = this.selected = offset;
+  }
   max = 1;
   today = 0;
   ngOnInit() {
@@ -232,7 +487,6 @@ export class SellerStatistics extends AsyncPage implements OnInit {
   }
   async load() {
     await this.task(async () => {
-      this.stats.set(null);
       const s = await this.client.request<Stats>(
         '/inventory/statistics',
         'GET',
@@ -240,8 +494,8 @@ export class SellerStatistics extends AsyncPage implements OnInit {
         true,
       );
       this.today = Date.parse(s.today + 'T00:00:00Z');
-      s.daily?.reverse();
-      this.selected = 0;
+      s.daily?.sort((a, b) => a.ago - b.ago);
+      this.show(0);
       this.max = Math.max(
         1,
         ...(s.daily ?? []).map((d) => Math.max(d.views, d.whatsapp + d.calls)),

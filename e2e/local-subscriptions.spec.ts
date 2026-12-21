@@ -219,6 +219,9 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       await page
         .getByRole('link', { name: 'Suscripción', exact: true })
         .click({ timeout: 10000 });
+      await expect(
+        page.getByRole('link', { name: 'Consultar por Business' }),
+      ).toHaveAttribute('href', '/contacto');
       await page.getByRole('button', { name: 'Plan siguiente' }).click();
       await expect(page.locator('.plan-nav')).toContainText('2 de 2');
       await page.getByRole('button', { name: 'Contratar plan' }).click();
@@ -281,13 +284,53 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       await expect(stats).toContainText(
         account ? 'Últimos 30 días' : 'Últimos 7 días',
       );
-      await expect(stats.locator('.bars button')).toHaveCount(account ? 30 : 0);
+      await expect(stats.locator('.bars button')).toHaveCount(account ? 7 : 0);
       await expect(stats.locator('tbody tr')).toHaveCount(account ? 1 : 0);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1,
         ),
       ).toBe(true);
+      if (account) {
+        await stats.screenshot({
+          style: '.site-header {visibility:hidden}',
+          path: 'tmp/stats-' + test.info().project.name + '.png',
+        });
+        if (test.info().project.name === 'mobile') {
+          await page.setViewportSize({ width: 320, height: 700 });
+          expect(
+            await stats.evaluate((el) => el.scrollWidth <= el.clientWidth),
+          ).toBe(true);
+          await page.setViewportSize({ width: 390, height: 844 });
+        }
+        await stats.getByRole('button', { name: 'Días anteriores' }).click();
+        await expect(stats.locator('.reading')).toContainText('13/12');
+        await stats.locator('.bars button').first().click();
+        await expect(stats.locator('.reading')).toContainText('7/12');
+        await page.route('**/api/auto/inventory/statistics', (route) =>
+          route.fulfill({
+            json: {
+              ok: true,
+              data: {
+                today: '2026-12-20',
+                days: 30,
+                totals: { views: 0, calls: 0, whatsapp: 0 },
+                daily: [],
+                parts: [],
+              },
+            },
+          }),
+        );
+        await stats
+          .getByRole('button', { name: 'Actualizar estadísticas' })
+          .click();
+        await expect(stats.locator('.empty')).toBeVisible();
+        await expect(stats.locator('.bars')).toHaveCount(0);
+        await stats.screenshot({
+          style: '.site-header {visibility:hidden}',
+          path: 'tmp/empty-' + test.info().project.name + '.png',
+        });
+      }
       await page.getByRole('link', { name: 'Inventario', exact: true }).click();
       await page
         .getByRole('button', { name: 'Acciones para Foco local' })
