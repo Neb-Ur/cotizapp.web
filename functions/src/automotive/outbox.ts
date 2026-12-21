@@ -1,3 +1,4 @@
+import { pruneTraffic } from './traffic.js';
 import { AutoService } from './service.js';
 import { cleanupObjects } from './media.js';
 
@@ -62,6 +63,7 @@ export async function dispatchOutbox(service: AutoService) {
   return { sent, failed };
 }
 export async function maintenance(service: AutoService) {
+  await pruneTraffic(service);
   await service.pool.query(
     "UPDATE findi.auto_quotes SET state='vencida' WHERE state='abierta' AND expires_at<=now()",
   );

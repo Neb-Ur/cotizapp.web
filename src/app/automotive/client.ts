@@ -1,3 +1,4 @@
+import { analyticsVersion, publicPage } from './traffic-pages';
 import { Injectable, inject, signal } from '@angular/core';
 import { RequestActivity } from './request-activity';
 import { getFirebaseAuthInstance } from '../core/config/firebase.config';
@@ -168,7 +169,7 @@ export class AutoClient {
     secure = false,
   ): Promise<T> {
     // Optional analytics must not interrupt the visible product flow.
-    if (path === '/events')
+    if (path === '/events' || path === '/traffic')
       return this.performRequest<T>(path, method, body, secure);
     const verb = method.toUpperCase();
     const reading = verb === 'GET' || verb === 'HEAD';
@@ -221,7 +222,10 @@ export class AutoClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
-        keepalive: path === '/events',
+        keepalive: path === '/events' || path === '/traffic',
+        ...(path === '/traffic'
+          ? { referrerPolicy: 'no-referrer' as const }
+          : {}),
         signal: path === '/stores' ? AbortSignal.timeout(20000) : undefined,
       });
     } catch {
@@ -420,12 +424,39 @@ export class AutoClient {
       );
     return result.data;
   }
+  pageView(url: string) {
+    if (typeof window === 'undefined') return;
+    const page = publicPage(url);
+    if (!page) return;
+    try {
+      if (localStorage.getItem('trovio.analytics') !== analyticsVersion) return;
+      void this.ready()
+        .then(async () => {
+          if (
+            localStorage.getItem('trovio.analytics') !== analyticsVersion ||
+            this.profile()?.admin ||
+            (this.user() && !this.profile()) ||
+            /bot|crawler|spider|headless|preview|lighthouse/i.test(
+              navigator.userAgent,
+            )
+          )
+            return;
+          await this.request('/traffic', 'POST', {
+            ...page,
+            consent: analyticsVersion,
+          });
+        })
+        .catch(() => {});
+    } catch {
+      /* Storage access may be disabled. */
+    }
+  }
   event(name: string, resource = '', storeId?: string, branchId?: string) {
     if (typeof window === 'undefined') return;
     void this.ready()
       .then(async () => {
         if (
-          localStorage.getItem('trovio.analytics') !== 'yes' ||
+          localStorage.getItem('trovio.analytics') !== analyticsVersion ||
           this.profile()?.admin ||
           (storeId && this.profile()?.store?.id === storeId) ||
           (this.user() && !this.profile()) ||

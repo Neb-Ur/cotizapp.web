@@ -260,7 +260,7 @@ it('records consented activity per channel and skips repeated, owner and admin c
   };
   await send('view');
   expect(api.request).not.toHaveBeenCalled();
-  localStorage.setItem('trovio.analytics','yes');
+  localStorage.setItem('trovio.analytics','visits-v1');
   await send('view');
   await send('view');
   await send('whatsapp');
@@ -271,4 +271,28 @@ it('records consented activity per channel and skips repeated, owner and admin c
   await send('call');
   expect(api.request).toHaveBeenCalledTimes(2);
   sessionStorage.clear();
+});
+
+it('requires renewed consent for visits, strips parameters and ignores private pages and admins',async()=>{
+  const api=client();
+  const view=async (url:string)=>{
+    AutoClient.prototype.pageView.call(api as unknown as AutoClient,url);
+    await Promise.resolve();
+  };
+  await view('/');
+  localStorage.setItem('trovio.analytics','yes');
+  await view('/');
+  localStorage.setItem('trovio.analytics','visits-v1');
+  await view('/cuenta?email=test');
+  await view('/mi-negocio');
+  await view('/admin');
+  const id='10000000-0000-4000-8000-000000000000';
+  await view('/piezas/'+id+'/detalle?secret=test#extra');
+  expect(api.request).toHaveBeenCalledWith('/traffic','POST',{page:'piezas',part:id,consent:'visits-v1'});
+  api.profile.set({admin:true});
+  await view('/');
+  localStorage.setItem('trovio.analytics','no');
+  api.profile.set(null);
+  await view('/');
+  expect(api.request).toHaveBeenCalledTimes(1);
 });

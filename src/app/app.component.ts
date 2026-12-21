@@ -1,3 +1,4 @@
+import { analyticsVersion } from './automotive/traffic-pages';
 import { PagePlaceholder } from './automotive/page-placeholder';
 import { Component, inject, signal, effect, HostListener } from '@angular/core';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
@@ -284,7 +285,8 @@ import { RequestFeedback } from './automotive/request-feedback';
           <strong>Tú eliges cómo mejorar Trovio</strong>
           <p>
             Usamos almacenamiento necesario para tu sesión. Puedes permitir
-            analítica opcional de búsqueda y contacto.
+            analítica de visitas, búsquedas y contactos. Usamos tu IP para
+            estimar visitantes únicos con identificadores temporales.
           </p>
           <a routerLink="/privacidad">Ver privacidad</a>
         </div>
@@ -323,10 +325,12 @@ export class AppComponent {
   consent = signal(false);
   privatePage = signal(false);
   blockedArea = signal(false);
+  private lastPage = '';
   constructor() {
     if (typeof localStorage !== 'undefined') {
       try {
-        this.consent.set(!localStorage.getItem('trovio.analytics'));
+        const choice = localStorage.getItem('trovio.analytics');
+        this.consent.set(choice !== 'no' && choice !== analyticsVersion);
       } catch {}
     }
     this.router.events.subscribe((event) => {
@@ -344,6 +348,10 @@ export class AppComponent {
           ),
         );
         const path = event.urlAfterRedirects.split(/[?#]/)[0];
+        if (this.lastPage !== path) {
+          this.lastPage = path;
+          this.client.pageView(path);
+        }
         const privatePage =
           /^\/(sucursales|mi-negocio|admin|cuenta|login|registro|recuperar-clave|verificar-correo|invitacion)/.test(
             event.urlAfterRedirects,
@@ -422,7 +430,9 @@ export class AppComponent {
   }
   choose(yes: boolean) {
     try {
-      localStorage.setItem('trovio.analytics', yes ? 'yes' : 'no');
+      const previous = localStorage.getItem('trovio.analytics');
+      localStorage.setItem('trovio.analytics', yes ? analyticsVersion : 'no');
+      if (yes && previous !== analyticsVersion) this.client.pageView(this.router.url);
     } catch {}
     this.consent.set(false);
   }

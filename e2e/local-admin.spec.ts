@@ -82,6 +82,24 @@ test('admin dashboard filters and moderates businesses', async ({
       state = route.request().postDataJSON().state;
       return ok({ saved: true });
     }
+    if (path === '/api/auto/admin/traffic')
+      return ok({
+        totals: ['day', 'week', 'month'].map((kind, i) => ({
+          kind,
+          views: 42 * (i + 1),
+          visitors: 21 * (i + 1),
+        })),
+        series: Array.from({ length: 30 }, (_, i) => ({
+          day: '2026-11-' + String(i + 1).padStart(2, '0'),
+          views: i + 13,
+          visitors: Math.max(i - 8, 0),
+        })),
+        pages: [
+          { page: 'inicio', views: 44 },
+          { page: 'piezas', views: 33 },
+        ],
+        parts: [{ name: 'Foco izquierdo', store: 'Local A', views: 17 }],
+      });
     if (path === '/api/auto/admin')
       return ok({
         asOf: new Date().toISOString(),
@@ -159,5 +177,76 @@ test('admin dashboard filters and moderates businesses', async ({
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
   ).toBe(true);
+  await page.getByRole('button', { name: 'Visitas', exact: true }).click();
+  await expect(page.locator('.visit-totals')).toContainText('21 IP únicas');
+  await expect(page.locator('.rankings')).toContainText('Foco izquierdo');
+  await expect(page.locator('.column')).toHaveCount(7);
+  await page.getByRole('button', { name: 'IP únicas', exact: true }).click();
+  await page.getByLabel('Período de visitas').selectOption('30');
+  await expect(page.locator('.column')).toHaveCount(30);
+  await page.locator('.column').nth(18).click();
+  await expect(page.locator('.reading')).toContainText('10 IP únicas');
+  await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
+  await expect(page.locator('.rankings')).toContainText('Fichas de repuestos');
+  await page.screenshot({
+    path: 'tmp/traffic-' + test.info().project.name + '.png',
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test.describe('Consented browser', () => {
+  // The default HeadlessChrome agent is deliberately excluded from visit counts.
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/134.0.0.0 Safari/537.36',
+  });
+  test('public visits require fresh permission and exclude search parameters', async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    expect(['127.0.0.1', 'localhost']).toContain(new URL(origin).hostname);
+    const visits: unknown[] = [];
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('trovio.analytics'))
+        localStorage.setItem('trovio.analytics', 'yes');
+    });
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname === '/api/auto/traffic') {
+        visits.push(route.request().postDataJSON());
+        return route.fulfill({ json: { ok: true, data: { recorded: true } } });
+      }
+      if (url.pathname.startsWith('/api/'))
+        return route.fulfill({ json: { ok: true, data: {} } });
+      return route.continue();
+    });
+    await page.goto('/ayuda?q=privado');
+    await expect(page.locator('.consent-banner')).toBeVisible();
+    expect(visits).toEqual([]);
+    await page
+      .getByRole('button', { name: 'Permitir analítica', exact: true })
+      .click();
+    await expect.poll(() => visits.length).toBe(1);
+    await page.goto('/privacidad?correo=privado');
+    await expect.poll(() => visits.length).toBe(2);
+    expect(visits).toEqual([
+      { page: 'ayuda', consent: 'visits-v1' },
+      { page: 'privacidad', consent: 'visits-v1' },
+    ]);
+    await page
+      .getByRole('button', { name: 'Preferencias de analítica', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Solo lo necesario' }).click();
+    await page.goto('/ayuda');
+    await expect(page.locator('h1')).toBeVisible();
+    expect(visits).toHaveLength(2);
+  });
 });

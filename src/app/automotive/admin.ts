@@ -1,9 +1,11 @@
+import { pageLabels } from './traffic-pages';
 import { storeStatusLabel } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
 
+type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
@@ -13,10 +15,18 @@ type Month = { key: string; label: string; amount: number; count: number };
     <div class="section-heading">
       <div>
         <span class="eyebrow">Administración de Trovio</span>
-        <h1>Suscripciones y negocios</h1>
+        <h1>
+          {{
+            tab === 'traffic' ? 'Visitas al sitio' : 'Suscripciones y negocios'
+          }}
+        </h1>
         @if (data(); as report) {
           <small
-            >Actualizado {{ report.asOf | date: 'dd/MM/yyyy HH:mm' }}</small
+            >Actualizado
+            {{
+              (tab === 'traffic' ? trafficTime() : report.asOf)
+                | date: 'dd/MM/yyyy HH:mm'
+            }}</small
           >
         }
       </div>
@@ -37,7 +47,139 @@ type Month = { key: string; label: string; amount: number; count: number };
         ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'">
           Reportes y soporte
         </button>
+        <button
+          [class.active]="tab === 'traffic'"
+          [disabled]="busy()"
+          (click)="openTraffic()"
+        >
+          Visitas
+        </button>
       </nav>
+      @if (tab === 'traffic') {
+        @if (traffic(); as stats) {
+          <div class="summary visit-totals">
+            @for (period of stats.totals; track period.kind) {
+              <div>
+                <span>{{ periods[period.kind] }}</span>
+                <strong>{{ format(period.views) }} vistas</strong>
+                <small>{{ format(period.visitors) }} IP únicas</small>
+              </div>
+            }
+          </div>
+          <small class="traffic-note"
+            >Solo visitas con permiso de analítica. Una IP puede representar a
+            varias personas y una persona puede usar varias IP. Semana desde el
+            lunes y mes calendario, según la hora de Santiago.</small
+          >
+          <section class="box trends">
+            <div class="barhead">
+              <h2>Evolución diaria</h2>
+              <select
+                aria-label="Período de visitas"
+                [value]="days"
+                (change)="days = +$any($event.target).value; chosenDay = ''"
+              >
+                <option value="7">Últimos 7 días</option>
+                <option value="30">Últimos 30 días</option>
+              </select>
+            </div>
+            @let rows = stats.series.slice(-days);
+            @let point = selectedDay(rows);
+            @let max = highest(rows);
+            <div class="barhead">
+              <div class="reading" aria-live="polite">
+                <small>{{ point.day | date: 'dd/MM/yyyy' }}</small>
+                <strong
+                  >{{ format(point[field]) }}
+                  {{ field === 'views' ? 'vistas' : 'IP únicas' }}</strong
+                >
+              </div>
+              <div class="switch">
+                <button
+                  [attr.aria-pressed]="field === 'views'"
+                  (click)="field = 'views'"
+                >
+                  Vistas
+                </button>
+                <button
+                  [attr.aria-pressed]="field === 'visitors'"
+                  (click)="field = 'visitors'"
+                >
+                  IP únicas
+                </button>
+              </div>
+            </div>
+            <div class="plot" role="group" aria-label="Visitas por día">
+              @for (row of rows; track row.day) {
+                <button
+                  class="column"
+                  [attr.aria-pressed]="row.day === point.day"
+                  [attr.aria-label]="
+                    row.day +
+                    ' · ' +
+                    row.views +
+                    ' vistas · ' +
+                    row.visitors +
+                    ' IP únicas'
+                  "
+                  (click)="chosenDay = row.day"
+                  (focus)="chosenDay = row.day"
+                >
+                  <span class="rail"
+                    ><i
+                      [class.nonzero]="row[field] > 0"
+                      [style.height.%]="max ? (row[field] * 100) / max : 0"
+                    ></i
+                  ></span>
+                  <span>{{
+                    days === 7
+                      ? (row.day | date: 'dd/MM')
+                      : $index % 5 === 1
+                        ? (row.day | date: 'dd')
+                        : ' '
+                  }}</span>
+                </button>
+              }
+              @if (!max) {
+                <small class="no-data"
+                  >Sin visitas registradas en este período</small
+                >
+              }
+            </div>
+          </section>
+          <div class="charts rankings">
+            @for (group of ['pages', 'parts']; track group) {
+              <section class="box">
+                <h2>
+                  {{
+                    group === 'pages'
+                      ? 'Páginas más vistas'
+                      : 'Repuestos más vistos'
+                  }}
+                </h2>
+                <small>Vistas de los últimos 30 días</small>
+                @for (item of stats[group]; track $index) {
+                  <div class="rank">
+                    <span>{{ $index + 1 }}</span>
+                    <div>
+                      {{ group === 'pages' ? labels[item.page] : item.name }}
+                      @if (item.store) {
+                        <small>{{ item.store }}</small>
+                      }
+                    </div>
+                    <strong>{{ format(item.views) }}</strong>
+                  </div>
+                } @empty {
+                  <p>Sin visitas registradas.</p>
+                }
+              </section>
+            }
+          </div>
+        } @else if (busy()) {
+          <p role="status">Cargando visitas…</p>
+        }
+      }
+
       @if (tab === 'stores') {
         <div class="summary">
           <div>
@@ -443,6 +585,35 @@ export class AdminPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   data = signal<any>(null);
   tab = 'stores';
+  traffic = signal<any>(null);
+  trafficTime = signal<Date | null>(null);
+  days = 7;
+  chosenDay = '';
+  field: 'views' | 'visitors' = 'views';
+  labels = pageLabels;
+  periods: Record<string, string> = {
+    day: 'Hoy',
+    week: 'Esta semana',
+    month: 'Este mes',
+  };
+  format(n: number) {
+    return n.toLocaleString('es-CL');
+  }
+  selectedDay(rows: TrafficDay[]) {
+    return rows.find((r) => r.day === this.chosenDay) || rows[rows.length - 1];
+  }
+  highest(rows: TrafficDay[]) {
+    return Math.max(0, ...rows.map((r) => r[this.field]));
+  }
+  async openTraffic() {
+    this.tab = 'traffic';
+    await this.task(async () => {
+      this.traffic.set(
+        await this.client.request('/admin/traffic', 'GET', undefined, true),
+      );
+      this.trafficTime.set(new Date());
+    });
+  }
   filter = '';
   colors = ['#cedde4', '#069479', '#405abe'];
   statusColors = ['#069479', '#c45d47', '#d6a042', '#688499'];
@@ -563,6 +734,7 @@ export class AdminPage extends AsyncPage implements OnInit {
     this.data.set(await this.client.request('/admin', 'GET', undefined, true));
   }
   async load() {
+    if (this.tab === 'traffic') return this.openTraffic();
     await this.task(() => this.refresh());
   }
   activeBranches(s: any) {

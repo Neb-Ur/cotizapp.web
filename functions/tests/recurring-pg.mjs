@@ -62,16 +62,16 @@ async function setup() {
     const migrations = [
       ...HISTORICAL_MIGRATIONS,
       ...(await readdir("../sql/findi"))
-        .filter((x) => /^(02[5-9]|03[0-9]|040)-/.test(x))
+        .filter((x) => /^(02[5-9]|03[0-9]|04[01])-/.test(x))
         .sort(),
     ];
-    assert.equal(migrations.length, 39);
+    assert.equal(migrations.length, 40);
     await applySchemaMigrations(c, { migrations });
     assert.equal(
       (await applySchemaMigrations(c, { migrations })).skipped.length,
-      39,
+      40,
     );
-    console.log("39 migration checksums verified");
+    console.log("40 migration checksums verified");
   } finally {
     c.release();
   }

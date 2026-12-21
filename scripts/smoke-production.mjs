@@ -84,6 +84,13 @@ const plansSeen = await fetch(base + "/api/auto/business/plans-seen", {
   signal: AbortSignal.timeout(45000),
 });
 assert.equal(plansSeen.status, 401, "Only an authenticated owner can acknowledge plans");
+const noConsent = await fetch(base + "/api/auto/traffic", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+  body: JSON.stringify({ page: "inicio", consent: false }),
+  signal: AbortSignal.timeout(45000),
+});
+assert.equal(noConsent.status, 400, "A visit without consent must be rejected");
 const health = await get("/api/health");
 assert.equal(health.status, 200);
 if (process.env.TROVIO_LOCAL_DEPLOY === "1")
@@ -211,6 +218,7 @@ for (const path of [
   "/api/auto/inventory/branches",
   "/api/auto/inventory",
   "/api/auto/inventory/statistics",
+  "/api/auto/admin/traffic",
   "/api/auto/admin",
 ]) {
   const r = await get(path);

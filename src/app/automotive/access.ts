@@ -1,3 +1,4 @@
+import { analyticsVersion } from './traffic-pages';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -296,8 +297,10 @@ export class AccessPage extends AsyncPage implements OnInit {
     <section class="panel">
       <h2>Preferencia de analítica</h2>
       <p>
-        Los eventos opcionales ayudan a mejorar búsqueda y contacto. Puedes
-        cambiar tu elección.
+        Puedes permitir el conteo de visitas, búsquedas y contactos. Para
+        estimar visitantes únicos usamos identificadores temporales derivados
+        de tu IP. Puedes cambiar tu elección cuando quieras.
+        <a routerLink="/privacidad">Ver privacidad</a>
       </p>
       <div class="actions">
         <button class="button secondary" (click)="analytics(true)">
@@ -375,7 +378,7 @@ export class AccountPage extends AsyncPage implements OnInit {
     });
   }
   analytics(yes: boolean) {
-    localStorage.setItem('trovio.analytics', yes ? 'yes' : 'no');
+    localStorage.setItem('trovio.analytics', yes ? analyticsVersion : 'no');
     this.notice.set('Preferencia guardada.');
   }
 }

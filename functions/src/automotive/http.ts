@@ -17,6 +17,7 @@ import {
 } from './domain.js';
 import { verifiedEvent } from './billing-webhook.js';
 import { pilotAccess } from './pilot-access.js';
+import { recordTraffic, trafficReport, visitorAddress } from './traffic.js';
 import { branches } from './branches.js';
 import { BUSINESS, SELLER_PLANS } from './seller-plans.js';
 import { mailStatus } from './outbox.js';
@@ -37,6 +38,7 @@ export function createAutoApp(
   verify: TokenVerifier,
   pilotConfig?: string,
   webhookSecret?: string,
+  trafficKey = process.env['TROVIO_TRAFFIC_KEY'],
 ) {
   const app = express();
   app.set('trust proxy', 1);
@@ -537,6 +539,25 @@ export function createAutoApp(
     auth(),
     limited('reports', 20),
     run((req, res) => service.report(actor(res), req.body)),
+  );
+  router.get(
+    '/admin/traffic',
+    auth(),
+    admin,
+    run(() => trafficReport(service)),
+  );
+  router.post(
+    '/traffic',
+    limited('traffic', 300),
+    run((req) =>
+      recordTraffic(
+        service,
+        req.body,
+        visitorAddress(req),
+        req.get('user-agent') || '',
+        trafficKey,
+      ),
+    ),
   );
   router.get(
     '/admin',

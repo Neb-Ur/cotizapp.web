@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql"]:[]),
           ]
         : []),
     ],
@@ -1547,7 +1547,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql"]});
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await service.part(p.id)).id, p.id);
@@ -4568,4 +4568,46 @@ test("Básica solo permite el checkout alojado con la prueba activa", async () =
   assert.equal(basic().publicKey, undefined);
   config.mode = "card";
   assert.equal(basic(), undefined);
+});
+
+test("Admin traffic: consent, access, bots, distinct Chilean periods and cleanup",async t=>{
+  const { periods, pruneTraffic } = await import("../lib/automotive/traffic.js");
+  assert.deepEqual(periods(new Date("2027-02-01T01:00:00Z")), {day:"2027-01-31",week:"2027-01-25",month:"2027-01-01"});
+  const {service,actors,query}=await fixture(t);
+  const p=piece();
+  await service.saveParts(actors.vendor,[p]);
+  const app=createAutoApp(service,async uid=>({uid,email:uid+"@example.test",email_verified:true}),undefined,undefined,"x".repeat(64));
+  const server=app.listen(0,"127.0.0.1");
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  await new Promise(resolve=>server.once("listening",resolve));
+  const base="http://127.0.0.1:"+server.address().port+"/api/auto/";
+  const read=uid=>fetch(base+"admin/traffic",{headers:uid?{Authorization:"Bearer "+uid}:{}});
+  const post=(body={},ip="192.0.2.11",agent="Mozilla/5.0")=>fetch(base+"traffic",{
+    method:"POST",headers:{"Content-Type":"application/json","User-Agent":agent,"X-Forwarded-For":ip},
+    body:JSON.stringify({page:"inicio",consent:"visits-v1",...body})});
+  assert.equal((await read()).status,401);
+  assert.equal((await read("buyer")).status,403);
+  assert.equal((await post({consent:false})).status,400);
+  assert.equal((await post({page:"/cuenta?email=secret"})).status,400);
+  await post({},undefined,"Googlebot");
+  await post();
+  await post({page:"piezas",part:p.id},"192.0.2.11, 192.0.2.99");
+  await post({page:"buscar"},"2001:db8::1");
+  await post({page:"buscar"},"2001:db8:0:0:0:0:0:1");
+  const report=(await (await read("admin")).json()).data;
+  assert.equal(report.series.length,30);
+  assert.equal(report.series.at(-1).visitors,2);
+  assert.equal(report.totals.length,3);
+  for(const row of report.totals) assert.deepEqual([row.views,row.visitors],[4,2]);
+  assert.equal(report.pages[0].page,"buscar");
+  assert.equal(report.parts[0].id,p.id);
+  const tokens=(await query("SELECT token FROM findi.auto_traffic_unique")).rows;
+  assert.equal(new Set(tokens.map(t=>t.token)).size,6);
+  assert.ok(tokens.every(t=>/^[a-f0-9]{64}$/.test(t.token)&&!JSON.stringify(report).includes(t.token)));
+  await query("UPDATE findi.auto_traffic_unique SET starts=starts-100");
+  await query("UPDATE findi.auto_traffic_daily SET day=day-100");
+  await query("UPDATE findi.auto_traffic_pages SET day=day-100");
+  await pruneTraffic(service);
+  for(const name of ["unique","daily","pages"])
+    assert.equal((await query("SELECT * FROM findi.auto_traffic_"+name)).rows.length,0);
 });

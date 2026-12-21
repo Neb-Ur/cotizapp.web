@@ -133,8 +133,21 @@ import { AsyncPage } from './shared';
         <h2>Preferencias y seguridad</h2>
         <p>
           El almacenamiento de sesión, borradores y controles de seguridad es
-          necesario para la operación. La analítica de búsquedas, fichas y
-          contacto es opcional y puedes cambiar tu elección en la cuenta. Los
+          necesario para la operación. La analítica de visitas, búsquedas, fichas y
+          contactos es opcional. Puedes retirar tu permiso en Preferencias de
+          analítica al pie de la página o desde tu cuenta.
+        </p>
+        <p>
+          Con tu permiso, Trovio cuenta las páginas públicas vistas y los repuestos
+          más consultados. Para estimar visitantes únicos, el servidor transforma
+          la dirección IP en identificadores separados por día, semana y mes.
+          Se eliminan en la limpieza posterior al cierre de cada período.
+          La base de analítica de visitas no guarda la IP original ni vincula
+          esos identificadores a páginas o cuentas. Solo administración consulta
+          los resultados agregados, que se conservan durante 90 días.
+        </p>
+        <p>
+          Los
           negocios ven recuentos agregados de visitas y clics en sus piezas
           durante un máximo de 90 días, sin identificar a los visitantes. No
           usamos tu selección de negocios como autorización de campañas. Cerrar

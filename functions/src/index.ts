@@ -64,6 +64,7 @@ export const api = onRequest(
     secrets: [
       ...secrets,
       'TROVIO_PILOT_GATE',
+      'TROVIO_TRAFFIC_KEY',
       ...(process.env.TROVIO_MP_WEBHOOK_ENABLED === 'true'
         ? ['TROVIO_MP_WEBHOOK_SECRET']
         : []),
