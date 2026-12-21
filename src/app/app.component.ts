@@ -5,6 +5,7 @@ import { ROUTE_TITLES, setPageMeta } from './automotive/seo';
 import {
   Router,
   RouterLink,
+  RouterLinkActive,
   RouterOutlet,
   NavigationEnd,
 } from '@angular/router';
@@ -17,6 +18,7 @@ import { RequestFeedback } from './automotive/request-feedback';
   imports: [
     RouterOutlet,
     RouterLink,
+    RouterLinkActive,
     NgTemplateOutlet,
     A11yModule,
     RequestFeedback,
@@ -27,8 +29,50 @@ import { RequestFeedback } from './automotive/request-feedback';
       [suppressed]="isCatalogRoute()"
     />
     <ng-template #navigationLinks>
-      <a routerLink="/buscar">Buscar repuestos</a>
-      <a routerLink="/negocios">Negocios</a>
+      <a
+        routerLink="/buscar"
+        [class.nav-current]="inSearch()"
+        [attr.aria-current]="inSearch() ? 'page' : null"
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M21 21l-5.5-5.5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0"
+          />
+        </svg>
+        Buscar repuestos
+      </a>
+      <a
+        routerLink="/negocios"
+        routerLinkActive="nav-current"
+        ariaCurrentWhenActive="page"
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M4 11v10h16V11M3 8l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M9 21v-6h6v6"
+          />
+        </svg>
+        Negocios
+      </a>
       @if (client.user()) {
         @if (client.profile()?.store) {
           <a routerLink="/mi-negocio">Mi negocio</a>
@@ -75,8 +119,16 @@ import { RequestFeedback } from './automotive/request-feedback';
           </svg>
         </button>
         <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"
-          ><img src="/assets/trovio-mark.svg?v=3" width="44" height="44" alt="" /></a
+          ><img
+            src="/assets/trovio-mark.svg?v=3"
+            width="44"
+            height="44"
+            alt=""
+          />Trovio</a
         >
+        @if (!client.user()) {
+          <a class="quick-login" routerLink="/login">Ingresar</a>
+        }
         <span class="header-location">Repuestos en Chile</span>
         <nav class="desktop-nav" aria-label="Navegación principal">
           <ng-container [ngTemplateOutlet]="navigationLinks" />
@@ -104,7 +156,12 @@ import { RequestFeedback } from './automotive/request-feedback';
             routerLink="/"
             aria-label="Trovio, inicio"
             (click)="menu.set(false)"
-            ><img src="/assets/trovio-mark.svg?v=3" width="44" height="44" alt="" /></a
+            ><img
+              src="/assets/trovio-mark.svg?v=3"
+              width="44"
+              height="44"
+              alt=""
+            />Trovio</a
           >
           <button
             type="button"
@@ -182,7 +239,13 @@ import { RequestFeedback } from './automotive/request-feedback';
     <footer class="site-footer" [attr.inert]="menu() ? '' : null">
       <div class="container footer-grid">
         <div>
-          <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"><img src="/assets/trovio-mark.svg?v=3" width="44" height="44" alt="" /></a>
+          <a class="wordmark" routerLink="/" aria-label="Trovio, inicio"
+            ><img
+              src="/assets/trovio-mark.svg?v=3"
+              width="44"
+              height="44"
+              alt=""
+          /></a>
           <p>
             Más oportunidades para tu auto.<br />Repuestos, autos donantes y
             negocios de Chile.
@@ -232,12 +295,14 @@ export class AppComponent {
   document = inject(DOCUMENT);
   title = inject(Title);
   menu = signal(false);
+  inSearch() {
+    return ['/', '/buscar', '/repuestos'].includes(
+      this.router.url.split(/[?#]/)[0],
+    );
+  }
   isCatalogRoute() {
     const path = this.router.url.split(/[?#]/)[0];
-    return (
-      ['/', '/buscar', '/repuestos'].includes(path) ||
-      /^\/(piezas|autos|negocios)\//.test(path)
-    );
+    return this.inSearch() || /^\/(piezas|autos|negocios)\//.test(path);
   }
   consent = signal(false);
   privatePage = signal(false);

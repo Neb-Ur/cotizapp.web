@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400" fill="none" stroke="#70ecd1">
+  <defs>
+    <g id="sector">
+      <circle cy="-58" r="9" stroke-width="2"/>
+      <path d="M-12-70Q0-83 12-70M-7-58h14M0-65v14"/>
+      <path d="M-40-144Q-19-126-18-89M-10-150Q11-132 12-95M20-148Q41-130 42-93" stroke-width="4" stroke-dasharray="4 7"/>
+    </g>
+  </defs>
+  <circle r="184" stroke-dasharray="2 7"/>
+  <circle r="169" stroke-width="6" stroke-dasharray="1 6"/>
+  <circle r="159" stroke-width="2"/>
+  <circle r="154"/>
+  <circle r="86" stroke-width="2"/>
+  <circle r="80"/>
+  <circle r="39"/>
+  <circle r="34" stroke-width="3"/>
+  <path d="M-200 0h400M0-200v400" stroke-dasharray="20 4 3 4"/>
+  <use href="#sector"/><use href="#sector" transform="rotate(60)"/>
+  <use href="#sector" transform="rotate(120)"/><use href="#sector" transform="rotate(180)"/>
+  <use href="#sector" transform="rotate(240)"/><use href="#sector" transform="rotate(300)"/>
+</svg>

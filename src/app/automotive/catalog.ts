@@ -15,12 +15,9 @@ import { AsyncPage, PartCard } from './shared';
       <div class="container hero-grid">
         <div>
           <span class="pill">Repuestos · Chile</span>
-          <h1>
-            La pieza que buscas.<br /><em>Más opciones para encontrarla.</em>
-          </h1>
+          <h1>La pieza que buscas,<br /><em>en un solo lugar.</em></h1>
           <p>
-            Encuentra repuestos de desarmadurías y tiendas de repuestos. O
-            contacta directamente al negocio.
+            Compara repuestos y contacta directamente a tiendas y desarmadurías.
           </p>
         </div>
       </div>
@@ -32,9 +29,24 @@ import { AsyncPage, PartCard } from './shared';
             type="search"
             name="q"
             [(ngModel)]="filters.q"
-            placeholder="Alternador, farol Yaris o código OEM"
+            placeholder="Pieza o código OEM"
             maxlength="160" /></label
-        ><button class="button" [disabled]="busy()">Buscar repuestos</button>
+        ><button class="button" [disabled]="busy()">
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <circle cx="10.5" cy="10.5" r="7.5" />
+            <path d="M16 16l5 5" />
+          </svg>
+          Buscar repuestos
+        </button>
         <div class="filters">
           <label
             >Marca del vehículo<select
@@ -42,7 +54,7 @@ import { AsyncPage, PartCard } from './shared';
               [(ngModel)]="filters.make"
               (ngModelChange)="filters.model = ''"
             >
-              <option value="">Todas las marcas</option>
+              <option value="">Todas</option>
               @for (make of makes(); track make) {
                 <option [value]="make">{{ make }}</option>
               }
@@ -54,7 +66,7 @@ import { AsyncPage, PartCard } from './shared';
               [(ngModel)]="filters.model"
               [disabled]="!filters.make"
             >
-              <option value="">Todos los modelos</option>
+              <option value="">Todos</option>
               @for (model of models(); track model) {
                 <option [value]="model">{{ model }}</option>
               }
@@ -68,57 +80,65 @@ import { AsyncPage, PartCard } from './shared';
             </select></label
           >
         </div>
-        <details [open]="advanced()">
-          <summary>Más filtros</summary>
-          <div class="filters">
-            <label
-              >Año del vehículo<input
-                name="year"
-                type="number"
-                min="1886"
-                [max]="maxYear"
-                [(ngModel)]="filters.year"
-                placeholder="Todos"
-            /></label>
-            <label
-              >Condición<select
-                name="condition"
-                [(ngModel)]="filters.condition"
+        <div class="filter-actions">
+          <details [open]="advanced()">
+            <summary>Más filtros</summary>
+            <div class="filters">
+              <label
+                >Año del vehículo<input
+                  name="year"
+                  type="number"
+                  min="1886"
+                  [max]="maxYear"
+                  [(ngModel)]="filters.year"
+                  placeholder="Todos"
+              /></label>
+              <label
+                >Condición<select
+                  name="condition"
+                  [(ngModel)]="filters.condition"
+                >
+                  <option value="">Todas</option>
+                  <option value="nuevo">Nuevo</option>
+                  <option value="buen_estado">Buen estado</option>
+                  <option value="en_desarme">En desarme</option>
+                  <option value="con_detalles">Con detalles</option>
+                  <option value="para_reparar">Para reparar o repuestos</option>
+                </select></label
               >
-                <option value="">Todas</option>
-                <option value="nuevo">Nuevo</option>
-                <option value="buen_estado">Buen estado</option>
-                <option value="en_desarme">En desarme</option>
-                <option value="con_detalles">Con detalles</option>
-                <option value="para_reparar">Para reparar o repuestos</option>
-              </select></label
-            >
-            <territory-fields [model]="filters" [filter]="true" />
-            <label
-              >Precio mínimo CLP<input
-                name="minPrice"
-                type="number"
-                min="0"
-                max="2000000000"
-                [(ngModel)]="filters.minPrice"
-                placeholder="Sin mínimo"
-            /></label>
-            <label
-              >Precio máximo CLP<input
-                name="maxPrice"
-                type="number"
-                min="0"
-                max="2000000000"
-                [(ngModel)]="filters.maxPrice"
-                placeholder="Sin máximo"
-            /></label>
-          </div>
-          <p class="muted">
-            El año corresponde al vehículo informado; no garantiza
-            compatibilidad. El rango de precios excluye piezas «Consultar
-            precio».
-          </p>
-        </details>
+              <territory-fields [model]="filters" [filter]="true" />
+              <label
+                >Precio mínimo CLP<input
+                  name="minPrice"
+                  type="number"
+                  min="0"
+                  max="2000000000"
+                  [(ngModel)]="filters.minPrice"
+                  placeholder="Sin mínimo"
+              /></label>
+              <label
+                >Precio máximo CLP<input
+                  name="maxPrice"
+                  type="number"
+                  min="0"
+                  max="2000000000"
+                  [(ngModel)]="filters.maxPrice"
+                  placeholder="Sin máximo"
+              /></label>
+            </div>
+            <p class="muted">
+              El año corresponde al vehículo informado; no garantiza
+              compatibilidad. El rango de precios excluye piezas «Consultar
+              precio».
+            </p>
+            <button type="submit" class="button" [disabled]="busy()">
+              Aplicar filtros
+            </button>
+          </details>
+          <button class="text-link" type="button" (click)="clear()">
+            Limpiar filtros
+          </button>
+        </div>
         @if (filters.storeId || filters.donorId) {
           <p class="filter-chip">
             {{
@@ -127,9 +147,6 @@ import { AsyncPage, PartCard } from './shared';
             <button type="button" (click)="removeScope()">Quitar filtro</button>
           </p>
         }
-        <button class="text-link" type="button" (click)="clear()">
-          Limpiar filtros
-        </button>
       </form>
     </section>
     @if (showcase().length) {

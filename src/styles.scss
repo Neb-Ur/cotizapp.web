@@ -1370,12 +1370,8 @@ summary {
   margin-bottom: 14px;
 }
 
-.search-panel > details,
 .search-panel > .filter-chip {
   grid-column: 1 / -1;
-}
-.search-panel > details .filters {
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
 .part-description {
   display: -webkit-box;
@@ -2464,12 +2460,6 @@ select {
 .catalog-search .filters {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.catalog-search > details {
-  padding: 0;
-}
-.catalog-search > .text-link {
-  justify-self: start;
-}
 .catalog-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
@@ -3278,4 +3268,123 @@ seller-plans {
 }
 .seller-plan-usage > h3 {
   margin: 24px 0 14px;
+}
+
+.header-row .wordmark,
+.drawer-header .wordmark {
+  width: auto;
+  gap: 9px;
+  color: #102c40;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -.05em;
+  text-decoration: none;
+}
+.quick-login { display: none; }
+.desktop-nav a:not(.button), .mobile-drawer nav a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.desktop-nav svg, .mobile-drawer nav svg { color: #087561; }
+.desktop-nav .nav-current, .mobile-drawer nav .nav-current {
+  color: #066554;
+  background: #e4f8f2;
+  border-radius: 10px;
+}
+.desktop-nav a:not(.button) { padding: 10px; }
+.drawer-header {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  margin-bottom: 22px;
+}
+.mobile-drawer nav a:not(.button)::after {
+  content: '';
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border: solid #65808c;
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+}
+.mobile-drawer nav .button { min-height: 48px; }
+@media (max-width: 899px) {
+  .header-row .quick-login {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 750;
+    font-size: 14px;
+    color: #086b59;
+    text-decoration: none;
+  }
+}
+.catalog-hero {
+  background: radial-gradient(ellipse at 85% 40%, #12505a, transparent 58%), #092f40;
+}
+.catalog-hero .hero-grid { position: relative; }
+.catalog-hero .hero-grid::before {
+  content: '';
+  position: absolute;
+  inset: 50% 2% auto auto;
+  width: min(39vw, 460px);
+  aspect-ratio: 1;
+  transform: translateY(-46%) rotate(-18deg);
+  background: url('/assets/catalog-rotor.svg') center/contain no-repeat;
+  opacity: .4;
+  pointer-events: none;
+}
+.catalog-hero p { max-width: min(52vw, 550px); }
+.catalog-search {
+  box-shadow: 0 10px 32px #092f4010;
+  gap: 14px;
+}
+.catalog-search > .button {
+  align-self: end;
+  margin: 0;
+  min-height: 50px;
+  color: white;
+  border-color: transparent;
+  background: #087560;
+  gap: 9px;
+}
+.catalog-search > .button:hover { background: #055647; }
+.catalog-search .filters label { margin: 0; font-size: 13px; min-width: 0; }
+.catalog-search .filters :is(input, select) { min-height: 46px; font-size: 16px; }
+.catalog-search .filters select { text-overflow: ellipsis; }
+.filter-actions { grid-column: 1 / -1; position: relative; }
+.filter-actions details { margin: 0; padding: 0; }
+.filter-actions details > .button { margin: 12px 0; width: 100%; }
+.filter-actions summary, .filter-actions > button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+}
+.filter-actions summary::-webkit-details-marker { display: none; }
+.filter-actions summary::after {
+  content: '';
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  width: 7px;
+  height: 7px;
+  margin: -4px 0 0 10px;
+  transform: rotate(45deg);
+}
+.filter-actions [open] summary::after { transform: rotate(225deg); margin-top: 4px; }
+.filter-actions > button { position: absolute; top: 0; right: 0; color: #086b59; }
+.filter-actions .filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); row-gap: 14px; }
+@media (max-width: 760px) {
+  .catalog-hero .hero-grid::before { right: -16%; width: 62vw; opacity: .12; }
+  .catalog-hero p { max-width: 440px; }
+  .catalog-search { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 16px 16px 6px; }
+  .catalog-search > .filters { grid-column: 1 / -1; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding-top: 12px; }
+  .catalog-search .sort-filter { grid-column: 1 / -1; }
+  .catalog-search > .button { min-height: 46px; }
+  .catalog-hero h1 { margin-block: 12px; }
+}
+@media (max-width: 359px) {
+  .catalog-search > .filters { grid-template-columns: 1fr; }
+  .filter-actions :is(summary,button) { font-size: 12px; }
 }

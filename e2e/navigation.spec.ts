@@ -45,12 +45,10 @@ test('desktop navigation stays in the header without a menu button or extra band
     await expect(
       nav.getByRole('link', { name: 'Buscar repuestos', exact: true }),
     ).toBeVisible();
-    const metrics = await page
-      .locator('.site-header')
-      .evaluate((el) => ({
-        height: el.getBoundingClientRect().height,
-        overflow: document.documentElement.scrollWidth > innerWidth + 1,
-      }));
+    const metrics = await page.locator('.site-header').evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+    }));
     expect(metrics.height).toBeLessThanOrEqual(90);
     expect(metrics.overflow).toBe(false);
     const logo = await page.locator('.header-row .wordmark').boundingBox(),
@@ -143,4 +141,23 @@ test('mobile navigation closes on route changes and releases the page when retur
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
   ).toBe(true);
+});
+
+test('catalog filters fit narrow screens and can be applied from the expanded panel', async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('.filter-actions summary').click();
+  for (const width of [320, 360, 390, 768, 1360]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await expect(
+      page.getByRole('button', { name: 'Aplicar filtros' }),
+    ).toBeVisible();
+  }
+  await page.locator('[name="year"]').fill('2020');
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click();
+  await expect(page).toHaveURL(/year=2020/);
 });
