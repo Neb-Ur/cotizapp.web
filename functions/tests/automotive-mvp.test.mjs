@@ -96,15 +96,13 @@ async function fixture(t, simple = true, prune = true, profile = true) {
         sid,
         owner,
         TERMS_VERSION,
-        { pickup: "Retiro coordinado", whatsapp: true },
+        { pickup: "Retiro coordinado", whatsapp: true, verificationMethod: "video" },
       ],
     );
   if (simple && prune) await seedApprovals(query);
   return { db, query, pool, service, actors };
 }
 async function seedApprovals(query) {
-  await query(`UPDATE findi.stores SET auto_profile=auto_profile || '{"verificationMethod":"video"}'::jsonb
-    WHERE id IN ('store','store2')`);
   await query(`INSERT INTO findi.store_reviews(id,store_id,method,code_hash,expires_at,status,reviewed_at,reviewed_by,used_at)
     SELECT gen_random_uuid(),id,'video',id,now(),'verificado',auto_verified_at,'admin',auto_verified_at
     FROM findi.stores WHERE id IN ('store','store2')`);
