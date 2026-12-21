@@ -200,7 +200,7 @@ import { SELLER_PLANS } from '../../../functions/src/automotive/seller-plans';
 })
 export class BusinessRegistrationPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
-  sellerPlans = SELLER_PLANS;
+  sellerPlans = SELLER_PLANS.filter((plan) => plan.id !== 'basica');
   router = inject(Router);
   email = '';
   password = '';

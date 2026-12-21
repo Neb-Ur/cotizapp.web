@@ -108,7 +108,23 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           route.fulfill({ json: { ok: true, data } });
         if (path === '/api/auto/config')
           return ok({
-            sellerPlans: [free, plan],
+            sellerPlans: [
+              { ...free, photoLimit: 1, statsDays: 7 },
+              { ...plan, photoLimit: 5, statsDays: 30, featuredLimit: 5 },
+              {
+                ...plan,
+                id: 'profesional',
+                name: 'Profesional',
+                monthlyClp: 19990,
+                activeLimit: 1000,
+              },
+              {
+                ...free,
+                id: 'basica',
+                name: 'Básica (prueba)',
+                monthlyClp: 1100,
+              },
+            ],
             businessMonthlyClp: 79990,
             vehicles: [],
             makes: [],
@@ -148,7 +164,8 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           return ok({
             store: {
               id: 'store',
-              name: 'Negocio local',
+              name: 'Desarmaduría de prueba',
+              type: 'desarmaduria',
               profile: {},
               private: {},
               status: 'activo',
@@ -223,18 +240,31 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       await expect(page.locator('.business-access')).toContainText(
         '$79.990 CLP al mes',
       );
+      const capture = async (name: string) =>
+        page.screenshot({
+          path: 'tmp/' + name + '-' + test.info().project.name + '.png',
+        });
+      if (account) await capture('subscriptions');
+      await page.locator('.business-access summary').click();
       await expect(
         page.getByRole('link', { name: 'Consultar por Business' }),
       ).toHaveAttribute('href', '/contacto');
-      await page.getByRole('button', { name: 'Plan siguiente' }).click();
-      await expect(page.locator('.plan-nav')).toContainText('2 de 2');
+      await page.locator('.business-access summary').click();
+      const openPlan = () =>
+        page
+          .locator('.plan-options summary')
+          .filter({ hasText: 'Crecimiento' })
+          .click();
+      await openPlan();
       await page.getByRole('button', { name: 'Contratar plan' }).click();
       const consent = page.getByRole('checkbox', { name: /Acepto el cobro/ });
       await expect(page.getByLabel('Correo del pagador')).toHaveCount(0);
       await expect(consent).toBeEnabled();
+      if (account) await capture('checkout');
       await consent.check();
       if (embedded) {
         await page.getByRole('button', { name: 'Volver', exact: true }).click();
+        await openPlan();
         await page.getByRole('button', { name: 'Contratar plan' }).click();
         await expect(consent).not.toBeChecked();
         await consent.check();
@@ -288,6 +318,8 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       await expect(stats).toContainText(
         account ? 'Últimos 30 días' : 'Últimos 7 días',
       );
+      await expect(stats).not.toContainText(/llama/i);
+      await expect(stats.locator('.totals > div')).toHaveCount(2);
       await expect(stats.locator('.bars button')).toHaveCount(account ? 7 : 0);
       await expect(stats.locator('tbody tr')).toHaveCount(account ? 1 : 0);
       expect(
@@ -318,7 +350,7 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
               data: {
                 today: '2026-12-20',
                 days: 30,
-                totals: { views: 0, calls: 0, whatsapp: 0 },
+                totals: { views: 0, calls: 3, whatsapp: 0 },
                 daily: [],
                 parts: [],
               },
@@ -334,6 +366,59 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           style: '.site-header {visibility:hidden}',
           path: 'tmp/empty-' + test.info().project.name + '.png',
         });
+      }
+      if (account) {
+        for (const [name, selector] of [
+          ['Mi catálogo', '#own-catalog-title'],
+          ['Mi negocio', '#business-profile-title'],
+          ['Suscripción', '.usage'],
+          ['Inventario', '.inventory-search'],
+        ]) {
+          await page
+            .locator('.merchant .tabs')
+            .getByRole('link', { name, exact: true })
+            .click();
+          await expect(page.locator(selector)).toBeVisible();
+          await capture('panel-' + name);
+          if (name === 'Mi negocio') {
+            await page
+              .getByRole('button', { name: 'Editar perfil', exact: true })
+              .click();
+            await expect(
+              page.getByRole('heading', { name: 'Editar perfil del negocio' }),
+            ).toBeVisible();
+            await capture('profile-form');
+            await page
+              .getByRole('button', { name: 'Cancelar', exact: true })
+              .click();
+          }
+          for (const width of [320, 360, 390, 768, 1024, 1360]) {
+            await page.setViewportSize({ width, height: 820 });
+            expect(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth,
+              ),
+            ).toBe(true);
+          }
+          await page.setViewportSize(test.info().project.use.viewport!);
+        }
+        for (const title of ['Agregar auto donante', 'Agregar pieza suelta']) {
+          await page.getByRole('button', { name: title, exact: true }).click();
+          const dialog = page.getByRole('dialog');
+          await expect(dialog).toBeVisible();
+          await capture(title);
+          expect(
+            await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          ).toBe(true);
+          const acceptClose = (d: import('@playwright/test').Dialog) =>
+            d.accept();
+          page.once('dialog', acceptClose);
+          await dialog
+            .getByRole('button', { name: 'Cerrar', exact: true })
+            .click();
+          await expect(dialog).toBeHidden();
+          page.off('dialog', acceptClose);
+        }
       }
       await page.getByRole('link', { name: 'Inventario', exact: true }).click();
       await page

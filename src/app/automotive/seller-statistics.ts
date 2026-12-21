@@ -75,9 +75,9 @@ type Stats = {
       }
       .totals {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: clamp(5px, 2cqw, 16px);
-        margin: 22px 0;
+        margin: 14px 0;
       }
       .totals div {
         display: flex;
@@ -94,14 +94,10 @@ type Stats = {
         background: #e5f7f1;
         color: #006452;
       }
-      .totals div:last-child {
-        background: #eff0fc;
-        color: #424e9e;
-      }
       .totals svg {
         width: 21px;
         height: 21px;
-        margin: 4px 0 10px;
+        margin: 0 0 6px;
       }
       strong {
         font-size: clamp(21px, 6cqw, 32px);
@@ -114,7 +110,7 @@ type Stats = {
         text-align: center;
         background: #f6f9fb;
         border-radius: 14px;
-        padding: 30px 14px;
+        padding: 15px 12px;
       }
       .empty svg {
         color: #087562;
@@ -217,10 +213,16 @@ type Stats = {
         text-align: left;
         overflow-wrap: anywhere;
       }
-      .note {
+      .metric-help summary {
+        color: #086b59;
+        font-size: 13px;
+        cursor: pointer;
+        padding: 10px 0;
+      }
+      .metric-help {
         border-top: 1px solid var(--line);
-        padding-top: 15px;
-        margin-top: 20px;
+        padding: 0;
+        margin: 10px 0 0;
       }
       @container (max-width:520px) {
         .refresh {
@@ -236,7 +238,7 @@ type Stats = {
         }
         tr {
           display: grid;
-          grid-template-columns: repeat(3, 1fr);
+          grid-template-columns: repeat(2, 1fr);
           border-bottom: 1px solid var(--line);
           padding: 10px 0;
         }
@@ -302,13 +304,10 @@ type Stats = {
           {{ inventory.units }} unidades publicadas
         </p>
         <p>
-          Tasa de clics
+          Tasa de clics en WhatsApp
           {{
             s.totals.views
-              ? (
-                  ((s.totals.whatsapp + s.totals.calls) * 100) /
-                  s.totals.views
-                ).toFixed(1) + ' %'
+              ? ((s.totals.whatsapp * 100) / s.totals.views).toFixed(1) + ' %'
               : 'sin vistas'
           }}. Puede superar el 100 % si hay más de un clic por vista.
         </p>
@@ -340,20 +339,8 @@ type Stats = {
             <path d="M3 21l1-5a9 9 0 1 1 4 4ZM8 10h8M8 14h5" /></svg
           >WhatsApp<strong>{{ s.totals.whatsapp }}</strong>
         </div>
-        <div>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linejoin="round"
-          >
-            <path d="M4 3h5l1 5-3 2q2 5 7 7l2-3 5 1v5Q6 23 3 4Z" /></svg
-          >Llamadas<strong>{{ s.totals.calls }}</strong>
-        </div>
       </div>
-      @if (!s.totals.views && !s.totals.calls && !s.totals.whatsapp) {
+      @if (!s.totals.views && !s.totals.whatsapp) {
         <div class="empty">
           <svg
             width="36"
@@ -369,14 +356,14 @@ type Stats = {
           </svg>
           <h3>Sin actividad en este período</h3>
           <p class="muted">
-            Aquí verás las visitas y los clics de contacto que reciban tus
+            Aquí verás las visitas y los clics en WhatsApp que reciban tus
             piezas.
           </p>
         </div>
       } @else if (s.daily; as daily) {
         <div class="legend">
           <h3>Actividad diaria</h3>
-          <div><span>● Visitas</span><span>● Contactos</span></div>
+          <div><span>● Visitas</span><span>● WhatsApp</span></div>
         </div>
         @let week = daily.slice(offset, offset + 7).reverse();
         @if (week.length) {
@@ -408,17 +395,15 @@ type Stats = {
                   ' · ' +
                   day.views +
                   ' visitas · ' +
-                  (day.calls + day.whatsapp) +
-                  ' contactos'
+                  day.whatsapp +
+                  ' clics en WhatsApp'
                 "
                 [attr.aria-pressed]="selected === day.ago"
                 (click)="selected = day.ago"
               >
                 <span class="bar"
                   ><i [style.height.%]="(day.views * 100) / max"></i
-                  ><i
-                    [style.height.%]="((day.whatsapp + day.calls) * 100) / max"
-                  ></i
+                  ><i [style.height.%]="(day.whatsapp * 100) / max"></i
                 ></span>
                 {{ day.ago ? date(day.ago).split('/')[0] : 'Hoy' }}
               </button>
@@ -427,8 +412,7 @@ type Stats = {
           @if (daily[selected]; as day) {
             <div class="reading" aria-live="polite">
               <b>{{ date(day.ago) }}</b><span>{{ day.views }} visitas</span
-              ><span>{{ day.whatsapp }} WhatsApp</span
-              ><span>{{ day.calls }} llamadas</span>
+              ><span>{{ day.whatsapp }} WhatsApp</span>
             </div>
           }
         }
@@ -441,7 +425,6 @@ type Stats = {
                   <th>Pieza</th>
                   <th>Visitas</th>
                   <th>WhatsApp</th>
-                  <th>Llamar</th>
                 </tr>
               </thead>
               <tbody>
@@ -450,7 +433,6 @@ type Stats = {
                     <td>{{ p.name }}</td>
                     <td data-label="Visitas">{{ p.views }}</td>
                     <td data-label="WhatsApp">{{ p.whatsapp }}</td>
-                    <td data-label="Llamar">{{ p.calls }}</td>
                   </tr>
                 }
               </tbody>
@@ -465,10 +447,13 @@ type Stats = {
           información por pieza.
         </p>
       }
-      <p class="muted note">
-        Solo se cuenta la actividad con permiso de analítica. Los contactos son
-        clics en WhatsApp o en llamar y no confirman ventas.
-      </p>
+      <details class="metric-help">
+        <summary>Cómo se miden las visitas y los clics</summary>
+        <p class="muted">
+          Solo se incluye actividad con permiso de analítica. Un clic en
+          WhatsApp no confirma una venta.
+        </p>
+      </details>
     }
   </section>`,
 })
@@ -498,8 +483,9 @@ export class SellerStatistics extends AsyncPage implements OnInit {
       this.show(0);
       this.max = Math.max(
         1,
-        ...(s.daily ?? []).map((d) => Math.max(d.views, d.whatsapp + d.calls)),
+        ...(s.daily ?? []).map((d) => Math.max(d.views, d.whatsapp)),
       );
+      s.parts = s.parts?.filter((p) => p.views || p.whatsapp);
       this.stats.set(s);
     });
   }

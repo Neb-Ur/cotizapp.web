@@ -530,6 +530,8 @@ async function run(mobile, scenario) {
       return json;
     }
     async function buy(key, hosted = false, reject = false) {
+      const details = choose(key).locator("..");
+      if (!(await choose(key).isVisible())) await details.locator("summary").click();
       await choose(key).click();
       const consent = page.getByRole("checkbox", { name: /Acepto el cobro/ });
       await expect(consent).not.toBeChecked();

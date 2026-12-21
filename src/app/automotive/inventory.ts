@@ -45,29 +45,25 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     BusinessSubscription,
     SellerStatistics,
   ],
-  template: `<section class="container section">
+  template: `<section class="container section merchant">
     <div class="section-heading">
       <div>
-        <span class="eyebrow">Tu negocio en Trovio</span>
-        <h1>{{ data()?.store.name || 'Mi inventario' }}</h1>
+        <h1>{{ data()?.store.name || 'Mi negocio' }}</h1>
         @if (data()) {
-          <span class="pill">{{ statusLabel(data().store.status) }}</span>
+          <span class="pill">{{
+            data().store.status === 'activo'
+              ? 'Activo'
+              : statusLabel(data().store.status)
+          }}</span>
         }
       </div>
-      @if (tab === 'inventory' && data()) {
-        <div class="actions inventory-add">
-          <button class="button" [disabled]="!canEdit()" (click)="openDonor()">
-            Agregar auto donante
-          </button>
-          <button
-            class="button secondary"
-            [disabled]="!canEdit()"
-            (click)="openPart()"
-          >
-            Agregar pieza suelta
-          </button>
-        </div>
-      }
+      <a
+        class="merchant-help"
+        routerLink="/ayuda"
+        aria-label="Ayuda"
+        title="Ayuda"
+        >?</a
+      >
     </div>
     <nav class="tabs" aria-label="Secciones del negocio">
       <a
@@ -75,37 +71,123 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         [queryParams]="{ tab: 'inventory' }"
         [class.active]="tab === 'inventory'"
         [attr.aria-current]="tab === 'inventory' ? 'page' : null"
-        >Inventario</a
+        aria-label="Inventario"
+        title="Inventario"
+        ><svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10" /></svg
+        ><span>Inventario</span></a
       ><a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'catalog' }"
         [class.active]="tab === 'catalog'"
         [attr.aria-current]="tab === 'catalog' ? 'page' : null"
-        >Mi catálogo</a
+        aria-label="Mi catálogo"
+        title="Mi catálogo"
+        ><svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z" /></svg
+        ><span>Catálogo</span></a
       ><a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'statistics' }"
         [class.active]="tab === 'statistics'"
         [attr.aria-current]="tab === 'statistics' ? 'page' : null"
-        >Estadísticas</a
+        aria-label="Estadísticas"
+        title="Estadísticas"
+        ><svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9" /></svg
+        ><span>Estadísticas</span></a
       >
       <a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'subscription' }"
         [class.active]="tab === 'subscription'"
         [attr.aria-current]="tab === 'subscription' ? 'page' : null"
-        >Suscripción</a
+        aria-label="Suscripción"
+        title="Suscripción"
+        ><svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 5h18v14H3zM3 10h18M7 15h3" /></svg
+        ><span>Suscripción</span></a
       ><a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'profile' }"
         [class.active]="tab === 'profile'"
         [attr.aria-current]="tab === 'profile' ? 'page' : null"
-        >Mi negocio</a
+        aria-label="Mi negocio"
+        title="Mi negocio"
+        ><svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4 10v11h16V10M3 10l2-7h14l2 7H3ZM9 21v-7h6v7" /></svg
+        ><span>Perfil</span></a
       >
       @if (data()?.sellerPlan?.id === 'business') {
-        <a routerLink="/sucursales">Sucursales y equipo</a>
+        <a
+          routerLink="/sucursales"
+          aria-label="Sucursales y equipo"
+          title="Sucursales y equipo"
+          ><svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 21V3h10v18M14 9h6v12H2M8 7h2M8 11h2M8 15h2" /></svg
+          ><span>Sedes</span></a
+        >
       }
-      <a routerLink="/ayuda">Ayuda</a>
     </nav>
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
@@ -114,7 +196,9 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
       <p role="status" class="alert success">{{ notice() }}</p>
     }
     @if (busy()) {
-      <p role="status">Guardando o cargando datos…</p>
+      <p role="status" class="merchant-loading">
+        {{ data() ? 'Actualizando…' : 'Cargando tu negocio…' }}
+      </p>
     }
     @if (data(); as d) {
       @if (d.store.status === 'pendiente_activacion') {
@@ -140,18 +224,32 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           [reload]="reloadBusiness"
         />
       } @else if (tab === 'inventory') {
+        <div class="actions inventory-add">
+          <button class="button" [disabled]="!canEdit()" (click)="openDonor()">
+            Agregar auto donante
+          </button>
+          <button
+            class="button secondary"
+            [disabled]="!canEdit()"
+            (click)="openPart()"
+          >
+            Agregar pieza suelta
+          </button>
+        </div>
+
         @if (d.sellerPlan?.featuredLimit) {
-          <p class="panel">
-            <strong
-              >{{ d.sellerPlan.featuredCount }} de
-              {{ d.sellerPlan.featuredLimit }} destacados</strong
-            >
-            · Usa el menú ⋯ de una pieza disponible para destacarla en
-            búsquedas.
+          <details class="merchant-tip">
+            <summary>
+              <strong
+                >{{ d.sellerPlan.featuredCount }} de
+                {{ d.sellerPlan.featuredLimit }} destacados</strong
+              >
+            </summary>
+            Usa el menú ⋯ de una pieza disponible para destacarla en búsquedas.
             @if (d.sellerPlan.homepage) {
               Tus destacados también rotan en la portada.
             }
-          </p>
+          </details>
         }
         <label class="inventory-search">
           Buscar en mi inventario
@@ -161,99 +259,103 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
             placeholder="Pieza, referencia, código o vehículo"
           />
         </label>
-        <div class="section-heading inventory-heading">
-          <h2 id="donors-title">Autos donantes</h2>
-          <span>{{ filteredDonors().length }} de {{ d.donors.length }}</span>
-        </div>
-        <div class="stock-table">
-          <table aria-labelledby="donors-title">
-            <thead>
-              <tr>
-                <th scope="col">Foto</th>
-                <th scope="col">Auto</th>
-                <th scope="col" class="desktop-column">Estado</th>
-                <th scope="col">Piezas</th>
-                <th scope="col" class="row-actions-heading">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (auto of filteredDonors(); track auto.id) {
+        @if (d.donors.length) {
+          <div class="section-heading inventory-heading">
+            <h2 id="donors-title">Autos donantes</h2>
+            <span>{{ filteredDonors().length }} de {{ d.donors.length }}</span>
+          </div>
+          <div class="stock-table">
+            <table aria-labelledby="donors-title">
+              <thead>
                 <tr>
-                  <td class="stock-photo">
-                    <ng-container
-                      *ngTemplateOutlet="
-                        thumbnail;
-                        context: {
-                          $implicit: auto.media[0],
-                          label: vehicleName(auto),
-                        }
-                      "
-                    />
-                  </td>
-                  <th scope="row">
-                    <strong>{{ vehicleName(auto) }}</strong>
-                    <small>{{
-                      reference(auto.internal_code, auto.engine)
-                    }}</small>
-                    <small class="mobile-column">{{
-                      donorState(auto.state)
-                    }}</small>
-                  </th>
-                  <td class="desktop-column">{{ donorState(auto.state) }}</td>
-                  <td>
-                    <button
-                      type="button"
-                      class="text-link stock-hit"
-                      [attr.aria-label]="'Ver piezas de ' + vehicleName(auto)"
-                      (click)="showDonorParts(auto, partsTitle)"
-                    >
-                      {{ piecesFor(auto.id) }}
-                    </button>
-                  </td>
-                  <td class="stock-actions">
-                    <button
-                      type="button"
-                      class="stock-more"
-                      [disabled]="busy()"
-                      [attr.aria-label]="'Acciones para ' + vehicleName(auto)"
-                      (click)="openActions(actionsDialog, 'auto', auto)"
-                    >
-                      ⋯
-                    </button>
-                  </td>
+                  <th scope="col">Foto</th>
+                  <th scope="col">Auto</th>
+                  <th scope="col" class="desktop-column">Estado</th>
+                  <th scope="col">Piezas</th>
+                  <th scope="col" class="row-actions-heading">Acciones</th>
                 </tr>
-              } @empty {
-                <tr>
-                  <td colspan="5" class="stock-empty">
-                    {{
-                      d.donors.length
-                        ? 'No hay autos que coincidan con la búsqueda.'
-                        : 'Todavía no hay autos donantes.'
-                    }}
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (auto of filteredDonors(); track auto.id) {
+                  <tr>
+                    <td class="stock-photo">
+                      <ng-container
+                        *ngTemplateOutlet="
+                          thumbnail;
+                          context: {
+                            $implicit: auto.media[0],
+                            label: vehicleName(auto),
+                          }
+                        "
+                      />
+                    </td>
+                    <th scope="row">
+                      <strong>{{ vehicleName(auto) }}</strong>
+                      <small>{{
+                        reference(auto.internal_code, auto.engine)
+                      }}</small>
+                      <small class="mobile-column">{{
+                        donorState(auto.state)
+                      }}</small>
+                    </th>
+                    <td class="desktop-column">{{ donorState(auto.state) }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="text-link stock-hit"
+                        [attr.aria-label]="'Ver piezas de ' + vehicleName(auto)"
+                        (click)="showDonorParts(auto, partsTitle)"
+                      >
+                        {{ piecesFor(auto.id) }}
+                      </button>
+                    </td>
+                    <td class="stock-actions">
+                      <button
+                        type="button"
+                        class="stock-more"
+                        [disabled]="busy()"
+                        [attr.aria-label]="'Acciones para ' + vehicleName(auto)"
+                        (click)="openActions(actionsDialog, 'auto', auto)"
+                      >
+                        ⋯
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="5" class="stock-empty">
+                      {{
+                        d.donors.length
+                          ? 'No hay autos que coincidan con la búsqueda.'
+                          : 'Todavía no hay autos donantes.'
+                      }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
         <div class="section-heading inventory-heading space-top">
           <h2 id="parts-title" #partsTitle tabindex="-1">Piezas</h2>
           <span>{{ filteredParts().length }} de {{ d.parts.length }}</span>
         </div>
-        <div class="stock-filter">
-          <label
-            >Origen
-            <select [(ngModel)]="origin">
-              <option value="">Todas las piezas</option>
-              <option value="loose">Piezas sueltas</option>
-              @for (auto of d.donors; track auto.id) {
-                <option [value]="auto.id">
-                  {{ vehicleName(auto) }} · {{ auto.internal_code }}
-                </option>
-              }
-            </select>
-          </label>
-        </div>
+        @if (d.donors.length || origin) {
+          <div class="stock-filter">
+            <label
+              >Origen
+              <select [(ngModel)]="origin">
+                <option value="">Todas las piezas</option>
+                <option value="loose">Piezas sueltas</option>
+                @for (auto of d.donors; track auto.id) {
+                  <option [value]="auto.id">
+                    {{ vehicleName(auto) }} · {{ auto.internal_code }}
+                  </option>
+                }
+              </select>
+            </label>
+          </div>
+        }
         <div class="stock-table">
           <table aria-labelledby="parts-title">
             <thead>
@@ -350,9 +452,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         <section aria-labelledby="own-catalog-title">
           <h2 id="own-catalog-title">Mi catálogo</h2>
           <p class="muted">
-            Tienes a disposición las marcas, modelos y piezas de Trovio. Agrega
-            las opciones que necesites para tu negocio y reutilízalas al cargar
-            inventario.
+            Agrega marcas, modelos o piezas para reutilizarlos en tu inventario.
           </p>
           <div class="business-profile-grid">
             <form class="panel" (ngSubmit)="saveCatalogEntry()">
@@ -438,8 +538,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                 </select>
               </label>
               <p class="muted">
-                Los cambios en estas opciones se aplican a las listas de
-                selección. Las publicaciones existentes conservan sus datos.
+                Tus publicaciones existentes conservan sus datos.
               </p>
               <div class="stock-table">
                 <table aria-label="Mis opciones de catálogo">
@@ -499,10 +598,13 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         >
           <div class="section-heading">
             <div>
-              <h2 id="business-profile-title">Perfil del negocio</h2>
-              <p class="muted">
-                Información de tu desarmaduría o tienda de repuestos.
-              </p>
+              <h2 id="business-profile-title">
+                {{
+                  editingProfile
+                    ? 'Editar perfil del negocio'
+                    : 'Perfil del negocio'
+                }}
+              </h2>
             </div>
             @if (!editingProfile) {
               <button
@@ -617,8 +719,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
               <section class="panel business-responsible">
                 <h3>Responsable</h3>
                 <p class="muted">
-                  Estos datos son privados. Solo tu negocio y administración
-                  pueden verlos.
+                  Visible solo para tu negocio y administración.
                 </p>
                 <dl class="business-facts">
                   <div>
@@ -643,7 +744,6 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
               #profileForm="ngForm"
             >
               <fieldset [disabled]="busy() || !canEdit()">
-                <h3>Editar perfil del negocio</h3>
                 <div class="form-grid">
                   <label
                     >Nombre del negocio<input
@@ -683,7 +783,9 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                       [(ngModel)]="profile.address"
                   /></label>
                   <label class="span-2"
-                    >Sitio web o perfil del negocio <small>Opcional</small
+                    ><span
+                      >Sitio web o perfil del negocio
+                      <small>Opcional</small></span
                     ><input
                       name="profileLink"
                       maxlength="300"
@@ -928,10 +1030,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
             <fieldset
               [disabled]="busy() || data()?.store.status === 'suspendido'"
             >
-              <p class="muted">
-                Puedes guardar un borrador incompleto. Para publicar o cargar
-                piezas, indica marca, modelo y año.
-              </p>
+              <p class="muted">Para publicar, completa marca, modelo y año.</p>
               <div class="form-grid">
                 <label
                   >Marca<app-inventory-select
@@ -956,7 +1055,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     [max]="maxYear"
                     [(ngModel)]="auto.year" /></label
                 ><label
-                  >Motor <small>Opcional</small
+                  ><span>Motor <small>Opcional</small></span
                   ><input
                     name="engine"
                     maxlength="80"
@@ -975,7 +1074,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     [disabled]="busy()"
                 /></label>
                 <label
-                  >VIN <small>Opcional</small
+                  ><span>VIN <small>Opcional</small></span
                   ><input name="donorVin" maxlength="17" [(ngModel)]="auto.vin"
                 /></label>
                 <label
@@ -1086,7 +1185,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                   ? 'Sin límite'
                   : remainingListings(plan) + ' cupos'
               }}
-              disponibles para nuevas piezas activas.
+              disponibles.
             </p>
           }
           <form (ngSubmit)="savePart()">
@@ -1293,7 +1392,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                   ? 'Sin límite'
                   : remainingListings(plan) + ' cupos'
               }}
-              disponibles para nuevas piezas activas.
+              disponibles.
             </p>
           }
           <label class="batch-search"

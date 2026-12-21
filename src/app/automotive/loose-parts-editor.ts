@@ -44,7 +44,7 @@ import {
       <div class="section-heading loose-heading">
         <div>
           <h2 id="loose-title">Agregar repuestos</h2>
-          <p>Incorpora nuevas piezas a tu inventario.</p>
+
           @if (sellerPlan; as plan) {
             <p class="muted">
               Plan {{ plan.name }} ·
@@ -53,7 +53,7 @@ import {
                   ? 'Sin límite'
                   : remainingListings(plan) + ' cupos'
               }}
-              disponibles para nuevas piezas activas.
+              disponibles.
             </p>
           }
         </div>
@@ -119,13 +119,11 @@ import {
             <h3>
               <img src="/assets/icons/truck.svg" alt="" />Datos del vehículo
             </h3>
-            <p class="muted">
-              {{
-                mode === 'multiple'
-                  ? 'Estos datos se aplicarán a todas las piezas de esta carga.'
-                  : 'Indica el vehículo de referencia de esta pieza.'
-              }}
-            </p>
+            @if (mode === 'multiple') {
+              <p class="muted">
+                Estos datos se aplican a todas las piezas de la carga.
+              </p>
+            }
             <div class="loose-grid">
               <label
                 >Marca<app-inventory-select

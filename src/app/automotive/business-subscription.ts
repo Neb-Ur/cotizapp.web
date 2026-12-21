@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  ViewChild,
   inject,
   input,
   Input,
@@ -26,27 +28,195 @@ import {
   imports: [RouterLink, CommonModule, SellerPlans, SubscriptionCard],
   styles: [
     `
-      .business-access {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 14px;
-        padding: 18px;
-        margin: 20px 0;
-        background: #edf8f5;
-        border: 1px solid #c8e7df;
-        border-radius: 14px;
+      .seller-plan-usage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
       }
-      .business-access div {
-        flex: 1 1 300px;
+      .sr-only {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        white-space: nowrap;
       }
-      .business-access h3 {
-        color: #075c50;
+      .usage,
+      .comparison,
+      .checkout {
+        padding: 16px;
+        margin: 0;
+        min-width: 0;
+      }
+      .usage {
+        border-top: 3px solid #008569;
+      }
+      .usage h2,
+      .comparison h3,
+      .checkout h3 {
+        font-size: 18px;
         margin: 0;
       }
-      .business-access p {
-        margin: 5px 0 0;
+      .usage p,
+      .checkout p,
+      .business-access p,
+      .guide p {
+        margin: 8px 0;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .usage progress {
+        width: 100%;
+        height: 7px;
+        accent-color: #008569;
+        display: block;
+        margin: 8px 0 0;
+        border: 0;
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      progress::-webkit-progress-bar {
+        background: #e3ecee;
+      }
+      progress::-webkit-progress-value {
+        background: #008569;
+      }
+      .usage .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 6px 0 0;
+      }
+      .usage .actions button {
+        font-size: 13px;
+        min-height: 44px;
+        padding: 6px 9px;
+        flex: 1 1 auto;
+      }
+      .usage .actions svg {
+        flex: none;
+      }
+      .plan-title,
+      .price-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .price-title {
+        margin-bottom: 10px;
+      }
+      .price-title small {
+        color: #526a79;
+        font-size: 12px;
+      }
+      details {
+        padding: 0;
+        margin: 0;
+        font-size: 13px;
+      }
+      summary {
+        cursor: pointer;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #006854;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      .guide summary::before {
+        content: 'i';
+        border: 1.5px solid;
+        border-radius: 50%;
+        width: 17px;
+        height: 17px;
+        text-align: center;
+        line-height: 16px;
+        font-weight: 800;
+      }
+      .business-access {
+        background: #103446;
+        color: white;
+        border-radius: 12px;
+        margin: 8px 0 0;
+        padding: 0 12px;
+      }
+      .business-access summary {
+        color: white;
+        justify-content: space-between;
+        flex-wrap: wrap;
         font-size: 14px;
+        padding: 10px 0;
+      }
+      .business-access summary span {
+        font-size: 12px;
+        color: #87f0d1;
+      }
+      .business-access summary::after {
+        content: '+';
+        font-size: 20px;
+      }
+      .business-access[open] summary::after {
+        content: '−';
+      }
+      .business-access a {
+        background: white;
+        color: #103446;
+        min-height: 44px;
+        margin-bottom: 12px;
+      }
+      .checkout {
+        scroll-margin-top: 100px;
+      }
+      .checkout label input {
+        flex: none;
+        margin: 2px 0;
+      }
+      .checkout label {
+        flex-direction: row;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px;
+        background: #eff8f5;
+        border-radius: 10px;
+      }
+      .checkout .text-link {
+        min-height: 44px;
+        margin-inline: 12px;
+      }
+      @media (min-width: 820px) {
+        .seller-plan-usage {
+          grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+          gap: 20px;
+        }
+        .usage,
+        .comparison,
+        .checkout {
+          padding: 22px;
+        }
+      }
+      @media (max-width: 420px) {
+        .usage,
+        .comparison,
+        .checkout {
+          padding: 12px;
+        }
+        .usage .actions button {
+          padding-inline: 4px;
+          font-size: 12px;
+        }
+        .business-access summary {
+          gap: 4px;
+          font-size: 13px;
+        }
+        .business-access summary span {
+          font-size: 11px;
+        }
       }
     `,
   ],
@@ -62,169 +232,225 @@ import {
     }
     @let d = data();
     @if (d.sellerPlan; as plan) {
-      <section
-        class="panel seller-plan-usage"
-        aria-label="Cupo de publicaciones"
-      >
-        <h2>Plan {{ plan.name }}</h2>
-        <p>
-          <strong
-            >{{ plan.activeCount
-            }}{{
-              plan.activeLimit === null ? '' : ' de ' + plan.activeLimit
-            }}
-            piezas activas</strong
-          >
-          @if (plan.activeLimit !== null) {
-            · {{ remainingListings(plan) }} disponibles
-          }
-        </p>
-        @if (plan.activeLimit !== null && plan.activeCount > plan.activeLimit) {
-          <p class="alert">
-            Hay {{ plan.activeCount - plan.activeLimit }} piezas ocultas por el
-            límite del plan. Se conservan en tu inventario.
-          </p>
-        }
-        @if (!remainingListings(plan)) {
-          <p class="alert">{{ listingLimitMessage(plan) }}</p>
-        }
-        @if (d.subscription; as subscription) {
-          <p>
-            @if (subscription.expiredAt && plan.id === 'gratis') {
-              La solicitud venció después de 30 minutos sin autorización. Sigues
-              con el plan Gratis.
-            } @else {
-              Suscripción {{ subscriptionStatus(subscription.status) }}.
-            }
-            @if (subscription.status === 'pending') {
-              @if (planAvailable(subscription.planId)) {
-                Falta autorizar el medio de pago en Mercado Pago. Si no lo
-                autorizas en 30 minutos, la solicitud vencerá automáticamente.
-              } @else {
-                El pago de este plan está temporalmente deshabilitado. Puedes
-                actualizar el estado o cancelar la solicitud.
-              }
-            }
-            @if (
-              subscription.status === 'authorized' && !subscription.paidUntil
-            ) {
-              El cupo se activa al confirmar el cobro.
-            }
-            @if (
-              subscription.nextPayment && subscription.status === 'authorized'
-            ) {
-              Próximo cobro previsto el
-              {{ subscription.nextPayment | date: 'dd/MM/yyyy' }}.
-            }
-            @if (subscription.paymentState === 'rejected') {
-              Cobro rechazado. Revisa el medio de pago en Mercado Pago antes del
-              próximo intento.
-            }
-            @if (
-              subscription.paymentState === 'refunded' ||
-              subscription.paymentState === 'charged_back'
-            ) {
-              Cobro revertido. Revisa la vigencia del plan.
-            }
-            @if (subscription.paymentState === 'partial') {
-              Reembolso parcial en revisión. Se conserva el período ya
-              confirmado.
-            }
-            @if (subscription.settlementPending && plan.id === 'gratis') {
-              Estamos comprobando si hubo cobros en Mercado Pago. La revisión es
-              automática y puede tardar varios minutos. Si el bloqueo continúa,
-              contacta a soporte.
-            }
-            @if (subscription.reviewRequired) {
-              Tu solicitud requiere revisión de soporte. No vuelvas a pagar
-              mientras la verificamos.
-            } @else if (subscription.status === 'creating') {
-              Estamos verificando tu solicitud. Si no cambia, contacta a soporte
-              antes de volver a contratar.
-            }
-            @if (subscription.paidUntil) {
-              Cupo pagado hasta
-              {{ subscription.paidUntil | date: 'dd/MM/yyyy' }}.
-            }
-          </p>
-          <div class="actions">
-            <button
-              class="button secondary"
-              [disabled]="busy()"
-              (click)="updateBilling()"
-            >
-              Actualizar estado del pago
-            </button>
-            @if (subscription.status !== 'cancelled') {
-              <button
-                class="text-link"
-                [disabled]="busy()"
-                (click)="cancelBilling()"
+      <section class="seller-plan-usage" aria-label="Cupo de publicaciones">
+        <div class="panel usage">
+          <div class="plan-title">
+            <h2>Plan {{ plan.name }}</h2>
+            @if (plan.monthlyClp) {
+              <strong
+                >&#36;{{ plan.monthlyClp.toLocaleString('es-CL') }} /
+                mes</strong
               >
-                {{
-                  ['pending', 'creating'].includes(subscription.status)
-                    ? 'Cancelar solicitud'
-                    : 'Cancelar renovación'
-                }}
-              </button>
             }
           </div>
-        }
-        @if (
-          d.subscription &&
-          d.subscription.status !== 'pending' &&
-          (d.subscription.status !== 'cancelled' || plan.id !== 'gratis')
-        ) {
-          <p class="muted">
-            Para cambiar de plan, cancela la renovación y espera a que termine
-            el período pagado. Tus piezas se conservan.
+          <p>
+            <strong
+              >{{ plan.activeCount
+              }}{{
+                plan.activeLimit === null ? '' : ' de ' + plan.activeLimit
+              }}
+              piezas activas</strong
+            >
+            @if (plan.activeLimit !== null) {
+              · {{ remainingListings(plan) }} disponibles
+            }
           </p>
-        }
-        <section class="business-access" aria-label="Trovio Business">
-          <div>
-            <h3>Trovio Business</h3>
-            @if (client.config()?.businessMonthlyClp; as price) {
-              <p><strong>&#36;{{ price.toLocaleString('es-CL') }} CLP al mes</strong></p>
-            }
-            <p>
-              Gestiona hasta 5 sucursales, organiza tu equipo y consulta 365
-              días de estadísticas.
-            </p>
-            @if (plan.id !== 'business') {
-              <p>La contratación en línea aún no está disponible.</p>
-            }
-          </div>
-          @if (plan.id === 'business') {
-            <a class="button small" routerLink="/sucursales"
-              >Sucursales y equipo</a
-            >
-          } @else {
-            <a class="button small" routerLink="/contacto"
-              >Consultar por Business</a
-            >
+          @if (plan.activeLimit) {
+            <progress
+              aria-label="Cupos usados"
+              [value]="plan.activeCount"
+              [max]="plan.activeLimit"
+            ></progress>
           }
-        </section>
-        <h3>Planes y cupos</h3>
-        @if (client.config()?.sellerPlans; as plans) {
-          <seller-plans
-            [plans]="plans"
-            [manage]="true"
-            [disabled]="!canEdit()"
-            [currentPlanId]="plan.id"
-            [subscription]="d.subscription || null"
-            (choose)="selectBilling($event)"
-          />
-        }
+          @if (
+            plan.activeLimit !== null && plan.activeCount > plan.activeLimit
+          ) {
+            <p class="alert">
+              Hay {{ plan.activeCount - plan.activeLimit }} piezas ocultas por
+              el límite del plan. Se conservan en tu inventario.
+            </p>
+          }
+          @if (!remainingListings(plan)) {
+            <p class="alert">{{ listingLimitMessage(plan) }}</p>
+          }
+          @if (d.subscription; as subscription) {
+            <p>
+              @if (subscription.expiredAt && plan.id === 'gratis') {
+                La solicitud venció después de 30 minutos sin autorización.
+                Sigues con el plan Gratis.
+              } @else {
+                Suscripción {{ subscriptionStatus(subscription.status) }}.
+              }
+              @if (subscription.status === 'pending') {
+                @if (planAvailable(subscription.planId)) {
+                  Falta autorizar el medio de pago en Mercado Pago. Si no lo
+                  autorizas en 30 minutos, la solicitud vencerá automáticamente.
+                } @else {
+                  El pago de este plan está temporalmente deshabilitado. Puedes
+                  actualizar el estado o cancelar la solicitud.
+                }
+              }
+              @if (
+                subscription.status === 'authorized' && !subscription.paidUntil
+              ) {
+                El cupo se activa al confirmar el cobro.
+              }
+              @if (
+                subscription.nextPayment && subscription.status === 'authorized'
+              ) {
+                Próximo cobro previsto el
+                {{ subscription.nextPayment | date: 'dd/MM/yyyy' }}.
+              }
+              @if (subscription.paymentState === 'rejected') {
+                Cobro rechazado. Revisa el medio de pago en Mercado Pago antes
+                del próximo intento.
+              }
+              @if (
+                subscription.paymentState === 'refunded' ||
+                subscription.paymentState === 'charged_back'
+              ) {
+                Cobro revertido. Revisa la vigencia del plan.
+              }
+              @if (subscription.paymentState === 'partial') {
+                Reembolso parcial en revisión. Se conserva el período ya
+                confirmado.
+              }
+              @if (subscription.settlementPending && plan.id === 'gratis') {
+                Estamos comprobando si hubo cobros en Mercado Pago. La revisión
+                es automática y puede tardar varios minutos. Si el bloqueo
+                continúa, contacta a soporte.
+              }
+              @if (subscription.reviewRequired) {
+                Tu solicitud requiere revisión de soporte. No vuelvas a pagar
+                mientras la verificamos.
+              } @else if (subscription.status === 'creating') {
+                Estamos verificando tu solicitud. Si no cambia, contacta a
+                soporte antes de volver a contratar.
+              }
+              @if (subscription.paidUntil) {
+                Cupo pagado hasta
+                {{ subscription.paidUntil | date: 'dd/MM/yyyy' }}.
+              }
+            </p>
+            <div class="actions">
+              <button
+                class="button secondary"
+                [disabled]="busy()"
+                (click)="updateBilling()"
+              >
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"
+                  />
+                </svg>
+                <span
+                  >Actualizar<span class="sr-only"> estado del pago</span></span
+                >
+              </button>
+              @if (subscription.status !== 'cancelled') {
+                <button
+                  class="text-link"
+                  [disabled]="busy()"
+                  (click)="cancelBilling()"
+                >
+                  {{
+                    ['pending', 'creating'].includes(subscription.status)
+                      ? 'Cancelar solicitud'
+                      : 'Cancelar renovación'
+                  }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+        @if (!selection()) {
+          <div class="panel comparison">
+            <div class="price-title">
+              <h3>Planes y cupos</h3>
+              <small>CLP / mes</small>
+            </div>
+            @if (client.config()?.sellerPlans; as plans) {
+              <seller-plans
+                [plans]="plans"
+                [manage]="true"
+                [disabled]="!canEdit()"
+                [currentPlanId]="plan.id"
+                [subscription]="d.subscription || null"
+                (choose)="selectBilling($event)"
+              />
+            }
 
+            <details class="business-access">
+              <summary>
+                Trovio Business
+                @if (client.config()?.businessMonthlyClp; as price) {
+                  <span
+                    >&#36;{{ price.toLocaleString('es-CL') }} CLP al mes</span
+                  >
+                }
+              </summary>
+              <p>
+                Hasta 5 sucursales, gestión de equipo y 365 días de
+                estadísticas.
+              </p>
+              @if (plan.id === 'business') {
+                <a class="button small" routerLink="/sucursales"
+                  >Sucursales y equipo</a
+                >
+              } @else {
+                <p>La contratación en línea aún no está disponible.</p>
+                <a class="button small" routerLink="/contacto"
+                  >Consultar por Business</a
+                >
+              }
+            </details>
+            <details class="guide">
+              <summary>Cupos, pagos y cambios de plan</summary>
+              <p>
+                Cada pieza publicada y disponible ocupa un cupo, sin importar
+                cuántas unidades tengas. El cupo aumenta al confirmar el pago en
+                Mercado Pago.
+              </p>
+              @if (d.subscription?.status === 'pending') {
+                <p>
+                  Para elegir otro plan, cancela primero la solicitud pendiente.
+                </p>
+              } @else if (d.subscription?.status === 'cancelled') {
+                <p>
+                  Podrás elegir otro plan cuando termine el período pagado y se
+                  confirmen los cobros pendientes.
+                </p>
+              } @else if (d.subscription) {
+                <p>
+                  Para cambiar de plan, cancela la renovación y espera a que
+                  termine el período pagado. Tus piezas se conservan.
+                </p>
+              }
+            </details>
+          </div>
+        }
         @if (selection(); as selected) {
-          <section class="panel" aria-label="Confirmar suscripción">
+          <section
+            class="panel checkout"
+            tabindex="-1"
+            #checkout
+            aria-label="Confirmar suscripción"
+          >
             <h3>
               {{ selected.name }} · CLP
               {{ selected.monthlyClp.toLocaleString('es-CL') }} al mes
             </h3>
             <p>
-              El cobro se repite cada mes hasta que canceles. Puedes cancelar en
-              Mi negocio y conservar el período pagado.
+              El cobro es mensual. Cancela la renovación en Mi negocio cuando
+              quieras y conserva el período pagado.
             </p>
             @if (!selected.publicKey || selected.hosted) {
               <p>
@@ -328,6 +554,11 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
         } as Record<string, string>
       )[status] || status
     );
+  }
+  @ViewChild('checkout') set checkout(
+    element: ElementRef<HTMLElement> | undefined,
+  ) {
+    if (element) queueMicrotask(() => element.nativeElement.focus());
   }
   selection = signal<SellerPlan | null>(null);
   consent = signal(false);

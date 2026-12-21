@@ -26,7 +26,7 @@ import { RequestFeedback } from './automotive/request-feedback';
   template: `
     <app-request-feedback
       [initializing]="client.initializing()"
-      [suppressed]="isCatalogRoute()"
+      [suppressed]="isCatalogRoute() || onMerchantPage()"
     />
     <ng-template #navigationLinks>
       <a
@@ -295,6 +295,9 @@ export class AppComponent {
   document = inject(DOCUMENT);
   title = inject(Title);
   menu = signal(false);
+  onMerchantPage() {
+    return this.router.url.split(/[?#]/)[0] === '/mi-negocio';
+  }
   inSearch() {
     return ['/', '/buscar', '/repuestos'].includes(
       this.router.url.split(/[?#]/)[0],
