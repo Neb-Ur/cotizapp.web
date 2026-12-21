@@ -1,4 +1,10 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import {
+  HostListener,
+  Component,
+  Input,
+  Output,
+  EventEmitter,
+} from '@angular/core';
 
 export interface SellerPlan {
   id: string;
@@ -96,9 +102,63 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
         width: calc(100% - 24px);
         min-height: 44px;
       }
-      @media (min-width: 1000px) {
+      :host {
+        display: block;
+        min-width: 0;
+      }
+      .plan-nav {
+        display: none;
+      }
+      @media (min-width: 900px) {
+        .plan-nav {
+          display: flex;
+          gap: 8px;
+          justify-content: flex-end;
+          margin: 0 0 10px;
+        }
+        .plan-nav button {
+          min-height: 40px;
+          padding: 4px 14px;
+          font-size: 22px;
+        }
+        .plan-options .seller-plan-card {
+          background: white;
+          border: 1px solid #bfdbd4;
+          scroll-snap-align: start;
+        }
+        .plan-options .current-plan {
+          border: 2px solid #00816a;
+          background: #effaf6;
+        }
+        .plan-options summary {
+          flex-wrap: wrap;
+        }
+        .plan-options summary::after {
+          display: none;
+        }
+        .plan-options summary {
+          cursor: grab;
+        }
+        .plan-options summary strong {
+          font-size: 22px;
+        }
+        .plan-options summary span {
+          width: 100%;
+        }
+
         .plan-options {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          cursor: grab;
+          user-select: none;
+          grid-auto-flow: column;
+          grid-auto-columns: clamp(230px, 38%, 320px);
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          align-items: stretch;
+          padding-bottom: 12px;
+        }
+        .plan-options.dragging {
+          cursor: grabbing;
+          scroll-snap-type: none;
           gap: 10px;
         }
         .plan-options summary {
@@ -110,15 +170,47 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
     '.benefits { margin:0 0 18px; padding-left:18px; line-height:1.65; font-size:14px } .benefits li::marker { color:#00816a }',
   ],
   template: `
-    <div class="plan-options">
+    <div class="plan-nav">
+      <button
+        type="button"
+        class="button secondary"
+        aria-label="Plan anterior"
+        (click)="slide(rail, -1)"
+      >
+        ←</button
+      ><button
+        type="button"
+        class="button secondary"
+        aria-label="Plan siguiente"
+        (click)="slide(rail, 1)"
+      >
+        →
+      </button>
+    </div>
+    <div
+      class="plan-options"
+      #rail
+      (pointerdown)="startDrag($event, rail)"
+      (pointermove)="drag($event, rail)"
+      (lostpointercapture)="rail.classList.remove('dragging')"
+      tabindex="0"
+      role="region"
+      aria-label="Planes mensuales"
+    >
       @for (plan of plans; track plan.id) {
         <article
           class="seller-plan-card"
           [attr.aria-current]="plan.id === currentPlanId ? 'true' : null"
           [class.current-plan]="plan.id === currentPlanId"
         >
-          <details name="plan-details">
-            <summary>
+          <details
+            [attr.name]="desktop ? null : 'plan-details'"
+            [open]="desktop"
+          >
+            <summary
+              (click)="desktop ? $event.preventDefault() : true"
+              [attr.tabindex]="desktop ? -1 : null"
+            >
               <span
                 ><b>{{ plan.name }}</b>
                 <small
@@ -199,6 +291,40 @@ export class SellerPlans {
     settlementPending?: boolean;
   } | null = null;
   @Output() choose = new EventEmitter<SellerPlan>();
+  desktop = typeof window !== 'undefined' && window.innerWidth >= 900;
+  @HostListener('window:resize') resize() {
+    this.desktop = window.innerWidth >= 900;
+  }
+  private origin = 0;
+  startDrag(event: PointerEvent, rail: HTMLElement) {
+    if (
+      !this.desktop ||
+      event.pointerType !== 'mouse' ||
+      event.button !== 0 ||
+      (event.target as Element).closest('button,a,.business-access')
+    )
+      return;
+    this.origin = event.clientX + rail.scrollLeft;
+    rail.classList.add('dragging');
+    rail.setPointerCapture(event.pointerId);
+  }
+  drag(event: PointerEvent, rail: HTMLElement) {
+    if (
+      rail.hasPointerCapture(event.pointerId) &&
+      rail.classList.contains('dragging')
+    )
+      rail.scrollLeft = this.origin - event.clientX;
+  }
+  slide(rail: HTMLElement, direction: number) {
+    rail.scrollBy({
+      left:
+        direction *
+        ((rail.firstElementChild?.getBoundingClientRect().width || 240) + 10),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+    });
+  }
   selectable(planId: string) {
     return (
       !this.subscription ||

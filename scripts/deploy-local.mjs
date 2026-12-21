@@ -12,11 +12,11 @@ const args = process.argv.slice(2);
 if (
   args.some(
     (arg) =>
-      arg !== "--firestore" && arg !== "--mp-webhook" && arg !== "--mp-hosted",
+      arg !== "--firestore" && arg !== "--mp-webhook" && arg !== "--mp-hosted" && arg !== "--mp-card",
   )
 )
   throw Error(
-    "Uso: npm run deploy:local [-- --firestore --mp-webhook --mp-hosted]",
+    "Uso: npm run deploy:local [-- --firestore --mp-webhook --mp-hosted|--mp-card]",
   );
 if (
   git("branch", "--show-current") !== "main" ||
@@ -32,6 +32,7 @@ const env = {
   GCLOUD_PROJECT: project,
   GITHUB_SHA: release,
   TROVIO_LOCAL_DEPLOY: "1",
+  REQUESTED_MP_CARD: args.includes("--mp-card") ? "true" : "",
   REQUESTED_MP_HOSTED: args.includes("--mp-hosted") ? "true" : "",
   REQUESTED_MP_WEBHOOK: args.includes("--mp-webhook") ? "true" : "",
   PRESERVE_HOSTED_BUNDLES: "false",

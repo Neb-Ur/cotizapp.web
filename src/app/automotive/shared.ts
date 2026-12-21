@@ -67,11 +67,14 @@ import { errorText, slug } from './client';
       <p class="availability">
         {{ availability(part.availability) }}
       </p>
+      @if(part.store?.verified && part.store?.profile?.verificationMethod){
+        <span class="verified-seal">@if(part.store.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}✓ Trovio Verificado</span>
+      }
       @if (!compact) {
         <a
           class="store-link"
           [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
-          >{{ part.store.name }} <span>Correo verificado</span></a
+          >{{ part.store.name }}</a
         >
         <p class="muted">
           {{ part.store.commune }}

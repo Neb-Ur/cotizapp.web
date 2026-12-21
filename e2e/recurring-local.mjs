@@ -123,7 +123,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
-      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql",
+      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql",
     ],
   });
   let next = Promise.resolve();
@@ -352,7 +352,7 @@ async function run(mobile, scenario) {
     secret,
   );
   app.use(express.static(dir, { index: false, redirect: false }));
-  app.get(["/login", "/mi-negocio","/publicar-mi-negocio","/sucursales","/piezas/:id/:slug"], (_, res) =>
+  app.get(["/","/buscar","/negocios/:id/:slug","/login", "/mi-negocio","/publicar-mi-negocio","/sucursales","/piezas/:id/:slug"], (_, res) =>
     res.sendFile(dir + "/index.html"),
   );
   active = app;
@@ -578,6 +578,12 @@ async function run(mobile, scenario) {
       recurringConsent: true,
     };
     if (scenario === "territories") {
+      await page.goto(origin+"/buscar?q=farozzz");
+      await expect(page.locator(".publish-cta")).toBeVisible();
+      await expect(page.locator("#part-suggestions option").first()).toBeAttached();
+      await expect(page.getByRole("link",{name:"Solicitar un repuesto"})).toHaveAttribute("href",/wa.me.*farozzz/);
+      await page.locator(".popular-parts a").first().click();
+      await expect(page.locator('input[name="q"]')).toHaveValue("Motor");
       await page.goto(origin + "/publicar-mi-negocio");
       await expect(page.locator("seller-plans")).toHaveCount(0);
       await query("UPDATE findi.stores SET auto_private=jsonb_build_object('planWelcomePending',true) WHERE id='store'");
@@ -600,11 +606,20 @@ async function run(mobile, scenario) {
     await page.goto(origin + "/login?next=%2Fmi-negocio");
     await page.getByLabel("Correo electrónico", { exact: true }).fill(email);
     await page.getByLabel("Contraseña", { exact: true }).fill("fixture-only");
+    await btn("Mostrar contraseña").click();
+    await expect(page.locator('input[name="password"]')).toHaveAttribute("type","text");
+    await btn("Ocultar contraseña").click();
+    await expect(page.locator('input[name="password"]')).toHaveAttribute("type","password");
     await btn("Ingresar").click();
     if (scenario === "territories") {
       await expect(page).toHaveURL(/tab=subscription/);
       await plan("gratis");
       await expect(usage.locator('[aria-current="true"]')).toContainText("Gratis");
+      if(!mobile){
+        await btn("Plan siguiente").click();
+        await expect.poll(()=>page.locator(".plan-options").evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+        await btn("Plan anterior").click();
+      }
       await expect(usage.locator(".business-access summary")).toContainText("79.990");
       await expect.poll(async () => (await data()).planWelcomePending).toBeUndefined();
       await page.getByRole("link",{name:"Continuar con Gratis"}).click();
@@ -620,6 +635,8 @@ async function run(mobile, scenario) {
       await page.getByRole("combobox",{name:"Comuna",exact:true}).selectOption("Temuco");
       await page.getByLabel("Ciudad",{exact:true}).fill("Labranza");
       await page.locator('input[name="profileAddress"]').fill("Calle de prueba 123");
+      await page.locator('input[name="responsibleName"]').fill("Nombre Ejemplo");
+      await page.locator('input[name="responsibleRut"]').fill("12.345.678-5");
       await btn("Guardar cambios").click();
       await expect(page.getByText("Perfil del negocio actualizado.")).toBeVisible();
       await page.reload();
@@ -628,9 +645,37 @@ async function run(mobile, scenario) {
       await expect(page.getByRole("combobox",{name:"Comuna",exact:true})).toHaveValue("Temuco");
       await expect(page.getByLabel("Ciudad",{exact:true})).toHaveValue("Labranza");
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await query("UPDATE findi.stores SET auto_email_verified_at=now() WHERE id='store'");
+      await page.reload();
+      const gallery=page.locator("profile-images");
+      const buffer=await page.locator('body').screenshot();
+      for(const kind of ['fachada','interior','logo']){
+        await expect(gallery.locator('select')).toHaveValue(kind);
+        await gallery.locator('input[type=file]').setInputFiles({name:"fixture.png",mimeType:"image/png",buffer});
+        await expect(gallery.locator('figure')).toHaveCount(['fachada','interior','logo'].indexOf(kind)+1);
+      }
+      await btn("Generar código de verificación").click();
+      const code=await page.locator(".trust-code b").innerText();
+      assert.match(code,/^TRV-\d{6}$/);
+      await expect(page.getByRole("link",{name:"Abrir WhatsApp"})).toHaveAttribute("href",new RegExp(code));
+      await btn("Ya envié mi video").click();
+      await expect(page.getByText("Pendiente de revisión",{exact:true})).toBeVisible();
+      await assert.rejects(service.store("store"));
+      const {decide}=await import("../functions/lib/automotive/verification.js");
+      const admin={uid:"admin",verified:true,admin:true};
+      const review=(await query("SELECT id FROM findi.store_reviews WHERE store_id='store'")).rows[0];
+      await decide(service,admin,{...review,code,receivedAt:new Date().toISOString(),senderChecked:true,action:'revision'});
+      await decide(service,admin,{...review,action:'verificado',checks:Array(7).fill(true)});
+      await btn("Actualizar estado").click();
+      await expect(page.getByText(/Tu negocio ha sido verificado/)).toBeVisible();
+      await page.goto(origin+"/negocios/store/store");
+      await expect(page.locator("summary.verified-seal")).toBeVisible();
+      await expect(page.locator(".trust-gallery img")).toHaveCount(2);
+      await page.locator(".trust-gallery img").first().scrollIntoViewIfNeeded();
+      await expect.poll(()=>page.locator(".trust-gallery img").first().evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
       assert.deepEqual(issues,[]);
       assert.deepEqual(blocked,[]);
-      console.log("PASS territories registration and profile reload");
+      console.log("PASS search, onboarding, review and verified gallery");
       return;
     }
     if (scenario === "business") {

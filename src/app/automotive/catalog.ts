@@ -1,3 +1,4 @@
+import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
 import { TerritoryFields } from './territory-fields';
 import { vehicleMakes, vehicleModels } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
@@ -19,6 +20,9 @@ import { AsyncPage, PartCard } from './shared';
           <p>
             Compara repuestos y contacta directamente a tiendas y desarmadurías.
           </p>
+          <a class="publish-cta" routerLink="/publicar-mi-negocio"
+            >Publica tu negocio <span aria-hidden="true">→</span></a
+          >
         </div>
       </div>
     </section>
@@ -28,9 +32,15 @@ import { AsyncPage, PartCard } from './shared';
           >¿Qué repuesto buscas?<input
             type="search"
             name="q"
+            list="part-suggestions"
+            autocomplete="off"
             [(ngModel)]="filters.q"
             placeholder="Pieza o código OEM"
             maxlength="160" /></label
+        ><datalist id="part-suggestions">
+          @for (term of suggestions(); track term) {
+            <option [value]="term"></option>
+          }</datalist
         ><button class="button" [disabled]="busy()">
           <svg
             aria-hidden="true"
@@ -148,6 +158,17 @@ import { AsyncPage, PartCard } from './shared';
           </p>
         }
       </form>
+      <nav class="popular-parts" aria-label="Categorías populares">
+        <strong>Más buscados</strong>
+        @for (term of popular; track term) {
+          <a
+            routerLink="/buscar"
+            [queryParams]="{ q: term }"
+            [class.chosen]="filters.q === term"
+            >{{ term }}</a
+          >
+        }
+      </nav>
     </section>
     @if (showcase().length) {
       <section class="container section" aria-label="Destacados de portada">
@@ -200,9 +221,17 @@ import { AsyncPage, PartCard } from './shared';
             <h3>Todavía no encontramos esa pieza</h3>
             <p>
               Puede estar en un auto que aún no tiene todas sus piezas
-              publicadas. Descríbela y consulta a los negocios.
+              publicadas. Envía tu solicitud a Trovio por WhatsApp e incluye los
+              datos del vehículo.
             </p>
             <div class="actions">
+              <a
+                class="button"
+                [href]="partRequest()"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Solicitar un repuesto</a
+              >
               @if (filters.year) {
                 <button class="button secondary" (click)="relax('year')">
                   Buscar sin el año
@@ -293,6 +322,9 @@ import { AsyncPage, PartCard } from './shared';
                 />
               }
               <span class="pill muted">Auto donante</span>
+              @if (auto.verified) {
+                <span class="verified-seal">✓ Trovio Verificado</span>
+              }
               <h3>{{ auto.make }} {{ auto.model }}</h3>
               <strong
                 >{{ auto.year }}
@@ -335,6 +367,64 @@ export class CatalogPage extends AsyncPage implements OnInit {
   maxYear = new Date().getFullYear() + 1;
   filters: any = {};
   slug = slug;
+  readonly popular = [
+    'Motor',
+    'Foco',
+    'Parachoques',
+    'Espejo',
+    'Radiador',
+    'Caja de cambios',
+    'Alternador',
+    'Puerta',
+  ];
+  suggestions() {
+    return new Set(
+      [...this.items(), ...this.showcase()]
+        .flatMap((p) => [p.name, p.partNumber])
+        .filter(Boolean)
+        .concat(
+          this.popular,
+          Object.values(this.client.config()?.suggestions || {}).flat(),
+          [
+            'Foco delantero',
+            'Foco trasero',
+            'Espejo lateral',
+            'Puerta delantera',
+            'Disco de freno',
+            'Amortiguador',
+            'Embrague',
+            'Capó',
+            'Bomba de agua',
+            'Catalítico',
+            'Motor de partida',
+            'Pastillas de freno',
+          ],
+        ),
+    );
+  }
+  partRequest() {
+    const { q, make, model, year, condition, region, commune, city } =
+      this.filters;
+    return (
+      LEGAL_IDENTITY.whatsappUrl +
+      '?text=' +
+      encodeURIComponent(
+        [
+          'Hola Trovio, busco un repuesto:',
+          q || '[nombre o código OEM]',
+          make,
+          model,
+          year,
+          condition,
+          commune,
+          city,
+          region,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      )
+    );
+  }
   readonly skeletonCards = [0, 1, 2, 3, 4, 5, 6, 7];
   constructor() {
     super();

@@ -289,8 +289,7 @@ import {
                   Falta autorizar el medio de pago en Mercado Pago. Si no lo
                   autorizas en 30 minutos, la solicitud vencerá automáticamente.
                 } @else {
-                  El pago de este plan está temporalmente deshabilitado. Puedes
-                  actualizar el estado o cancelar la solicitud.
+                  Esta solicitud anterior no se puede reanudar aquí. Actualiza su estado o cancela la solicitud para volver a intentar.
                 }
               }
               @if (
@@ -557,7 +556,7 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
     return !!this.client
       .config()
       ?.sellerPlans?.some(
-        (plan: SellerPlan) => plan.id === id && plan.available,
+        (plan: SellerPlan) => plan.id === id && plan.available && (!plan.publicKey || plan.hosted),
       );
   }
   subscriptionStatus(status: string) {

@@ -1,3 +1,4 @@
+import { PasswordEye } from './password-eye';
 import { TerritoryFields } from './territory-fields';
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -9,6 +10,7 @@ import { BusinessLocationInput } from './business-location';
 @Component({
   standalone: true,
   imports: [
+    PasswordEye,
     TerritoryFields,
     CommonModule,
     FormsModule,
@@ -77,15 +79,18 @@ import { BusinessLocationInput } from './business-location';
                 autocomplete="email"
                 [(ngModel)]="email"
             /></label>
-            <label
-              >Contraseña<input
-                name="password"
-                type="password"
-                required
-                minlength="10"
-                autocomplete="new-password"
-                [(ngModel)]="password"
-            /></label>
+            <div class="password-field">
+              <label
+                >Contraseña<input
+                  #pwd
+                  name="password"
+                  type="password"
+                  required
+                  minlength="10"
+                  autocomplete="new-password"
+                  [(ngModel)]="password" /></label
+              ><password-eye [field]="pwd" />
+            </div>
             <p>
               ¿Ya tienes cuenta?
               <a
@@ -112,6 +117,7 @@ import { BusinessLocationInput } from './business-location';
             >Tipo de negocio<select name="type" [(ngModel)]="value.type">
               <option value="desarmaduria">Desarmaduría</option>
               <option value="repuestera">Tienda de repuestos</option>
+              <option value="otros">Otros</option>
             </select></label
           >
           <label
@@ -182,9 +188,9 @@ import { BusinessLocationInput } from './business-location';
             >.</label
           >
           <p class="muted">
-            La tienda queda habilitada después de verificar el correo, sin
-            revisión ni invitación previa. Correo verificado no significa
-            identidad o negocio certificado por Trovio.
+            Al verificar tu correo podrás preparar borradores. Para publicar,
+            completa la verificación gratuita de tu local desde Mi negocio.
+            Trovio revisa cada solicitud, independientemente del plan.
           </p>
           <button class="button full" [disabled]="busy() || form.invalid">
             {{ busy() ? 'Creando negocio…' : 'Crear mi negocio gratis' }}

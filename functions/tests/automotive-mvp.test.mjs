@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql"]:[]),
           ]
         : []),
     ],
@@ -933,6 +933,11 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     ["POST", "/api/auto/inbox/example/response", "vendor", 410],
     ["GET", "/api/auto/admin/quotes/example", "admin", 410],
     ["PUT", "/api/auto/media/solicitud/example/example", "buyer", 410],
+    ["GET", "/api/auto/admin/verifications", "buyer", 403],
+    ["POST", "/api/auto/admin/verifications", "buyer", 403],
+    ["GET", "/api/auto/admin/profile-images/store", "buyer", 403],
+    ["GET", "/api/auto/inventory/verification", "", 401],
+    ["GET", "/api/auto/admin/verifications", "admin", 200],
     ["GET", "/api/auto/admin", "buyer", 403],
     ["GET", "/api/auto/admin", "unverified", 403],
     ["GET", "/api/auto/admin", "changed", 403],
@@ -1278,6 +1283,68 @@ const business = (extra = {}) => ({
   authority: true,
   ...extra,
 });
+import { photo, reviews, requestReview, decide } from "../lib/automotive/verification.js";
+import sharp from "sharp";
+async function storePhotos(service, owner) {
+  const data=await sharp({create:{width:640,height:480,channels:3,background:'white'}}).png().toBuffer();
+  for(const k of ['fachada','interior','logo']) await photo(service,owner,k,randomUUID(),data,'image/png');
+  return data;
+}
+async function approve(service,actors,owner=actors.buyer) {
+  if(!(await reviews(service,owner)).ready)await storePhotos(service,owner);
+  const request=await requestReview(service,owner,{method:'video'});
+  assert.match(request.code,/^TRV-\d{6}$/);
+  await requestReview(service,owner,{id:request.id,action:'sent'});
+  const received={...request,action:'revision',senderChecked:true,receivedAt:new Date().toISOString()};
+  await assert.rejects(decide(service,owner,received),{code:'ADMIN_REQUIRED'});
+  await assert.rejects(decide(service,actors.admin,{...received,code:'wrong'}));
+  await decide(service,actors.admin,received);
+  const decision={id:request.id,action:'verificado',notes:'private123'};
+  await assert.rejects(decide(service,actors.admin,decision));
+  await decide(service,actors.admin,{...decision,checks:Array(7).fill(true)});
+  await assert.rejects(decide(service,actors.admin,received));
+  assert.ok(!JSON.stringify(await reviews(service,owner)).includes('private123'));
+}
+test("manual verification covers other businesses, expiry, corrections, refusal and identity changes",async t=>{
+ const {service,actors,query}=await fixture(t);
+ const a=actors.buyer;
+ const {storeId}=await service.registerBusiness(a,business({type:'otros'}));
+ await assert.rejects(requestReview(service,a,{method:'visita'}));
+ const data=await storePhotos(service,a);
+ await photo(service,a,'avatar',randomUUID(),data,'image/png');
+ assert.ok((await service.account(a)).avatar);
+ assert.equal((await service.inventory(a)).store.profile.gallery.length,3);
+ await assert.rejects(service.saveDonor(a,{id:randomUUID(),state:'publicado',make:'Toyota',model:'Yaris',year:2018}),{code:'VERIFICATION_REQUIRED'});
+ const initial=await requestReview(service,a,{method:'visita'});
+ await query("UPDATE findi.store_reviews SET expires_at=now()-interval '1 second' WHERE id=$1",[initial.id]);
+ assert.equal((await reviews(service,a)).items[0].status,'expirado');
+ for(const action of ['corregir','rechazado']){
+   const r=await requestReview(service,a,{method:'videollamada'});
+   assert.notEqual(r.code,initial.code);
+   await assert.rejects(requestReview(service,a,{id:initial.id,action:'sent'}));
+   await decide(service,actors.admin,{...r,action:'revision',senderChecked:true,receivedAt:new Date().toISOString()});
+   await query("UPDATE findi.store_reviews SET expires_at=now()-interval '1 second' WHERE id=$1",[r.id]);
+   await assert.rejects(decide(service,actors.admin,{id:r.id,action}));
+   await decide(service,actors.admin,{id:r.id,action,reason:'Revisar fachada'});
+   await assert.rejects(service.store(storeId));
+ }
+ await approve(service,actors);
+ assert.equal((await service.store(storeId)).type,'otros');
+ await photo(service,a,'adicional',randomUUID(),data,'image/png');
+ assert.equal((await service.store(storeId)).verified,true);
+ for(let n=0;n<6;n++) await photo(service,a,'adicional',randomUUID(),data,'image/png');
+ await assert.rejects(photo(service,a,'adicional',randomUUID(),data,'image/png'));
+ await photo(service,a,'logo',randomUUID(),data,'image/png');
+ assert.equal((await service.store(storeId)).profile.gallery.length,10);
+ const old=(await service.inventory(a)).store;
+ await service.saveProfile(a,{...business({type:'otros',name:'Cambio solicitado'}),revision:old.revision});
+ const next=(await service.inventory(a)).store;
+ assert.equal(next.name,old.name);
+ assert.equal(next.private.pendingIdentity.name,'Cambio solicitado');
+ await assert.rejects(service.store(storeId));
+ await approve(service,actors);
+ assert.equal((await service.store(storeId)).name,'Cambio solicitado');
+});
 test("self-service registration activates only verified email, protects personal data and cannot bypass admin blocks", async (t) => {
   const { service, actors, query } = await fixture(t);
   const unverified = { ...actors.buyer, verified: false };
@@ -1304,12 +1371,16 @@ test("self-service registration activates only verified email, protects personal
   assert.equal((await service.account(actors.buyer)).showPlanWelcome, true);
   await service.acknowledgePlans(actors.buyer);
   assert.equal((await service.account(actors.buyer)).showPlanWelcome, false);
+  await assert.rejects(service.store(created.storeId),{code:'STORE_NOT_FOUND'});
+  await assert.rejects(service.saveParts(actors.buyer,[piece()]),{code:'VERIFICATION_REQUIRED'});
+  await service.saveParts(actors.buyer,[piece({state:'borrador'})]);
+  await approve(service,actors);
   const publicStore = await service.store(created.storeId);
   assert.equal(publicStore.emailVerified, true);
   assert.equal(
     publicStore.verified,
-    false,
-    "email verification is not a Trovio business certification",
+    true,
+    "manual verification grants certification",
   );
   assert.equal(publicStore.profile.link, "https://example.test/tienda");
   assert.ok(!JSON.stringify(publicStore).includes("12345678-5"));
@@ -1352,6 +1423,8 @@ test("self-service registration activates only verified email, protects personal
     state: "activo",
     reason: "Problema resuelto",
   });
+  await assert.rejects(service.part(part.id),{code:'PART_NOT_FOUND'});
+  await approve(service,actors);
   assert.equal((await service.part(part.id)).store.id, created.storeId);
   assert.equal(
     (
@@ -1432,6 +1505,8 @@ test("an owner can finish a legacy pending store without losing inventory or obt
   const upgraded = await service.registerBusiness(actors.vendor, business());
   assert.equal(upgraded.storeId, "store");
   assert.equal(upgraded.status, "activo");
+  await assert.rejects(service.part(original.id),{code:'PART_NOT_FOUND'});
+  await approve(service,actors,actors.vendor);
   assert.equal((await service.part(original.id)).store.id, "store");
   assert.equal(
     (await service.account(actors.vendor)).store.auto_registration_method,
@@ -1547,7 +1622,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql"]});
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await service.part(p.id)).id, p.id);
@@ -1886,13 +1961,16 @@ test("owners update the full business profile and phone immediately while privat
   assert.equal(inventory.name, "Repuestos del Sur");
   assert.equal(inventory.private.address, "Avenida de prueba 456");
   assert.equal(inventory.private.pendingPhone, undefined);
+  await approve(service,actors);
+  inventory.revision=(await service.inventory(actors.buyer)).store.revision;
   const published = await service.store(registered.storeId);
   assert.equal(published.phone, "56987654321");
   assert.equal(published.profile.whatsapp, true);
   assert.equal(published.profile.link, "https://example.test/nuevo");
   assert.equal(published.profile.address, "");
   assert.ok(!JSON.stringify(published).includes("Avenida de prueba 456"));
-  for (const key of ["hours", "brands", "pickup"])
+  assert.equal(published.profile.hours, payload.hours);
+  for (const key of ["brands", "pickup"])
     assert.equal(published.profile[key], undefined);
   assert.ok(!Object.hasOwn(published, "email"));
   await assert.rejects(service.saveProfile(actors.buyer, payload), {
@@ -2064,15 +2142,16 @@ test("business GPS coordinates persist privately, publish only with consent, and
   const point = { latitude: -33.51012345, longitude: -70.75098765 };
   const created = await service.registerBusiness(
     actors.buyer,
-    business({ address: "", location: point, publicAddress: false }),
+    business({ address: "Calle local 123", location: point, publicAddress: false }),
   );
+  await approve(service,actors);
   let own = (await service.inventory(actors.buyer)).store;
   const rounded = { latitude: -33.510123, longitude: -70.750988 };
   assert.deepEqual(own.private.location, rounded);
   assert.equal((await service.store(created.storeId)).profile.location, null);
   const input = {
     ...business(),
-    address: "",
+    address: "Calle local 123",
     location: point,
     revision: own.revision,
     publicAddress: true,
@@ -2117,6 +2196,8 @@ test("business GPS coordinates persist privately, publish only with consent, and
     location: null,
     publicAddress: true,
   });
+  await assert.rejects(service.store(created.storeId));
+  await approve(service,actors);
   assert.equal((await service.store(created.storeId)).profile.location, null);
   assert.equal(
     (await service.store(created.storeId)).profile.address,
@@ -4527,6 +4608,7 @@ test("Territories: all Chilean communes, registration, profile, branches and pub
  const actor=actors.buyer;
  await assert.rejects(service.registerBusiness(actor,business({...first,region:"Atacama"})),{code:"FIELDS_REQUIRED"});
  const {storeId}=await service.registerBusiness(actor,business(first));
+ await approve(service,actors);
  const saved=(await service.inventory(actor)).store;
  const location=({region,commune,city})=>({region,commune,city});
  assert.deepEqual(location(saved),first);
@@ -4537,6 +4619,7 @@ test("Territories: all Chilean communes, registration, profile, branches and pub
  const profile={...business(second),revision:saved.revision};
  await assert.rejects(service.saveProfile(actor,{...profile,region:first.region}),{code:"FIELDS_REQUIRED"});
  await service.saveProfile(actor,profile);
+ await approve(service,actors);
  assert.deepEqual(location((await service.inventory(actor)).store),second);
  assert.deepEqual(location(await service.store(storeId)),second);
  assert.deepEqual(location((await service.part(part.id)).offers[0]),second);

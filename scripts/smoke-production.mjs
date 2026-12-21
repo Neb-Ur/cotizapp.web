@@ -105,6 +105,13 @@ const basic = options.sellerPlans.find(p => p.id === "basica");
 if (process.env.REQUESTED_BASIC_TEST)
   assert.equal(!!basic, process.env.REQUESTED_BASIC_TEST === "true");
 if (basic) assert.equal(basic.available, true);
+if (process.env.REQUESTED_MP_CARD === "true") {
+  for(const id of ["crecimiento","profesional"]){
+    const plan=options.sellerPlans.find(p=>p.id===id);
+    assert.ok(plan.available && plan.publicKey && !plan.hosted);
+  }
+  assert.ok(!basic);
+}
 assert.deepEqual(
   options.sellerPlans.map((p) => [
     p.id,
@@ -162,7 +169,7 @@ const stores = await get("/api/auto/stores");
 assert.equal(stores.status, 200);
 assert.ok(
   JSON.parse(stores.body).data.every(
-    (s) => s.emailVerified && ["desarmaduria", "repuestera"].includes(s.type),
+    (s) => s.emailVerified && s.verified && ["desarmaduria", "repuestera", "otros"].includes(s.type),
   ),
 );
 const sitemap = await get("/sitemap.xml");
@@ -219,6 +226,9 @@ for (const path of [
   "/api/auto/inventory",
   "/api/auto/inventory/statistics",
   "/api/auto/admin/traffic",
+  "/api/auto/inventory/verification",
+  "/api/auto/admin/verifications",
+  "/api/auto/profile-images",
   "/api/auto/admin",
 ]) {
   const r = await get(path);

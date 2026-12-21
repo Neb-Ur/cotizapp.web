@@ -42,7 +42,7 @@ function shell(
     .replace('</head>', head + '</head>')
     .replace(
       /<app-root[^>]*>[\s\S]*?<\/app-root>/,
-      `<app-root><main class="seo-content">${body}</main></app-root>`,
+      (_) => _.replace('</app-root>', '<main class="seo-content">'+body+'</main></app-root>'),
     );
 }
 export function publicPages(service: AutoService) {
@@ -156,7 +156,7 @@ export function publicPages(service: AutoService) {
           noindex = s.demo;
           title = s.name;
           canonicalPath = `/negocios/${s.id}/${slug(s.name)}`;
-          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'} con correo verificado en ${s.commune}, ${s.city}, ${s.region}.`;
+          description = `${s.type === 'repuestera' ? 'Tienda de repuestos' : s.type === 'otros' ? 'Negocio de repuestos' : 'Desarmaduría'} en ${s.commune}, ${s.city}, ${s.region}.`;
           body = `<h1>${escape(s.name)}</h1><p>${escape(description)}</p><p>${escape(s.profile.address || s.city)}</p><ul>${s.inventory.items.map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a></li>`).join('')}</ul>`;
         }
       } else if (['/', '/buscar', '/repuestos'].includes(req.path)) {

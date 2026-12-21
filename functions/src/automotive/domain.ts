@@ -505,7 +505,7 @@ export function businessInput(input: any) {
     'Completa el responsable, nombre, ciudad, dirección, comuna y teléfono del negocio.',
   );
   requireFields(
-    ['desarmaduria', 'repuestera'].includes(input.type),
+    ['desarmaduria', 'repuestera', 'otros'].includes(input.type),
     'Selecciona el tipo de negocio.',
   );
   const link = businessLink(input.link);

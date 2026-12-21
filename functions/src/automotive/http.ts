@@ -1,3 +1,4 @@
+import { photo, reviews, requestReview, decide } from './verification.js';
 import express, {
   type Request,
   type Response,
@@ -215,6 +216,25 @@ export function createAutoApp(
         .catch(next);
     };
   router.use(limited('general', 1200));
+  router.get('/inventory/verification',auth(),run((_,res)=>reviews(service,actor(res))));
+  router.post('/inventory/verification',auth(),limited('verify-business',12),run((req,res)=>requestReview(service,actor(res),req.body)));
+  router.get('/admin/verifications',auth(),admin,run((_,res)=>reviews(service,actor(res),true)));
+  router.post('/admin/verifications',auth(),admin,limited('verify-admin',80),run((req,res)=>decide(service,actor(res),req.body)));
+  router.put('/media/profile/:kind/:id',auth(),limited('store-image',40),express.raw({type:IMAGE_CONTENT_TYPES,limit:MAX_IMAGE_BYTES}),run((req,res)=>{
+    if(!Buffer.isBuffer(req.body))return problem('INVALID_IMAGE','Selecciona una imagen.',400);
+    return photo(service,actor(res),req.params.kind,req.params.id,req.body,(req.get('Content-Type')||'').split(';')[0]);
+  }));
+  router.delete('/profile-images/:kind/:id',auth(),run((req,res)=>photo(service,actor(res),req.params.kind,req.params.id)));
+  router.get('/profile-images',auth(),run(async(_,res)=>(await service.pool.query("SELECT id,kind,encode(thumb,'base64') AS preview FROM findi.store_images WHERE owner_id=$1",[actor(res).uid])).rows));
+  router.get('/admin/profile-images/:store',auth(),admin,run(async(req,res)=>{
+    await service.audit(actor(res),'view_verification_images',req.params.store);
+    return (await service.pool.query("SELECT id,kind,encode(image,'base64') AS preview FROM findi.store_images WHERE store_id=$1",[req.params.store])).rows;
+  }));
+  router.get('/store-images/:id',run(async(req,res)=>{
+    const img=await service.one(`SELECT m.image FROM findi.store_images m JOIN findi.stores s ON s.id=m.store_id WHERE m.id=$1 AND ${service.eligible()}`,[req.params.id]);
+    if(!img)return problem('NOT_FOUND','Imagen no disponible.',404);
+    res.set('Cache-Control','private, no-store').type('image/webp').send(Buffer.from(img.image));
+  }));
   router.get(
     '/config',
     run(async () => {

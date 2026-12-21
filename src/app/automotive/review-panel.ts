@@ -1,0 +1,355 @@
+import { Component, inject, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { CommonModule } from '@angular/common';
+import { AutoClient } from './client';
+import { AsyncPage } from './shared';
+import { roles, methods, states } from './verification';
+
+@Component({
+  standalone: true,
+  selector: 'review-panel',
+  imports: [FormsModule, CommonModule],
+  template: ` <section class="panel verification">
+    <div class="trust-row">
+      <h2>Verificación de negocios</h2>
+      <button class="button secondary" (click)="load()" [disabled]="busy()">
+        Actualizar solicitudes
+      </button>
+    </div>
+    <div class="trust-row">
+      @for (group of groups; track group.name) {
+        <span class="pill">{{ group.name }} · {{ count(group.keys) }}</span>
+      }
+    </div>
+    <div class="trust-row">
+      <label
+        >Negocio, código, RUT, teléfono o comuna<input
+          type="search"
+          [(ngModel)]="search"
+      /></label>
+      <label
+        >Método<select [(ngModel)]="method">
+          <option value="">Todos</option>
+          @for (m of methods | keyvalue; track m.key) {
+            <option [value]="m.key">{{ m.value }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Estado<select [(ngModel)]="state">
+          <option value="">Todos</option>
+          @for (m of states | keyvalue; track m.key) {
+            <option [value]="m.key">{{ m.value }}</option>
+          }
+        </select></label
+      >
+      <label>Fecha de solicitud<input type="date" [(ngModel)]="day" /></label>
+    </div>
+    @if (error()) {
+      <p role="alert" class="alert error">{{ error() }}</p>
+    }
+    @if (notice()) {
+      <p role="status" class="alert success">{{ notice() }}</p>
+    }
+    @if (selected; as r) {
+      @let i = r.identity;
+      <button class="text-link" (click)="selected = null">
+        ← Todas las solicitudes
+      </button>
+      <h3>{{ i.name }} · {{ states[r.status] }}</h3>
+      <p>
+        {{ r.code }} · {{ methods[r.method] }} ·
+        {{ r.createdAt | date: 'dd/MM/yyyy HH:mm' }} · {{ r.storeStatus }}
+      </p>
+      <p>
+        {{ i.responsibleName }} · {{ i.responsibleRut }} · {{ r.email }} ·
+        {{ i.phone }} {{ i.whatsapp ? '(WhatsApp)' : '' }}
+      </p>
+      <p>
+        {{ i.type }} · {{ i.address }}, {{ i.city }}, {{ i.commune }},
+        {{ i.region }}
+      </p>
+      @if (i.location; as gps) {
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          [href]="
+            'https://maps.google.com/?q=' + gps.latitude + ',' + gps.longitude
+          "
+          >Google Maps · {{ gps.latitude }}, {{ gps.longitude }}</a
+        >
+      }
+      <p>
+        {{ r.profile.description }} {{ r.profile.hours }} {{ r.profile.link }}
+        {{ r.profile.social }}
+      </p>
+      <div class="trust-gallery">
+        @for (photo of photos; track photo.id) {
+          <figure>
+            <button (click)="zoom = photo.preview">
+              <img
+                [src]="'data:image/webp;base64,' + photo.preview"
+                [alt]="roles[photo.kind]"
+              />
+            </button>
+            <figcaption>{{ roles[photo.kind] }}</figcaption>
+          </figure>
+        }
+      </div>
+      @if (zoom) {
+        <button (click)="zoom = ''" aria-label="Cerrar imagen">
+          <img
+            style="max-width:100%"
+            [src]="'data:image/webp;base64,' + zoom"
+            alt="Foto ampliada"
+          />
+        </button>
+      }
+      @if (
+        r.storeStatus !== 'suspendido' &&
+        ['esperando', 'avisado', 'expirado', 'revision'].includes(r.status)
+      ) {
+        <label
+          >Observaciones privadas<textarea
+            maxlength="1200"
+            [(ngModel)]="notes"
+          ></textarea>
+        </label>
+        @if (r.status !== 'revision') {
+          <label
+            >Código observado<input [(ngModel)]="code" placeholder="TRV-000000"
+          /></label>
+          <label
+            >Recepción efectiva de la evidencia<input
+              type="datetime-local"
+              step="1"
+              [(ngModel)]="received"
+          /></label>
+          <label class="check"
+            ><input type="checkbox" [(ngModel)]="sender" />Comprobé el número
+            remitente o aclaré la diferencia con el negocio.</label
+          >
+          <button
+            class="button"
+            [disabled]="busy() || !sender || !received || !code"
+            (click)="decide('revision')"
+          >
+            Confirmar recepción
+          </button>
+        } @else {
+          <h3>{{ completed() }} de 7 comprobaciones</h3>
+          @for (item of labels; track item) {
+            <label class="check"
+              ><input type="checkbox" [(ngModel)]="checks[$index]" />{{
+                item
+              }}</label
+            >
+          }
+          <label
+            >Motivo visible para el negocio<textarea
+              maxlength="600"
+              [(ngModel)]="reason"
+            ></textarea>
+          </label>
+          <div class="trust-row">
+            <button
+              class="button"
+              [disabled]="busy() || completed() !== 7"
+              (click)="decide('verificado')"
+            >
+              Aprobar negocio
+            </button>
+            <button
+              class="button secondary"
+              [disabled]="busy() || !reason.trim()"
+              (click)="decide('corregir')"
+            >
+              Solicitar correcciones
+            </button>
+            <button
+              class="button secondary"
+              [disabled]="busy() || !reason.trim()"
+              (click)="decide('rechazado')"
+            >
+              Rechazar verificación
+            </button>
+          </div>
+        }
+      }
+      <h3>Historial de solicitudes</h3>
+      @for (item of items; track item.id) {
+        @if (item.storeId === r.storeId) {
+          <p>
+            {{ item.createdAt | date: 'short' }} · {{ item.code }} ·
+            {{ states[item.status] }} · {{ item.receiver }}
+            {{ item.receivedAt | date: 'short' }} · {{ item.reviewer }}
+            {{ item.reviewedAt | date: 'short' }} {{ item.notes }}
+            {{ item.reason }}
+          </p>
+        }
+      }
+      <p>
+        Elimina los videos de WhatsApp y sus copias bajo control de Trovio en 30
+        días desde el cierre.
+      </p>
+    } @else {
+      @for (r of filtered(); track r.id) {
+        <button type="button" class="review-row" (click)="open(r)">
+          <b>{{ r.identity.name }} · {{ r.identity.commune }}</b
+          ><span>{{ methods[r.method] }} · {{ r.code }}</span
+          ><span
+            >{{ states[r.status] }} ·
+            {{ r.createdAt | date: 'dd/MM/yyyy' }}</span
+          >
+        </button>
+      } @empty {
+        <p>No hay solicitudes para estos filtros.</p>
+      }
+    }
+  </section>`,
+  styles: [
+    `
+      .review-row {
+        display: flex;
+        width: 100%;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        background: white;
+        color: var(--ink);
+        text-align: left;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      .review-row:hover {
+        color: #087762;
+      }
+      section {
+        overflow-wrap: anywhere;
+      }
+      button {
+        max-width: 100%;
+      }
+    `,
+  ],
+})
+export class ReviewPanel extends AsyncPage implements OnInit {
+  client = inject(AutoClient);
+  items: any[] = [];
+  selected: any;
+  photos: any[] = [];
+  roles = roles;
+  states = states;
+  methods = methods;
+  method = '';
+  state = '';
+  search = '';
+  day = '';
+  notes = '';
+  code = '';
+  sender = false;
+  reason = '';
+  received = '';
+  zoom = '';
+  checks: boolean[] = [];
+  groups = [
+    { name: 'Pendientes', keys: ['avisado', 'esperando'] },
+    { name: 'En revisión', keys: ['revision'] },
+    { name: 'Verificados', keys: ['verificado'] },
+    { name: 'Rechazados', keys: ['rechazado'] },
+  ];
+  labels = [
+    'Correo confirmado',
+    'Código correcto',
+    'Contacto comercial comprobado',
+    'Establecimiento físico comprobado',
+    'Ubicación coherente',
+    'Fachada e interior comprobados',
+    'Relación del responsable comprobada',
+  ];
+  ngOnInit() {
+    if (typeof window !== 'undefined') this.load();
+  }
+  count(keys: string[]) {
+    return this.items.filter(
+      (i, n) =>
+        this.items.findIndex((x) => x.storeId === i.storeId) === n &&
+        keys.includes(i.status) &&
+        i.storeStatus !== 'suspendido',
+    ).length;
+  }
+  completed() {
+    return this.checks.filter(Boolean).length;
+  }
+  filtered() {
+    const clean = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[^a-z0-9]/g, '');
+    return this.items.filter(
+      (r) =>
+        (!this.method || r.method === this.method) &&
+        (!this.state || r.status === this.state) &&
+        (!this.day ||
+          new Date(r.createdAt).toLocaleDateString('sv-SE', {
+            timeZone: 'America/Santiago',
+          }) === this.day) &&
+        clean(
+          [r.code, r.email, ...Object.values(r.identity)].join(' '),
+        ).includes(clean(this.search)),
+    );
+  }
+  open(r: any) {
+    this.selected = r;
+    this.photos = [];
+    this.zoom = '';
+    this.code = this.reason = this.received = '';
+    this.sender = false;
+    this.notes = r.notes || '';
+    this.checks = Array(7).fill(false);
+    void this.task(async () => {
+      const photos = await this.client.request<any[]>(
+        '/admin/profile-images/' + r.storeId,
+        'GET',
+        undefined,
+        true,
+      );
+      if (this.selected === r) this.photos = photos;
+    });
+  }
+  async read() {
+    this.items = (
+      await this.client.request('/admin/verifications', 'GET', undefined, true)
+    ).items;
+  }
+  load() {
+    this.selected = null;
+    void this.task(() => this.read());
+  }
+  decide(action: string) {
+    void this.task(async () => {
+      await this.client.request(
+        '/admin/verifications',
+        'POST',
+        {
+          id: this.selected.id,
+          action,
+          notes: this.notes,
+          reason: this.reason,
+          checks: this.checks,
+          senderChecked: this.sender,
+          code: this.code,
+          receivedAt: this.received
+            ? new Date(this.received).toISOString()
+            : null,
+        },
+        true,
+      );
+      this.selected = null;
+      await this.read();
+      this.notice.set('Solicitud actualizada · ' + states[action]);
+    });
+  }
+}

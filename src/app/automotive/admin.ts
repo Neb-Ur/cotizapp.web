@@ -1,3 +1,4 @@
+import {ReviewPanel} from './review-panel';
 import { pageLabels } from './traffic-pages';
 import { storeStatusLabel } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
@@ -9,7 +10,7 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule,ReviewPanel],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <div class="section-heading">
@@ -54,7 +55,9 @@ type Month = { key: string; label: string; amount: number; count: number };
         >
           Visitas
         </button>
+        <button [class.active]="tab==='verification'" (click)="tab='verification'">Verificación de negocios ({{d.pendingReviews}})</button>
       </nav>
+      @if(tab==='verification'){<review-panel/>}
       @if (tab === 'traffic') {
         @if (traffic(); as stats) {
           <div class="summary visit-totals">
@@ -412,7 +415,7 @@ type Month = { key: string; label: string; amount: number; count: number };
                     >{{
                       s.business_type === 'desarmaduria'
                         ? 'Desarmaduría'
-                        : 'Repuestera'
+                        : s.business_type==='otros'?'Otros':'Repuestera'
                     }}
                     · {{ s.commune }}</small
                   ></span
@@ -563,7 +566,7 @@ type Month = { key: string; label: string; amount: number; count: number };
           <article class="panel">
             <span class="pill">{{ report.state }}</span>
             <h3>{{ report.data.resource || 'Soporte' }}</h3>
-            <p>{{ report.data.message }}</p>
+            <p>{{ report.data.name }} · {{ report.data.message }}</p>
             <p>
               {{ report.data.email }} ·
               {{ report.created_at | date: 'dd/MM/yyyy HH:mm' }}
@@ -687,7 +690,7 @@ export class AdminPage extends AsyncPage implements OnInit {
     ['pausado', 'Pausados'],
     ['pendiente_activacion', 'Por activar'],
     ['desarmaduria', 'Desarmadurías'],
-    ['repuestera', 'Repuesteras'],
+    ['repuestera', 'Repuesteras'],['otros','Otros'],
   ];
   choose(key: string) {
     this.filter = this.filter === key ? '' : key;

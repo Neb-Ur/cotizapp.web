@@ -11,7 +11,7 @@ import { slug } from './client';
     <aside class="store-contact-card" aria-label="Contacto del negocio">
       <div class="store-contact-heading">
         <span class="store-icon"
-          ><img src="/assets/icons/storefront.svg" alt=""
+          ><img [src]="business.logo || '/assets/icons/storefront.svg'" alt=""
         /></span>
         <div>
           <span class="eyebrow">Contacto del negocio</span>
@@ -23,13 +23,13 @@ import { slug } from './client';
           @if (business.branchName && business.branchName !== business.name) {
             <p>{{ business.branchName }}</p>
           }
-          @if (business.emailVerified) {
+          @if (business.verified && business.profile?.verificationMethod) {
             <p class="store-verified">
               <img
                 src="/assets/icons/check-circle.svg"
                 alt=""
                 class="contact-icon"
-              />Correo verificado
+              />Trovio Verificado
             </p>
           }
         </div>

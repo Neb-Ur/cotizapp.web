@@ -265,14 +265,85 @@ import { A11yModule } from '@angular/cdk/a11y';
           }
         </div>
       } @else {
-        <span class="pill">✓ Correo del responsable verificado</span>
+        @for (photo of value.profile.gallery; track photo.id) {
+          @if (photo.kind === 'portada') {
+            <img
+              class="store-cover"
+              [src]="photo.url"
+              alt="Portada del negocio"
+            />
+          }
+        }
+        @if (value.logo) {
+          <img
+            [src]="value.logo"
+            width="80"
+            height="80"
+            alt="Logotipo del negocio"
+          />
+        }
+        @if (value.verified && value.profile.verificationMethod) {
+          <details>
+            <summary class="verified-seal">✓ Trovio Verificado</summary>
+            <p>
+              Trovio comprobó la existencia del local y la relación del
+              responsable con el negocio mediante
+              {{
+                value.profile.verificationMethod === 'video'
+                  ? 'video grabado'
+                  : value.profile.verificationMethod
+              }}
+              el {{ value.verifiedAt | date: 'dd/MM/yyyy' }}. El sello no
+              garantiza el inventario ni las transacciones.
+            </p>
+          </details>
+        }
         <h1>{{ value.name }}</h1>
         <p>
           {{
-            value.type === 'repuestera' ? 'Tienda de repuestos' : 'Desarmaduría'
+            value.type === 'repuestera'
+              ? 'Tienda de repuestos'
+              : value.type === 'otros'
+                ? 'Otros'
+                : 'Desarmaduría'
           }}
           · {{ value.commune }}, {{ value.city }} · {{ value.region }}
         </p>
+        <p>{{ value.profile.description }}</p>
+        @if (value.profile.hours) {
+          <p>Horario · {{ value.profile.hours }}</p>
+        }
+        <div class="trust-row">
+          @if (value.profile.pickup) {
+            <span class="pill">Retiro en tienda</span>
+          }
+          @if (value.profile.delivery) {
+            <span class="pill">Despacho local</span>
+          }
+          @if (value.profile.shipping) {
+            <span class="pill">Envíos a regiones</span>
+          }
+          @if (value.profile.social) {
+            <a
+              [href]="value.profile.social"
+              rel="noopener noreferrer"
+              target="_blank"
+              >Redes sociales</a
+            >
+          }
+        </div>
+        <div class="trust-gallery">
+          @for (photo of value.profile.gallery; track photo.id) {
+            @if (photo.kind !== 'logo' && photo.kind !== 'portada') {
+              <a [href]="photo.url" rel="noopener" target="_blank"
+                ><img
+                  [src]="photo.url"
+                  loading="lazy"
+                  [alt]="'Foto del local · ' + photo.kind"
+              /></a>
+            }
+          }
+        </div>
         @if (value.profile.address) {
           <p>{{ value.profile.address }}</p>
         }
@@ -402,7 +473,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         `/${this.kind}/${value.id}/${slug(label)}`,
         label,
         this.kind === 'negocios'
-          ? `Negocio con correo verificado en ${value.commune}, ${value.city}, ${value.region}.`
+          ? `Negocio verificado en ${value.commune}, ${value.city}, ${value.region}.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
       if (value.demo || value.store?.demo) {
@@ -472,10 +543,7 @@ export class DetailPage extends AsyncPage implements OnInit {
   template: `<section class="container section">
     <span class="eyebrow">Chile</span>
     <h1>Negocios para encontrar tu repuesto</h1>
-    <p>
-      Desarmadurías y tiendas de repuestos con correo verificado, con contacto
-      comercial directo.
-    </p>
+    <p>Negocios verificados por Trovio, con contacto comercial directo.</p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
       <button class="button secondary" (click)="load()">Reintentar</button>
@@ -485,7 +553,17 @@ export class DetailPage extends AsyncPage implements OnInit {
       <div class="card-grid space-top">
         @for (store of stores(); track store.id) {
           <article class="donor-card">
-            <span class="pill">✓ Correo verificado</span>
+            @if (store.logo) {
+              <img
+                class="store-logo"
+                [src]="store.logo"
+                alt=""
+                loading="lazy"
+              />
+            }
+            @if (store.verified && store.profile?.verificationMethod) {
+              <span class="verified-seal">✓ Trovio Verificado</span>
+            }
             <h2>
               <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
                 store.name
@@ -495,7 +573,9 @@ export class DetailPage extends AsyncPage implements OnInit {
               {{
                 store.type === 'repuestera'
                   ? 'Tienda de repuestos'
-                  : 'Desarmaduría'
+                  : store.type === 'otros'
+                    ? 'Otros'
+                    : 'Desarmaduría'
               }}
               · {{ store.commune }}
             </p>
@@ -510,8 +590,7 @@ export class DetailPage extends AsyncPage implements OnInit {
           <div class="empty">
             <h2>Estamos incorporando negocios</h2>
             <p>
-              El catálogo se abrirá con negocios con correo verificado e
-              inventario real.
+              El catálogo se abrirá con negocios verificados e inventario real.
             </p>
             <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
           </div>

@@ -1,3 +1,4 @@
+import {StoreVerification} from './verification';
 import { PagePlaceholder } from './page-placeholder';
 import { TerritoryFields } from './territory-fields';
 import {
@@ -44,7 +45,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     LoosePartsEditor,
     BusinessLocationInput,
     BusinessSubscription,
-    SellerStatistics,
+    StoreVerification, SellerStatistics,
     PagePlaceholder,
   ],
   template: `
@@ -58,7 +59,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         @if (data()) {
           <span class="pill">{{
             data().store.status === 'activo'
-              ? 'Activo'
+              ? data().store.verified ? 'Trovio Verificado' : 'Sin verificar'
               : statusLabel(data().store.status)
           }}</span>
         }
@@ -212,7 +213,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     @if (data(); as d) {
       @if (d.store.status === 'pendiente_activacion') {
         <p class="alert">
-          Verifica el correo de tu cuenta para activar y publicar tu negocio.
+          Verifica tu correo para iniciar la revisión comercial.
           <a routerLink="/contacto">Contacta a Trovio</a>.
         </p>
       }
@@ -220,8 +221,11 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         <p class="alert error">
           El negocio fue bloqueado por administración. Puedes consultar tu
           inventario y <a routerLink="/contacto">contactar a soporte</a>. Las
-          publicaciones están suspendidas.
+          publicaciones están suspendidas. {{d.store.private.suspensionNotice}}
         </p>
+      }
+      @if(!d.store.verified && d.store.status!=='suspendido' && tab!=='profile'){
+        <div class="trust-notice"><span>Solo borradores · {{d.store.verificationNotice || 'Verificación pendiente'}}</span><a routerLink="/mi-negocio" [queryParams]="{tab:'profile'}">Verificar negocio →</a></div>
       }
       @if (tab === 'statistics') {
         <seller-statistics />
@@ -626,6 +630,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
             }
           </div>
           @if (!editingProfile) {
+            @if(d.store.status!=='suspendido'){<store-verification [store]="d.store" (changed)="load()"/>}
             <div class="business-profile-grid">
               <section class="panel">
                 <h3>Datos del negocio</h3>
@@ -638,7 +643,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     <dt>Tipo</dt>
                     <dd>
                       {{
-                        d.store.type === 'repuestera'
+                        d.store.type==='otros'?'Otros':d.store.type === 'repuestera'
                           ? 'Tienda de repuestos'
                           : 'Desarmaduría'
                       }}
@@ -768,7 +773,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                       [(ngModel)]="profile.type"
                     >
                       <option value="desarmaduria">Desarmaduría</option>
-                      <option value="repuestera">Tienda de repuestos</option>
+                      <option value="repuestera">Tienda de repuestos</option><option value="otros">Otros</option>
                     </select></label
                   >
                   <label
@@ -802,6 +807,17 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                       [(ngModel)]="profile.link"
                   /></label>
                 </div>
+                <p class="muted">Cambiar los datos del responsable, el nombre, el contacto o la ubicación requiere una nueva revisión. Mientras tanto las publicaciones estarán ocultas.</p>
+                <div class="form-grid">
+                  <label>Nombre del responsable<input name="responsibleName" required [(ngModel)]="profile.responsibleName"/></label>
+                  <label>RUT del responsable<input name="responsibleRut" required [(ngModel)]="profile.responsibleRut"/></label>
+                  <label>Descripción comercial<textarea name="description" maxlength="800" [(ngModel)]="profile.description"></textarea></label>
+                  <label>Atención al público<input name="hours" placeholder="Lun a vie, 9 a 18 h" [(ngModel)]="profile.hours"/></label>
+                  <label>Red social<input name="social" [(ngModel)]="profile.social"/></label>
+                </div>
+                <label class="check"><input type="checkbox" name="pickup" [(ngModel)]="profile.pickup"/>Retiro presencial</label>
+                <label class="check"><input type="checkbox" name="delivery" [(ngModel)]="profile.delivery"/>Despacho a domicilio</label>
+                <label class="check"><input type="checkbox" name="shipping" [(ngModel)]="profile.shipping"/>Envíos a regiones</label>
                 <business-location-input [(location)]="profile.location" />
                 <label class="check"
                   ><input
@@ -965,7 +981,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           }
           <button
             class="button secondary"
-            [disabled]="!canEdit()"
+            [disabled]="!canEdit()||(!data()?.store?.verified && action.row.state!=='publicado')"
             (click)="
               actionsDialog.close();
               quick(
@@ -1092,7 +1108,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     [(ngModel)]="auto.state"
                   >
                     <option value="borrador">Guardar borrador</option>
-                    <option value="publicado">
+                    <option value="publicado" [disabled]="!data()?.store?.verified">
                       Publicar: piezas por consultar
                     </option>
                     <option value="archivado">Archivar auto</option>
@@ -1152,7 +1168,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     }
     @if (looseOpen) {
       <app-loose-parts-editor
-        [catalog]="data()?.catalog || []"
+        [approved]="!!data()?.store?.verified" [catalog]="data()?.catalog || []"
         [sellerPlan]="data()?.sellerPlan"
         (cancelled)="looseOpen = false"
         (saved)="looseSaved($event)"
@@ -1306,7 +1322,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     [(ngModel)]="p.state"
                   >
                     <option value="borrador">Borrador</option>
-                    <option value="publicado">Publicada</option>
+                    <option value="publicado" [disabled]="!data()?.store?.verified">Publicada</option>
                     <option value="pausado">Pausada</option>
                     <option value="archivado">Archivada</option>
                   </select></label
@@ -1538,7 +1554,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                   }}
                 </p>
                 <div class="actions batch-save-actions">
-                  <button class="button" [disabled]="busy() || !batch.length">
+                  <button class="button" [disabled]="!data()?.store?.verified || busy() || !batch.length">
                     {{
                       busy()
                         ? 'Guardando…'
@@ -1733,6 +1749,10 @@ export class InventoryPage extends AsyncPage implements OnInit {
       whatsapp: !!store.profile.whatsapp,
       status: store.status,
       revision: store.revision,
+      responsibleName:store.private.responsibleName,responsibleRut:store.private.responsibleRut,
+      description:store.profile.description,hours:store.profile.hours,social:store.profile.social,pickup:store.profile.pickup===true,delivery:store.profile.delivery,shipping:store.profile.shipping,
+      ...store.private.pendingIdentity,
+      ...(store.private.pendingIdentity?{publicAddress:store.private.pendingIdentity.publishLocation}:{}),
     };
   }
   openProfileEditor() {

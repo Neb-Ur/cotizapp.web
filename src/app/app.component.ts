@@ -87,7 +87,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         @if (client.profile()?.admin) {
           <a routerLink="/admin">Administración</a>
         }
-        <a routerLink="/cuenta">Mi cuenta</a>
+        <a routerLink="/cuenta">@if(client.profile()?.avatar){<img class="store-logo" alt="" [src]="'data:image/webp;base64,'+client.profile().avatar"/>} Mi cuenta</a>
         <button class="text-link" [disabled]="signingOut()" (click)="logout()">
           {{ signingOut() ? 'Cerrando sesión…' : 'Salir' }}
         </button>

@@ -1,3 +1,5 @@
+import { ProfileImages } from './verification';
+import { PasswordEye } from './password-eye';
 import { analyticsVersion } from './traffic-pages';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -8,7 +10,7 @@ import { AsyncPage } from './shared';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [PasswordEye, CommonModule, FormsModule, RouterLink],
   template: `<section class="container section auth-width">
     <a class="eyebrow" routerLink="/">Trovio · Repuestos para tu auto</a>
     <div class="panel">
@@ -82,14 +84,17 @@ import { AsyncPage } from './shared';
                 autocomplete="email"
             /></label>
             @if (mode !== 'recover') {
-              <label
-                >Contraseña<input
-                  name="password"
-                  type="password"
-                  required
-                  [(ngModel)]="password"
-                  autocomplete="current-password"
-              /></label>
+              <div class="password-field">
+                <label
+                  >Contraseña<input
+                    #pwd
+                    name="password"
+                    type="password"
+                    required
+                    [(ngModel)]="password"
+                    autocomplete="current-password" /></label
+                ><password-eye [field]="pwd" />
+              </div>
             }
             @if (mode === 'login') {
               <label class="check"
@@ -216,9 +221,15 @@ export class AccessPage extends AsyncPage implements OnInit {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [ProfileImages, PasswordEye, CommonModule, FormsModule, RouterLink],
   template: `<section class="container section narrow">
     <h1>Tu cuenta</h1>
+    @if (client.profile()?.verified && client.profile()?.accepted) {
+      <details class="panel">
+        <summary>Imagen de cuenta</summary>
+        <profile-images [avatar]="true" (changed)="client.refreshProfile()" />
+      </details>
+    }
     <p>{{ client.profile()?.email }}</p>
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
@@ -231,7 +242,7 @@ export class AccessPage extends AsyncPage implements OnInit {
         <h2>Trovio ahora se enfoca en repuestos</h2>
         <p>
           Tu cuenta sigue siendo la misma. Revisa las condiciones para enviar
-          consultas a negocios con correo verificado.
+          consultas a negocios verificados.
         </p>
         <label
           >Nombre o alias<input
@@ -271,15 +282,19 @@ export class AccessPage extends AsyncPage implements OnInit {
         maestros, <a routerLink="/contacto">contacta a Trovio</a>.
       </p>
       <form (ngSubmit)="changePassword()" #passForm="ngForm">
-        <label
-          >Nueva contraseña<input
-            type="password"
-            name="newPassword"
-            required
-            minlength="10"
-            autocomplete="new-password"
-            [(ngModel)]="password" /></label
-        ><button
+        <div class="password-field">
+          <label
+            >Nueva contraseña<input
+              #pwd
+              type="password"
+              name="newPassword"
+              required
+              minlength="10"
+              autocomplete="new-password"
+              [(ngModel)]="password" /></label
+          ><password-eye [field]="pwd" />
+        </div>
+        <button
           class="button secondary"
           [disabled]="busy() || passForm.invalid"
         >
@@ -298,8 +313,8 @@ export class AccessPage extends AsyncPage implements OnInit {
       <h2>Preferencia de analítica</h2>
       <p>
         Puedes permitir el conteo de visitas, búsquedas y contactos. Para
-        estimar visitantes únicos usamos identificadores temporales derivados
-        de tu IP. Puedes cambiar tu elección cuando quieras.
+        estimar visitantes únicos usamos identificadores temporales derivados de
+        tu IP. Puedes cambiar tu elección cuando quieras.
         <a routerLink="/privacidad">Ver privacidad</a>
       </p>
       <div class="actions">

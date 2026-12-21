@@ -316,7 +316,7 @@ it('only prompts for payment authorization when the pending plan is available', 
     fixture.detectChanges();
     const text = fixture.nativeElement.querySelector('.seller-plan-usage').textContent;
     expect(text.includes('Falta autorizar')).toBe(available);
-    expect(text.includes('temporalmente deshabilitado')).toBe(!available);
+    expect(text.includes('no se puede reanudar')).toBe(!available);
     expect(text).toContain('Actualizar estado del pago');
     expect(text).toContain('Cancelar solicitud');
     expect(text).not.toContain('cancela la renovación');
@@ -346,7 +346,7 @@ it('explains expiry and only offers retry after settlement', async () => {
     expect(panel.textContent.includes('Estamos comprobando si hubo cobros')).toBe(settlementPending);
     expect(fixture.nativeElement.textContent).not.toContain('Estado de suscripción actualizado.');
     expect(panel.textContent.includes('Reintentar pago')).toBe(!settlementPending);
-    expect(panel.querySelector('seller-plans button').disabled).toBe(settlementPending);
+    expect(panel.querySelector('seller-plans article button').disabled).toBe(settlementPending);
   }
 });
 

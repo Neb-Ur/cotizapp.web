@@ -3423,3 +3423,28 @@ app-root {
 }
 app-root > main {flex:1; min-width:0}
 app-root > main:has(page-placeholder) + .site-footer {display:none}
+
+.password-field {position:relative;display:grid;min-width:0}
+.password-field input {padding-right:54px}
+.publish-cta{display:inline-flex;align-items:center;gap:12px;border-radius:24px;padding:10px 18px;margin-top:12px;background:#a3f1d6;color:#103e36;font-weight:750}
+.publish-cta:hover {background:white;color:#065743}
+.popular-parts,.trust-row,.trust-code {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+.popular-parts{font-size:14px}
+.popular-parts a{padding:8px 14px;border-radius:22px;border:1px solid #c0dad4;background:white;color:#145846;white-space:nowrap}
+.popular-parts a:hover,.popular-parts .chosen{background:#12634f;color:white}
+@media(max-width:700px){.popular-parts{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.popular-parts strong{white-space:nowrap}}
+.verification{overflow-wrap:anywhere}
+.verification p,.verification li{line-height:1.6}
+.trust-code{background:#e8f7f3;padding:16px;border-radius:12px}
+.trust-code b{font-size:24px;letter-spacing:2px}
+.trust-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(145px,100%),1fr));gap:14px;margin:16px 0}
+.trust-gallery figure{margin:0}
+.trust-gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px}
+.trust-gallery button{max-width:100%;padding:0;border:none;background:none}
+.trust-row label{flex:1 1 180px;min-width:0}
+.verified-seal{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#075d49;background:#ddf6ef;border-radius:22px;padding:5px 10px}
+.store-logo{width:34px;height:34px;object-fit:contain;border-radius:8px;background:white;vertical-align:middle}
+.store-cover{width:100%;height:clamp(140px,24vw,340px);object-fit:cover;border-radius:14px}
+seller-plans .business-access{scroll-snap-align:start}
+.trust-notice{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:14px;background:#fff5dc;border-radius:12px;margin:14px 0}
+.seo-content{max-width:1120px;width:92%;margin:48px auto}

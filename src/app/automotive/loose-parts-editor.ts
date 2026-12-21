@@ -501,7 +501,7 @@ import {
             </div>
           </dl>
           <div class="loose-save">
-            <button class="button full" [disabled]="busy() || !rows.length">
+            <button class="button full" [disabled]="!approved || busy() || !rows.length">
               {{
                 busy()
                   ? 'Guardando…'
@@ -532,6 +532,7 @@ import {
 export class LoosePartsEditor extends AsyncPage implements OnDestroy {
   client = inject(AutoClient);
   private changeDetector = inject(ChangeDetectorRef);
+  @Input() approved=false;
   @Input() catalog: CatalogEntry[] = [];
   @Input() sellerPlan?: SellerPlanUsage;
   remainingListings = remainingListings;

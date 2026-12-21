@@ -1,6 +1,6 @@
 import {initializeMerchant, preserveServerConfig} from './lib/server-config.mjs';
 // CI deployments must not silently reset the storage selector to Firestore.
-import {cloudAuth} from './lib/sql-cloud.mjs';
+import {cloudAuth,secretValue} from './lib/sql-cloud.mjs';
 import {writeFile} from 'node:fs/promises';
 const project=process.env.FIREBASE_PROJECT_ID||'cotizapp-d71c8';
 const auth=await cloudAuth();
@@ -43,6 +43,27 @@ if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_BASIC_TEST)
   if (enabled === 'true' && (!['hosted','both'].includes(config.TROVIO_MP_MODE) ||
       config.TROVIO_MP_WEBHOOK_ENABLED !== 'true')) throw Error('MP_HOSTED_REQUIRED');
   config.COTIZAPP_BASIC_TEST = enabled;
+}
+if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_CARD === 'true') {
+  if (process.env.REQUESTED_MP_HOSTED || !process.env.REQUESTED_MP_PUBLIC_KEY ||
+      !['TROVIO_MP_WEBHOOK_SECRET','TROVIO_MERCADOPAGO_TOKEN'].every(key =>
+        result.data.serviceConfig?.secretEnvironmentVariables?.some(s=>s.key===key)))
+    throw Error('CARD_CONFIG_REQUIRED');
+  const token=await secretValue(auth,'TROVIO_MERCADOPAGO_TOKEN');
+  for(const [id,price] of [[config.TROVIO_MP_GROWTH_PLAN,9990],[config.TROVIO_MP_PRO_PLAN,19990]]) {
+    const response=await fetch('https://api.mercadopago.com/preapproval_plan/'+id,{
+      redirect:'error',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw Error('MP_PLAN_UNAVAILABLE');
+    const plan=await response.json(), cycle=plan.auto_recurring;
+    if(plan.id!==id || plan.status!=='active' || String(plan.collector_id)!==config.TROVIO_MP_COLLECTOR ||
+        String(plan.application_id)!==config.TROVIO_MP_APPLICATION ||
+        cycle?.frequency!==1 || cycle.frequency_type!=='months' || cycle.currency_id!=='CLP' ||
+        cycle.transaction_amount!==price || cycle.free_trial || cycle.repetitions ||
+        plan.back_url!=='https://trovio.cl/mi-negocio?billing=return') throw Error('MP_TEMPLATE_MISMATCH');
+  }
+  config.TROVIO_MP_MODE='card';
+  config.COTIZAPP_BASIC_TEST='false';
 }
 if(process.env.GITHUB_SHA)config.TROVIO_RELEASE=process.env.GITHUB_SHA;
 await writeFile(new URL('../.env',import.meta.url),Object.entries(config).map(([key,value])=>`${key}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600});

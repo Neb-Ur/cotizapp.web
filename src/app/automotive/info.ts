@@ -56,8 +56,7 @@ import { AsyncPage } from './shared';
           Las desarmadurías y tiendas se registran directamente con nombre y RUT
           del responsable, nombre del negocio, dirección, comuna y teléfono. Un
           sitio web o perfil es opcional. El correo debe verificarse antes de
-          administrar y publicar; al verificarlo el negocio queda habilitado sin
-          aprobación previa.
+          administrar borradores. Para publicar se exige una revisión gratuita del local por Trovio, independiente del plan.
         </p>
         <p>
           La confirmación del correo y del formato del RUT no certifica
@@ -101,7 +100,7 @@ import { AsyncPage } from './shared';
         </p>
         <h2>Datos necesarios para operar</h2>
         <p>
-          Firebase gestiona identidad, correo, contraseña y recuperación. Trovio
+          Para verificar el local, el equipo revisa la evidencia enviada por WhatsApp. Trovio no almacena videos en su plataforma. El equipo debe borrar los videos y sus copias bajo su control dentro de 30 días tras el cierre. Evita mostrar documentos o terceros. Las fotos comerciales serán públicas una vez aprobado el negocio. Firebase gestiona identidad, correo, contraseña y recuperación. Trovio
           conserva el identificador de la cuenta, el nombre o alias, las
           aceptaciones y los datos que envías a soporte. No pedimos RUT,
           dirección, patente, VIN ni ubicación del comprador.
@@ -224,7 +223,7 @@ import { AsyncPage } from './shared';
         <h2>¿Cómo creo mi negocio?</h2>
         <p>
           <a routerLink="/publicar-mi-negocio">Crea tu negocio</a> con los datos
-          del responsable y del local. Verifica tu correo y empieza a publicar.
+          del responsable y del local. Confirma tu correo, completa el perfil y solicita la verificación gratuita antes de publicar.
           Administración puede bloquear o desbloquear la tienda ante problemas.
           El RUT del responsable no es público.
         </p>

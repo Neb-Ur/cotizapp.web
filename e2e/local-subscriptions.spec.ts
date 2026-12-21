@@ -164,7 +164,7 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           return ok({
             store: {
               id: 'store',
-              name: 'Desarmaduría de prueba',
+              name: 'Desarmaduría de prueba', verified:true,
               type: 'desarmaduria',
               profile: {},
               private: {},
@@ -294,6 +294,16 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           path: 'tmp/' + name + '-' + test.info().project.name + '.png',
         });
       if (account) await capture('subscriptions');
+      if (account && test.info().project.name==='desktop') {
+        const rail=page.locator('.plan-options');
+        const card=await rail.locator('article').first().boundingBox();
+        const start=card!.x+card!.width-8, y=card!.y+50;
+        await page.mouse.move(start,y);
+        await page.mouse.down();
+        await page.mouse.move(start-210,y,{steps:10});
+        await page.mouse.up();
+        await expect.poll(()=>rail.evaluate(node=>node.scrollLeft)).toBeGreaterThan(100);
+      }
       await page.locator('.business-access summary').click();
       await expect(
         page.getByRole('link', { name: 'Consultar por Business' }),
@@ -305,7 +315,7 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
           .filter({ hasText: 'Crecimiento' })
           .click();
       await openPlan();
-      await page.getByRole('button', { name: 'Contratar plan' }).click();
+      await page.locator('article.seller-plan-card').filter({hasText: 'Crecimiento'}).getByRole('button', { name: 'Contratar plan' }).click();
       const consent = page.getByRole('checkbox', { name: /Acepto el cobro/ });
       await expect(page.getByLabel('Correo del pagador')).toHaveCount(0);
       await expect(consent).toBeEnabled();
@@ -314,7 +324,7 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       if (embedded) {
         await page.getByRole('button', { name: 'Volver', exact: true }).click();
         await openPlan();
-        await page.getByRole('button', { name: 'Contratar plan' }).click();
+        await page.locator('article.seller-plan-card').filter({hasText: 'Crecimiento'}).getByRole('button', { name: 'Contratar plan' }).click();
         await expect(consent).not.toBeChecked();
         await consent.check();
       }
