@@ -2,7 +2,7 @@
 
 ## Alcance del despliegue
 
-La migración 039 es aditiva. La venta sigue cerrada. El catálogo de cobro conserva Gratis, Crecimiento y Profesional. La capacidad Business se evalúa con la suscripción de la empresa y su fecha de pago vigente. El precio de $49.990 es una propuesta y no genera cargos.
+La migración 039 es aditiva. La venta sigue cerrada. El catálogo de cobro conserva Gratis, Crecimiento y Profesional. La capacidad Business se evalúa con la suscripción de la empresa y su fecha de pago vigente. Business cuesta $79.990 CLP al mes. Mostrar el precio no genera cargos.
 
 En una cuenta habilitada, abrir Sucursales desde el menú. Crear las sedes, configurar cada teléfono y habilitar por separado WhatsApp. Para compartir una pieza, buscarla por nombre o código, abrirla, seleccionar Compartir aquí y asignar unidades explícitas. El precio local puede heredar el general, fijarse o quedar en consulta. Hacer principal define qué inventario sobrevive públicamente al vencimiento sin mover unidades.
 
@@ -31,7 +31,7 @@ Se reproduce con `npm run preflight:production`, `sh functions/tests/recurring-p
 
 ## Antes de abrir ventas
 
-- Ratificar precio y condiciones. Aún falta certificar el ciclo de cobro específico de Business. Mantener el plan fuera del checkout y los carruseles comerciales.
+- Ratificar las condiciones. Aún falta certificar el ciclo de cobro específico de Business. Mantener el plan fuera del checkout y los carruseles comerciales.
 - Completar la paginación del inventario general antiguo y la integración de la edición por sede en los formularios existentes. La vista Sucursales ya pagina de 25 en 25.
 - Las rutas de cotización y respuesta del MVP siguen retiradas con HTTP 410. Queda pendiente un flujo comercial por sede con permisos de adjuntos.
 - Completar la revisión de filtros y gráficos por sede, directorio, datos estructurados y todos los estados de reactivación. La deduplicación de eventos sigue dependiendo de la sesión del navegador.

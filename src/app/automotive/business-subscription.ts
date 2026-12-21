@@ -183,6 +183,9 @@ import {
         <section class="business-access" aria-label="Trovio Business">
           <div>
             <h3>Trovio Business</h3>
+            @if (client.config()?.businessMonthlyClp; as price) {
+              <p><strong>&#36;{{ price.toLocaleString('es-CL') }} CLP al mes</strong></p>
+            }
             <p>
               Gestiona hasta 5 sucursales, organiza tu equipo y consulta 365
               días de estadísticas.

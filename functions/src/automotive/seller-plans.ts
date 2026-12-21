@@ -59,7 +59,7 @@ export const BUSINESS = {
   homepage: true,
   statsDays: 365,
   advancedStats: true,
-  monthlyClp: 49990,
+  monthlyClp: 79990,
   available: false,
   branchLimit: 5,
   team: true,

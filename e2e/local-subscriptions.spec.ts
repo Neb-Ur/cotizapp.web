@@ -109,6 +109,7 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
         if (path === '/api/auto/config')
           return ok({
             sellerPlans: [free, plan],
+            businessMonthlyClp: 79990,
             vehicles: [],
             makes: [],
             communes: [],
@@ -219,6 +220,9 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
       await page
         .getByRole('link', { name: 'Suscripción', exact: true })
         .click({ timeout: 10000 });
+      await expect(page.locator('.business-access')).toContainText(
+        '$79.990 CLP al mes',
+      );
       await expect(
         page.getByRole('link', { name: 'Consultar por Business' }),
       ).toHaveAttribute('href', '/contacto');

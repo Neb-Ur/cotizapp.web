@@ -18,7 +18,7 @@ import {
 import { verifiedEvent } from './billing-webhook.js';
 import { pilotAccess } from './pilot-access.js';
 import { branches } from './branches.js';
-import { SELLER_PLANS } from './seller-plans.js';
+import { BUSINESS, SELLER_PLANS } from './seller-plans.js';
 import { mailStatus } from './outbox.js';
 import {
   IMAGE_CONTENT_TYPES,
@@ -231,6 +231,7 @@ export function createAutoApp(
         vehicles,
         termsVersion: TERMS_VERSION,
         sellerPlans: service.sellerPlans(),
+        businessMonthlyClp: BUSINESS.monthlyClp,
         communes,
         territories,
         systems: SYSTEMS,

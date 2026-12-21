@@ -85,6 +85,7 @@ const config = await get("/api/auto/config");
 assert.equal(config.status, 200);
 const options = JSON.parse(config.body).data;
 assert.equal(options.version, "automotive-mvp-v2");
+assert.equal(options.businessMonthlyClp, 79990);
 const basic = options.sellerPlans.find(p => p.id === "basica");
 if (process.env.REQUESTED_BASIC_TEST)
   assert.equal(!!basic, process.env.REQUESTED_BASIC_TEST === "true");
