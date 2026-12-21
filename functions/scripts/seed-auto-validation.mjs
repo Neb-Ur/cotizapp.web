@@ -67,6 +67,18 @@ try {
           { pickup: "Retiro de fixture local", whatsapp: true },
         ],
       );
+    // Only the isolated emulator fixtures receive synthetic approvals.
+    await pool.query(
+      `WITH fixture AS (
+        UPDATE findi.stores SET auto_profile=auto_profile || '{"verificationMethod":"video"}'::jsonb
+        WHERE owner_id=$1 AND auto_verified_at IS NOT NULL
+        RETURNING id,auto_verified_at
+      )
+      INSERT INTO findi.store_reviews(id,store_id,method,code_hash,expires_at,status,reviewed_at,reviewed_by,used_at)
+      SELECT gen_random_uuid(),id,'video','fixture-'||id,now(),'verificado',auto_verified_at,'mvp-admin',auto_verified_at
+      FROM fixture ON CONFLICT(code_hash) DO NOTHING`,
+      [owner],
+    );
   }
   console.log(
     "Four local Auth-emulator users and two businesses seeded in the isolated validation branch.",

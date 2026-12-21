@@ -474,7 +474,7 @@ export function businessLocation(value: any) {
       Number.isFinite(value.longitude) &&
       Math.abs(value.latitude) <= 90 &&
       Math.abs(value.longitude) <= 180,
-    'La ubicación GPS no es válida. Vuelve a capturarla o escribe la dirección.',
+    'La ubicación GPS no es válida. Vuelve a capturarla desde el local.',
   );
   return {
     latitude: Math.round(value.latitude * 1e6) / 1e6,
@@ -498,7 +498,7 @@ export function businessInput(input: any) {
   requireFields(
     responsibleName.length >= 3 &&
       name.length >= 2 &&
-      (address.length >= 5 || location) &&
+      address.length >= 5 &&
       commune &&
       city.length >= 2 &&
       contactPhone,

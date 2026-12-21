@@ -64,6 +64,11 @@ export async function dispatchOutbox(service: AutoService) {
 }
 export async function maintenance(service: AutoService) {
   await pruneTraffic(service);
+  // Keep unused expired codes reviewable for evidence received on time.
+  await service.pool.query(
+    `UPDATE findi.store_reviews SET status='expirado'
+     WHERE status IN ('esperando','avisado') AND expires_at<=now()`,
+  );
   await service.pool.query(
     "UPDATE findi.auto_quotes SET state='vencida' WHERE state='abierta' AND expires_at<=now()",
   );

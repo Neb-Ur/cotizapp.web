@@ -42,8 +42,8 @@ export function mapsUrl(
       {{ locating() ? 'Obteniendo ubicación…' : 'Usar mi ubicación GPS' }}
     </button>
     <p class="muted">
-      Úsala cuando estés en el negocio. Se guarda ese punto, sin seguimiento de
-      tu ubicación.
+      La ubicación GPS es obligatoria para verificar el negocio. Captúrala en el
+      local. Se guarda ese punto, sin seguimiento de tu ubicación.
     </p>
     @if (location) {
       <p role="status">Punto GPS seleccionado para el negocio.</p>
@@ -79,7 +79,7 @@ export class BusinessLocationInput {
     this.error.set('');
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       this.error.set(
-        'Tu navegador no permite usar GPS. Puedes escribir la dirección.',
+        'Tu navegador no permite usar GPS. Puedes escribir la dirección y completar el GPS desde otro dispositivo.',
       );
       return;
     }
@@ -94,7 +94,7 @@ export class BusinessLocationInput {
           Math.abs(p.coords.longitude) > 180
         ) {
           this.error.set(
-            'No se pudo obtener un punto válido. Intenta otra vez o escribe la dirección.',
+            'No se pudo obtener un punto válido. Activa el GPS e inténtalo otra vez en el local.',
           );
           return;
         }
@@ -108,8 +108,8 @@ export class BusinessLocationInput {
         this.locating.set(false);
         this.error.set(
           e.code === 1
-            ? 'No diste permiso para usar GPS. Puedes escribir la dirección del negocio.'
-            : 'No se pudo obtener tu ubicación. Intenta otra vez o escribe la dirección.',
+            ? 'No diste permiso para usar GPS. Puedes escribir la dirección y habilitar el GPS antes de solicitar la verificación.'
+            : 'No se pudo obtener tu ubicación. Activa el GPS e inténtalo otra vez en el local.',
         );
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },

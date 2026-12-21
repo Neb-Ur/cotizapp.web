@@ -20,6 +20,9 @@ export const methods: Record<string, string> = {
   visita: 'Visita presencial',
 };
 export const states: Record<string, string> = {
+  incompleto: 'Registro incompleto',
+  sin_verificar: 'Sin verificar',
+  suspendido: 'Suspendido',
   esperando: 'Esperando evidencia',
   avisado: 'Pendiente de revisión',
   revision: 'En revisión',
@@ -210,7 +213,12 @@ export class ProfileImages extends AsyncPage implements OnInit {
     }
     @if (!store.verified && result(); as data) {
       @let r = data.items[0];
-      @if (r && r.status !== 'verificado') {
+      @if (
+        data.verificationStatus === 'incompleto' ||
+        data.verificationStatus === 'sin_verificar'
+      ) {
+        <h3>{{ states[data.verificationStatus] }}</h3>
+      } @else if (r && r.status !== 'verificado') {
         <h3>{{ expired(r) ? 'Código expirado' : states[r.status] }}</h3>
         @if (r.reason) {
           <p role="status">{{ r.reason }}</p>
@@ -218,8 +226,8 @@ export class ProfileImages extends AsyncPage implements OnInit {
       }
       @if (!data.ready) {
         <p>
-          Completa tu dirección comercial o ubicación, responsable y ambas fotos
-          obligatorias para solicitar la revisión.
+          Completa tu dirección comercial y ubicación GPS, responsable y ambas
+          fotos obligatorias para solicitar la revisión.
         </p>
       } @else if (
         !r ||
@@ -252,8 +260,7 @@ export class ProfileImages extends AsyncPage implements OnInit {
         </p>
       } @else {
         <div class="trust-code">
-          <b>{{ r.code }}</b
-          ><button class="text-link" (click)="copy(r.code)">
+          <b>{{ r.code }}</b><button class="text-link" (click)="copy(r.code)">
             Copiar código
           </button>
         </div>
@@ -284,9 +291,10 @@ export class ProfileImages extends AsyncPage implements OnInit {
             <li>Muestra el código escrito en papel.</li>
             <li>Muestra la fachada, letrero y dirección o referencias.</li>
             <li>Entra al local y muestra el interior.</li>
-            <li>Explica tu relación con el negocio.</li>
+            <li>Explica en voz alta tu relación con el negocio.</li>
           </ol>
           <p>
+            No necesitas mostrar inventario, precios ni documentos de vehículos.
             Usamos la evidencia solo para verificar el local y tu relación con
             él. Evita documentos personales y terceros. Trovio no guarda videos
             en su plataforma. El equipo debe eliminar el video de WhatsApp y las
@@ -316,6 +324,23 @@ export class ProfileImages extends AsyncPage implements OnInit {
       <button class="text-link" (click)="load()" [disabled]="busy()">
         Actualizar estado
       </button>
+    }
+    @if (result()?.items?.length) {
+      <details>
+        <summary>Historial de verificación</summary>
+        @for (item of result().items; track item.id) {
+          <p>
+            {{ item.createdAt | date: 'dd/MM/yyyy HH:mm' }} ·
+            {{ methods[item.method] }} · {{ states[item.status] }}
+            @if (item.reason) {
+              · {{ item.reason }}
+            }
+            @if (item.reviewedAt) {
+              · {{ item.reviewedAt | date: 'dd/MM/yyyy HH:mm' }}
+            }
+          </p>
+        }
+      </details>
     }
   </section>`,
 })

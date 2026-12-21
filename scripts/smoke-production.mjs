@@ -162,6 +162,7 @@ const items = JSON.parse(catalog.body).data.items;
 assert.ok(Array.isArray(items));
 assert.ok(!options.sellerPlans.some(p=>p.id==='business'&&p.available));
 for(const p of items){
+  assert.ok(p.store.verified && p.store.profile.verificationMethod);
   assert.ok(p.offers.length>0);
   assert.ok(p.offers.every(o=>o.stock>0&&!('user_id' in o)));
 }
@@ -169,7 +170,7 @@ const stores = await get("/api/auto/stores");
 assert.equal(stores.status, 200);
 assert.ok(
   JSON.parse(stores.body).data.every(
-    (s) => s.emailVerified && s.verified && ["desarmaduria", "repuestera", "otros"].includes(s.type),
+    (s) => s.emailVerified && s.verified && s.profile.verificationMethod && ["desarmaduria", "repuestera", "otros"].includes(s.type),
   ),
 );
 const sitemap = await get("/sitemap.xml");

@@ -55,7 +55,11 @@ type Month = { key: string; label: string; amount: number; count: number };
         >
           Visitas
         </button>
-        <button [class.active]="tab==='verification'" (click)="tab='verification'">Verificación de negocios ({{d.pendingReviews}})</button>
+        <button [class.active]="tab==='verification'" (click)="tab='verification'">Verificación de negocios ({{d.pendingReviews}})
+          @if (d.submissionAlerts) {
+            · {{ d.submissionAlerts }} avisos de envío por confirmar
+          }
+        </button>
       </nav>
       @if(tab==='verification'){<review-panel/>}
       @if (tab === 'traffic') {

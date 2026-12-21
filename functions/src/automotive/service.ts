@@ -159,6 +159,12 @@ export class AutoService {
   async activateRegisteredStore(a: Actor) {
     if (!a.verified) return;
     await this.tx(async (c) => {
+      await c.query(
+        `UPDATE findi.stores SET auto_email_verified_at=now()
+         WHERE owner_id=$1 AND auto_email_verified_at IS NULL
+           AND auto_status IN ('activo','pausado') AND business_type<>'ferreteria'`,
+        [a.uid],
+      );
       const updated = await c.query(
         `UPDATE findi.stores s SET auto_status='activo',auto_email_verified_at=now(),auto_private=auto_private || '{"planWelcomePending":true}'::jsonb,auto_revision=auto_revision+1 WHERE s.owner_id=$1 AND s.auto_registration_method='self_service' AND s.auto_status='pendiente_activacion' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=s.owner_id AND u.account_status='activo' AND NOT u.processing_blocked AND u.auto_terms_version=$2) RETURNING s.id`,
         [a.uid, TERMS_VERSION],
@@ -283,8 +289,19 @@ export class AutoService {
     await this.activateRegisteredStore(a);
     return result;
   }
+  // Approval and review are written with the same transaction timestamp.
+  // A legacy timestamp alone does not prove a manual review.
+  approved(alias = 's') {
+    return `(${alias}.auto_verified_at IS NOT NULL AND EXISTS (
+      SELECT 1 FROM findi.store_reviews proof
+      WHERE proof.store_id=${alias}.id AND proof.status='verificado'
+        AND proof.reviewed_at=${alias}.auto_verified_at
+        AND proof.reviewed_by IS NOT NULL AND proof.used_at IS NOT NULL
+        AND proof.method=${alias}.auto_profile->>'verificationMethod'
+    ))`;
+  }
   eligible(alias = 's') {
-    return `${alias}.business_type IN ('desarmaduria','repuestera','otros') AND ${alias}.auto_status='activo' AND ${alias}.auto_verified_at IS NOT NULL AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
+    return `${alias}.business_type IN ('desarmaduria','repuestera','otros') AND ${alias}.auto_status='activo' AND ${this.approved(alias)} AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
   }
   publicStore(s: any) {
     return {
@@ -672,7 +689,8 @@ export class AutoService {
     c: Connection = this.pool,
   ) {
     const s = await this.one(
-      'SELECT s.*,u.account_status,u.processing_blocked FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE ' +
+      `SELECT s.*,u.account_status,u.processing_blocked,${this.approved()} AS approved
+       FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE ` +
         (storeId ? 's.id=$1' : 's.owner_id=$1') +
         " AND s.business_type IN ('desarmaduria','repuestera','otros')" +
         (write ? ' FOR UPDATE OF s' : ''),
@@ -698,6 +716,7 @@ export class AutoService {
         'El negocio no está habilitado para esta operación.',
         403,
       );
+    if (!s.approved) s.auto_verified_at = null;
     return s;
   }
   async changeCatalog(a: Actor, input: any, entryId?: string, remove = false) {
@@ -1526,7 +1545,7 @@ export class AutoService {
     return {
       store: {
         ...this.publicStore(s),
-        verificationNotice: (await this.one("SELECT CASE WHEN status IN ('esperando','avisado') AND expires_at<=now() THEN 'Código expirado' WHEN status='avisado' THEN 'Envío informado' WHEN status='revision' THEN 'En revisión' WHEN status='corregir' THEN 'Correcciones solicitadas · '||reason WHEN status='rechazado' THEN 'Solicitud rechazada · '||reason END AS label FROM findi.store_reviews WHERE store_id=$1 ORDER BY created_at DESC LIMIT 1",[s.id]))?.label,
+        verificationNotice: (await this.one("SELECT CASE WHEN status='expirado' OR (status IN ('esperando','avisado') AND expires_at<=now()) THEN 'Código expirado' WHEN status='esperando' THEN 'Esperando evidencia' WHEN status='avisado' THEN 'Envío informado' WHEN status='revision' THEN 'En revisión' WHEN status='corregir' THEN 'Correcciones solicitadas · '||reason WHEN status='rechazado' THEN 'Solicitud rechazada · '||reason END AS label FROM findi.store_reviews WHERE store_id=$1 ORDER BY created_at DESC LIMIT 1",[s.id]))?.label,
         status: s.auto_status,
         verified: !!s.auto_verified_at,
         email: a.email,
@@ -1946,7 +1965,7 @@ export class AutoService {
         'Completa el nombre y tipo de negocio.',
       );
       requireFields(
-        city.length >= 2 && commune && (address.length >= 5 || location),
+        city.length >= 2 && commune && address.length >= 5,
         'Completa la ciudad, comuna y dirección del negocio.',
       );
       const region=await this.validateTerritory(commune, input.region, c);
@@ -2353,7 +2372,10 @@ export class AutoService {
     });
     const buckets = new Map(series.map((item) => [item.key, item]));
     return {
-      pendingReviews: (await this.one("SELECT count(*)::int AS total FROM findi.store_reviews WHERE status='revision' OR (status IN ('esperando','avisado') AND expires_at>now())")).total,
+      ...(await this.one(`SELECT
+         count(*) FILTER (WHERE status='revision' OR (status IN ('esperando','avisado') AND expires_at>now()))::int AS "pendingReviews",
+         count(*) FILTER (WHERE submitted_at IS NOT NULL AND used_at IS NULL AND status IN ('avisado','expirado'))::int AS "submissionAlerts"
+         FROM findi.store_reviews`)),
       asOf: new Date(now).toISOString(),
       series,
       stores: rows.map(({ contract, history, ...store }) => {

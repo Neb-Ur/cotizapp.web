@@ -199,6 +199,7 @@ export async function seedDemoInventory(service, actors) {
         name,
         commune,
         {
+          verificationMethod: store.auto_profile.verificationMethod,
           pickup: "DEMO: inventario ficticio, sin retiro ni venta real.",
           whatsapp: false,
           brands:

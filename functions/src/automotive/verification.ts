@@ -33,7 +33,7 @@ function status(r: any) {
 }
 export async function invalidate(c: Connection, store: string) {
   await c.query(
-    `UPDATE findi.store_reviews SET status='invalidado',used_at=now() WHERE store_id=$1 AND status IN ('esperando','avisado','revision')`,
+    `UPDATE findi.store_reviews SET status='invalidado',used_at=now() WHERE store_id=$1 AND (status IN ('esperando','avisado','revision') OR (status='expirado' AND used_at IS NULL))`,
     [store],
   );
 }
@@ -61,7 +61,9 @@ function ready(s: any) {
     s.auto_email_verified_at &&
     i.name &&
     i.phone &&
-    (i.address || i.location) &&
+    i.address?.trim().length >= 5 &&
+    Number.isFinite(i.location?.latitude) &&
+    Number.isFinite(i.location?.longitude) &&
     i.region &&
     i.commune &&
     i.city &&
@@ -78,13 +80,26 @@ export async function reviews(s: AutoService, a: Actor, admin = false) {
     return problem('EMAIL_UNVERIFIED', 'Verifica tu correo.', 403);
   const rows = (
     await s.pool.query(
-      `SELECT r.*,b.business_name,b.auto_status,b.public_phone,b.region,b.city,b.commune,b.auto_responsible_name,b.auto_responsible_rut,b.business_type,b.auto_profile,b.auto_email_verified_at,b.auto_private->'pendingIdentity' AS pending,b.auto_private->'address' AS address,b.auto_private->'location' AS location,u.email FROM findi.store_reviews r JOIN findi.stores b ON b.id=r.store_id JOIN findi.users u ON u.id=b.owner_id WHERE ($1::text IS NULL OR r.store_id=$1) ORDER BY r.created_at DESC`,
+      `SELECT r.*,b.auto_verified_at,b.business_name,b.auto_status,b.public_phone,b.region,b.city,b.commune,b.auto_responsible_name,b.auto_responsible_rut,b.business_type,b.auto_profile,b.auto_email_verified_at,b.auto_private->'pendingIdentity' AS pending,b.auto_private->'address' AS address,b.auto_private->'location' AS location,u.email FROM findi.store_reviews r JOIN findi.stores b ON b.id=r.store_id JOIN findi.users u ON u.id=b.owner_id WHERE ($1::text IS NULL OR r.store_id=$1) ORDER BY r.created_at DESC`,
       [store?.id || null],
     )
   ).rows;
   const secret = await key(s, s.pool);
   if (admin) await s.audit(a, 'view_verification_queue', 'businesses');
+  const latest = rows[0];
+  const verificationStatus = !store
+    ? undefined
+    : store.auto_status === 'suspendido'
+      ? 'suspendido'
+      : store.auto_verified_at
+        ? 'verificado'
+        : !ready(store)
+          ? 'incompleto'
+          : !latest || ['invalidado', 'verificado'].includes(latest.status)
+            ? 'sin_verificar'
+            : status(latest);
   return {
+    verificationStatus,
     verified: !!store?.auto_verified_at,
     ready: store ? ready(store) : undefined,
     items: rows.map((r) => {
@@ -92,6 +107,7 @@ export async function reviews(s: AutoService, a: Actor, admin = false) {
         id: r.id,
         method: r.method,
         status: status(r),
+        superseded: !!r.used_at && r.status === 'expirado',
         createdAt: r.created_at,
         expiresAt: r.expires_at,
         submittedAt: r.submitted_at,
@@ -108,6 +124,10 @@ export async function reviews(s: AutoService, a: Actor, admin = false) {
         ...summary,
         storeId: r.store_id,
         storeStatus: r.auto_status,
+        currentApproval:
+          r.status === 'verificado' &&
+          !!r.auto_verified_at &&
+          Date.parse(r.reviewed_at) === Date.parse(r.auto_verified_at),
         identity: identity({
           ...r,
           auto_private: {
@@ -131,7 +151,7 @@ export async function requestReview(s: AutoService, a: Actor, input: any) {
     const b = await s.owner(a, undefined, true, c);
     requireFields(
       ready(b) && !b.auto_verified_at,
-      'Completa el perfil, dirección, fachada e interior antes de solicitar la verificación.',
+      'Completa el perfil, dirección, ubicación GPS, fachada e interior antes de solicitar la verificación.',
     );
     const r = await s.one(
       'SELECT * FROM findi.store_reviews WHERE store_id=$1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
@@ -160,7 +180,7 @@ export async function requestReview(s: AutoService, a: Actor, input: any) {
     );
     if (r && status(r) === 'expirado')
       await c.query(
-        "UPDATE findi.store_reviews SET status='expirado' WHERE id=$1",
+        "UPDATE findi.store_reviews SET status='expirado',used_at=now() WHERE id=$1",
         [r.id],
       );
     const secret = await key(s, c);
@@ -173,6 +193,10 @@ export async function requestReview(s: AutoService, a: Actor, input: any) {
         c,
       );
       if (!saved) continue;
+      await c.query(
+        `UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{activeVerificationId}',to_jsonb($2::text)) WHERE id=$1`,
+        [b.id, row.id],
+      );
       await s.audit(a, 'verification_requested', row.id, b.id, c);
       return { id: row.id, code: value };
     }
@@ -200,6 +224,7 @@ export async function decide(s: AutoService, a: Actor, input: any) {
     const action = input.action,
       notes = text(input.notes, 1200),
       reason = text(input.reason, 600);
+
     if (action === 'revision') {
       const received = Date.parse(input.receivedAt);
       requireFields(
@@ -217,11 +242,13 @@ export async function decide(s: AutoService, a: Actor, input: any) {
         'El código recibido no coincide.',
       );
       requireFields(
-        !(await s.one(
-          'SELECT 1 FROM findi.store_reviews WHERE store_id=$1 AND created_at>$2',
-          [b.id, r.created_at],
-          c,
-        )),
+        (
+          await s.one(
+            'SELECT id FROM findi.store_reviews WHERE store_id=$1 ORDER BY created_at DESC LIMIT 1',
+            [b.id],
+            c,
+          )
+        )?.id === r.id,
         'Hay una solicitud más reciente.',
       );
       await c.query(

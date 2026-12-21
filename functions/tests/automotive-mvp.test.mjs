@@ -99,7 +99,15 @@ async function fixture(t, simple = true, prune = true, profile = true) {
         { pickup: "Retiro coordinado", whatsapp: true },
       ],
     );
+  if (simple && prune) await seedApprovals(query);
   return { db, query, pool, service, actors };
+}
+async function seedApprovals(query) {
+  await query(`UPDATE findi.stores SET auto_profile=auto_profile || '{"verificationMethod":"video"}'::jsonb
+    WHERE id IN ('store','store2')`);
+  await query(`INSERT INTO findi.store_reviews(id,store_id,method,code_hash,expires_at,status,reviewed_at,reviewed_by,used_at)
+    SELECT gen_random_uuid(),id,'video',id,now(),'verificado',auto_verified_at,'admin',auto_verified_at
+    FROM findi.stores WHERE id IN ('store','store2')`);
 }
 const piece = (extra = {}) => ({
   id: randomUUID(),
@@ -1275,6 +1283,7 @@ const business = (extra = {}) => ({
   responsibleName: "Responsable de prueba",
   responsibleRut: "12.345.678-5",
   address: "Calle de prueba 123",
+  location: {latitude:-33.45,longitude:-70.66},
   city: "Santiago",
   commune: "Santiago",
   phone: "+56 9 1234 5678",
@@ -1305,6 +1314,45 @@ async function approve(service,actors,owner=actors.buyer) {
   await assert.rejects(decide(service,actors.admin,received));
   assert.ok(!JSON.stringify(await reviews(service,owner)).includes('private123'));
 }
+test("a timestamp without an approved review cannot grant directory or publishing access", async t => {
+  const {service, actors, query} = await fixture(t);
+  const part = piece();
+  await service.saveParts(actors.vendor, [part]);
+  await query("DELETE FROM findi.store_reviews WHERE store_id='store'");
+  assert.equal((await service.inventory(actors.vendor)).store.verified, false);
+  assert.ok(!(await service.stores()).some(s => s.id === 'store'));
+  await assert.rejects(service.part(part.id), {code:'PART_NOT_FOUND'});
+  await assert.rejects(service.saveParts(actors.vendor,[piece()]), {code:'VERIFICATION_REQUIRED'});
+  await service.saveParts(actors.vendor,[piece({state:'borrador'})]);
+});
+
+test("expiry retains timely evidence, replacement invalidates the old code and alerts clear on receipt", async t => {
+  const {service, actors, query} = await fixture(t);
+  const a = actors.buyer;
+  await service.registerBusiness(a, business());
+  assert.equal((await reviews(service,a)).verificationStatus, 'incompleto');
+  await storePhotos(service,a);
+  assert.equal((await reviews(service,a)).verificationStatus, 'sin_verificar');
+  const expire = async r => {
+    await requestReview(service,a,{id:r.id, action:'sent'});
+    await query(`UPDATE findi.store_reviews SET created_at=now()-interval '25 hours',
+      submitted_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=$1`, [r.id]);
+    await maintenance(service);
+    assert.equal((await reviews(service,a)).verificationStatus, 'expirado');
+    return {...r,action:'revision',senderChecked:true,receivedAt:new Date(Date.now()-7200000).toISOString()};
+  };
+  const old = await expire(await requestReview(service,a,{method:'video'}));
+  await query("UPDATE findi.store_reviews SET created_at=now()-interval '50 hours' WHERE id=$1", [old.id]);
+  const next = await requestReview(service,a,{method:'video'});
+  await assert.rejects(decide(service,actors.admin,old));
+  const receipt = await expire(next);
+  assert.equal((await service.adminOverview(actors.admin)).submissionAlerts,1);
+  await assert.rejects(decide(service,actors.admin,{...receipt,receivedAt:new Date().toISOString()}));
+  await decide(service,actors.admin,receipt);
+  assert.equal((await service.adminOverview(actors.admin)).submissionAlerts,0);
+  assert.equal((await reviews(service,a)).verificationStatus,'revision');
+});
+
 test("manual verification covers other businesses, expiry, corrections, refusal and identity changes",async t=>{
  const {service,actors,query}=await fixture(t);
  const a=actors.buyer;
@@ -1516,6 +1564,8 @@ test("an owner can finish a legacy pending store without losing inventory or obt
 
 test("retired-table cleanup rolls back unexpected dependencies, preserves MVP records and leaves backend operations working", async (t) => {
   const { service, query, db, actors } = await fixture(t, true, false);
+  // This phase exercises the historical schema before store_reviews exists.
+  service.approved = () => "s.auto_verified_at IS NOT NULL";
   const p = piece();
   await service.saveParts(actors.vendor, [p]);
   const q = quote();
@@ -1623,6 +1673,8 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     [],
   );
   await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql"]});
+  delete service.approved;
+  await seedApprovals(query);
   await query("SET ROLE findi_backend");
   try {
     assert.equal((await service.part(p.id)).id, p.id);
@@ -2197,12 +2249,8 @@ test("business GPS coordinates persist privately, publish only with consent, and
     publicAddress: true,
   });
   await assert.rejects(service.store(created.storeId));
-  await approve(service,actors);
-  assert.equal((await service.store(created.storeId)).profile.location, null);
-  assert.equal(
-    (await service.store(created.storeId)).profile.address,
-    "Dirección manual 123",
-  );
+  assert.equal((await reviews(service, actors.buyer)).ready, false);
+  await assert.rejects(requestReview(service, actors.buyer,{method:'video'}));
 });
 
 test("each business manages its own reusable catalog without changing existing inventory or the shared reference", async (t) => {

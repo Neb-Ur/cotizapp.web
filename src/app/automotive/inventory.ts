@@ -654,7 +654,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     <dd>
                       {{
                         d.store.status === 'activo'
-                          ? 'Activa'
+                          ? (d.store.verified ? 'Activa' : 'Solo borradores')
                           : statusLabel(d.store.status)
                       }}
                     </dd>
@@ -790,7 +790,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                   <label
                     >Dirección del negocio<input
                       name="profileAddress"
-                      [required]="!profile.location"
+                      required
                       minlength="5"
                       maxlength="300"
                       autocomplete="street-address"

@@ -141,7 +141,7 @@ import { BusinessLocationInput } from './business-location';
           <label
             >Dirección del negocio<input
               name="address"
-              [required]="!value.location"
+              required
               minlength="5"
               maxlength="300"
               autocomplete="street-address"

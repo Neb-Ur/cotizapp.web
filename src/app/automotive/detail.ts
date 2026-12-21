@@ -286,7 +286,7 @@ import { A11yModule } from '@angular/cdk/a11y';
           <details>
             <summary class="verified-seal">✓ Trovio Verificado</summary>
             <p>
-              Trovio comprobó la existencia del local y la relación del
+              Trovio comprobó el establecimiento, su ubicación, el contacto comercial y la relación del
               responsable con el negocio mediante
               {{
                 value.profile.verificationMethod === 'video'

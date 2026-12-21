@@ -23,7 +23,7 @@ import { roles, methods, states } from './verification';
     </div>
     <div class="trust-row">
       <label
-        >Negocio, código, RUT, teléfono o comuna<input
+        >Negocio, código, RUT, teléfono, región o comuna<input
           type="search"
           [(ngModel)]="search"
       /></label>
@@ -106,6 +106,7 @@ import { roles, methods, states } from './verification';
         </button>
       }
       @if (
+        !r.superseded &&
         r.storeStatus !== 'suspendido' &&
         ['esperando', 'avisado', 'expirado', 'revision'].includes(r.status)
       ) {
@@ -189,8 +190,9 @@ import { roles, methods, states } from './verification';
         }
       }
       <p>
-        Elimina los videos de WhatsApp y sus copias bajo control de Trovio en 30
-        días desde el cierre.
+        Restringe el acceso al teléfono al personal autorizado. Elimina los
+        videos de WhatsApp y sus copias bajo control de Trovio en 30 días desde
+        el cierre.
       </p>
     } @else {
       @for (r of filtered(); track r.id) {
@@ -198,7 +200,22 @@ import { roles, methods, states } from './verification';
           <b>{{ r.identity.name }} · {{ r.identity.commune }}</b
           ><span>{{ methods[r.method] }} · {{ r.code }}</span
           ><span
-            >{{ states[r.status] }} ·
+            >{{ states[r.status] }}
+            @if (
+              r.submittedAt &&
+              !r.receivedAt &&
+              !r.superseded &&
+              ['avisado', 'expirado'].includes(r.status)
+            ) {
+              · Envío informado el {{ r.submittedAt | date: 'dd/MM HH:mm' }}
+            }
+            @if (r.superseded) {
+              · Código reemplazado
+            }
+            @if (r.status === 'verificado' && !r.currentApproval) {
+              · Histórico
+            }
+            ·
             {{ r.createdAt | date: 'dd/MM/yyyy' }}</span
           >
         </button>
@@ -276,6 +293,7 @@ export class ReviewPanel extends AsyncPage implements OnInit {
       (i, n) =>
         this.items.findIndex((x) => x.storeId === i.storeId) === n &&
         keys.includes(i.status) &&
+        (i.status !== 'verificado' || i.currentApproval) &&
         i.storeStatus !== 'suspendido',
     ).length;
   }
