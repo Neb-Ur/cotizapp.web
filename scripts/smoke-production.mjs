@@ -224,7 +224,7 @@ for (const path of ["/mi-negocio", "/cuenta", "/admin"]) {
 // Rejected requests only. Never initiate a real account action in production.
 for (const [action, status] of [
   ["verify-email", 401],
-  ["correct-email", 401],
+  ["correct-email", 410],
   ["reset-password", 400],
 ]) {
   const response = await get("/api/auto/account/" + action, "POST");

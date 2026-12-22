@@ -935,7 +935,8 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     ["PUT", "/api/auto/inventory/parts", "", 401],
     ["POST", "/api/auto/reports", "", 401],
     ["POST", "/api/auto/account/verify-email", "", 401],
-    ["POST", "/api/auto/account/correct-email", "", 401],
+    ["POST", "/api/auto/account/correct-email", "", 410],
+    ["POST", "/api/auto/account/correct-email", "buyer", 410],
     ["GET", "/api/auto/quotes", "buyer", 410],
     ["POST", "/api/auto/quotes", "buyer", 410],
     ["POST", "/api/auto/inbox/example/response", "vendor", 410],
@@ -4797,11 +4798,6 @@ test("Trovio account templates use Firebase actions, authenticated recipients, c
     },
     generateEmailVerificationLink:async (_,settings)=>{target=settings.url;return action+"verifyEmail&oobCode=privateCode";},
     generatePasswordResetLink:async ()=>action+"resetPassword&oobCode=privateCode",
-    generateVerifyAndChangeEmailLink:async (oldEmail,newEmail)=> {
-      assert.equal(oldEmail,actor.email);
-      assert.equal(newEmail,actors.other.email);
-      return action+"verifyAndChangeEmail&oobCode=privateCode";
-    },
   };
   const send=async (meta,content)=>{sent.push({...meta,...content});return randomUUID()};
   const verify=()=>accountMail(service,{email:actors.other.email,next:"//example.test"},actor,auth,send);
@@ -4815,14 +4811,8 @@ test("Trovio account templates use Firebase actions, authenticated recipients, c
   assert.match(sent[1].html,/resetPassword&amp;oobCode=privateCode/);
   assert.ok(sent.every(m=>m.email===actor.email && m.html.includes("trovio-icon") &&
     m.text.includes("privateCode") && !/%EMAIL%|%LINK%/.test(m.html)));
-  const change = (a) => accountMail(service,{email:actors.other.email},a,auth,send,true);
-  await assert.rejects(change(actor),{code:"RECENT_LOGIN_REQUIRED"});
-  await change({...actor,authenticatedAt:Date.now()/1000});
-  assert.equal(sent[2].email,actors.other.email);
-  assert.match(sent[2].html,/verifyAndChangeEmail&amp;oobCode=privateCode/);
-  assert.ok(!sent[2].html.includes(actor.email));
   const rows=(await query("SELECT * FROM findi.auto_outbox WHERE payload->>'kind'='account_mail'")).rows;
-  assert.equal(rows.filter(r=>r.state==='enviado').length,3);
+  assert.equal(rows.filter(r=>r.state==='enviado').length,2);
   assert.doesNotMatch(JSON.stringify(rows),/privateCode|example.test/);
 });
 

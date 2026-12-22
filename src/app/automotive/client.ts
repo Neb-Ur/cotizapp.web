@@ -327,12 +327,6 @@ export class AutoClient {
   async sendVerification(next = '/cuenta') {
     await this.request('/account/verify-email', 'POST', { next: safeNext(next) }, true);
   }
-  async correctEmail(value: string, next: string) {
-    await this.request('/account/correct-email', 'POST', {
-      email: value.trim(),
-      next: safeNext(next),
-    }, true);
-  }
   async checkVerification() {
     const user = this.user();
     if (user) {

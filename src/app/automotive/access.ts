@@ -50,19 +50,8 @@ import { AsyncPage } from './shared';
               @if (cooldown()) {
                 ({{ cooldown() }} s)
               }</button
-            ><button class="text-link" (click)="changeEmail()">
-              Usar otra cuenta</button
-            ><label
-              >Corregir mi correo<input
-                type="email"
-                [(ngModel)]="newEmail"
-                autocomplete="email" /></label
-            ><button
-              class="button secondary"
-              [disabled]="busy() || !newEmail"
-              (click)="correctEmail()"
-            >
-              Enviar verificación al correo corregido
+            ><button class="text-link" (click)="switchAccount()">
+              Usar otra cuenta
             </button>
           </div>
         } @else {
@@ -140,7 +129,6 @@ export class AccessPage extends AsyncPage implements OnInit {
   next = '/cuenta';
   email = '';
   password = '';
-  newEmail = '';
   remember = true;
   cooldown = signal(0);
   ngOnInit() {
@@ -203,15 +191,7 @@ export class AccessPage extends AsyncPage implements OnInit {
         );
     });
   }
-  async correctEmail() {
-    await this.task(async () => {
-      await this.client.correctEmail(this.newEmail, this.next);
-      this.notice.set(
-        'Abre el enlace enviado al correo corregido y luego pulsa Ya verifiqué mi correo.',
-      );
-    });
-  }
-  async changeEmail() {
+  async switchAccount() {
     await this.client.logout();
     await this.router.navigate(['/login'], {
       queryParams: { next: this.next },

@@ -28,24 +28,9 @@ export async function accountMail(
   actor?: Actor,
   auth = getAuth(),
   send = deliver,
-  correcting = false,
 ) {
   const started = Date.now();
-  if (
-    correcting &&
-    (!actor ||
-      actor.verified ||
-      !actor.authenticatedAt ||
-      Date.now() / 1000 - actor.authenticatedAt > 300)
-  )
-    return problem(
-      'RECENT_LOGIN_REQUIRED',
-      'Vuelve a iniciar sesión antes de corregir tu correo.',
-      403,
-    );
-  const to = email(actor && !correcting ? actor.email : body?.email);
-  if (correcting && to === actor?.email.toLowerCase())
-    return problem('EMAIL_UNCHANGED', 'Ingresa una dirección diferente.');
+  const to = email(actor ? actor.email : body?.email);
   const accepted = { accepted: true };
   if (actor?.verified) return accepted;
   if (
@@ -85,19 +70,14 @@ export async function accountMail(
       if (
         !user.disabled &&
         user.email &&
-        user.email.toLowerCase() === (actor?.email.toLowerCase() ?? to) &&
+        user.email.toLowerCase() === to &&
         !(actor && user.emailVerified)
       ) {
-        const settings = { url: continuation(body?.next) };
-        const actionUrl = correcting
-          ? await auth.generateVerifyAndChangeEmailLink(
-              user.email,
-              to,
-              settings,
-            )
-          : actor
-            ? await auth.generateEmailVerificationLink(user.email, settings)
-            : await auth.generatePasswordResetLink(user.email);
+        const actionUrl = actor
+          ? await auth.generateEmailVerificationLink(user.email, {
+              url: continuation(body?.next),
+            })
+          : await auth.generatePasswordResetLink(user.email);
         const template = AUTH_EMAIL_CONTENT[type];
         const content = renderTrovioEmail({
           ...template,
