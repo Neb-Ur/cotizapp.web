@@ -934,6 +934,8 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
   for (const [method, path, token, status] of [
     ["PUT", "/api/auto/inventory/parts", "", 401],
     ["POST", "/api/auto/reports", "", 401],
+    ["POST", "/api/auto/account/verify-email", "", 401],
+    ["POST", "/api/auto/account/correct-email", "", 401],
     ["GET", "/api/auto/quotes", "buyer", 410],
     ["POST", "/api/auto/quotes", "buyer", 410],
     ["POST", "/api/auto/inbox/example/response", "vendor", 410],
@@ -4772,4 +4774,78 @@ test("Resend queues verification events atomically, retries once with the same k
   assert.ok(sent.every(m => m.html.includes("https://trovio.cl") && m.text.length>50));
   assert.doesNotMatch(JSON.stringify(sent), /private123|TRV-|12345678-5|test-only/);
   assert.equal((await query("SELECT count(*)::int AS n FROM findi.auto_outbox WHERE provider_id IS NOT NULL")).rows[0].n,3);
+});
+
+test("Trovio account templates use Firebase actions, authenticated recipients, cooldown and generic recovery", async t => {
+  const { accountMail } = await import("../lib/automotive/account-mail.js");
+  const { service, actors, query } = await fixture(t);
+  const previous = { ...process.env };
+  t.after(() => {
+    for(const k of ["TROVIO_RESEND_ENABLED","TROVIO_RESEND_API_KEY"])
+      if(previous[k] === undefined) delete process.env[k]; else process.env[k] = previous[k];
+  });
+  process.env.TROVIO_RESEND_ENABLED="true";
+  process.env.TROVIO_RESEND_API_KEY="test";
+  const actor={...actors.buyer,verified:false}, sent=[];
+  const action="https://cotizapp-d71c8.firebaseapp.com/__/auth/action?mode=";
+  let target;
+  const auth={
+    getUser:async uid=>({email:actors[uid].email}),
+    getUserByEmail:async email=>{
+      if(email!==actor.email) throw Object.assign(Error(),{code:"auth/user-not-found"});
+      return {email};
+    },
+    generateEmailVerificationLink:async (_,settings)=>{target=settings.url;return action+"verifyEmail&oobCode=privateCode";},
+    generatePasswordResetLink:async ()=>action+"resetPassword&oobCode=privateCode",
+    generateVerifyAndChangeEmailLink:async (oldEmail,newEmail)=> {
+      assert.equal(oldEmail,actor.email);
+      assert.equal(newEmail,actors.other.email);
+      return action+"verifyAndChangeEmail&oobCode=privateCode";
+    },
+  };
+  const send=async (meta,content)=>{sent.push({...meta,...content});return randomUUID()};
+  const verify=()=>accountMail(service,{email:actors.other.email,next:"//example.test"},actor,auth,send);
+  await verify();
+  assert.equal(target,"https://trovio.cl/verificar-correo?next=%2Fcuenta");
+  await assert.rejects(verify(),{code:"MAIL_COOLDOWN"});
+  const reset=email=>accountMail(service,{email},undefined,auth,send);
+  assert.deepEqual(await reset(actor.email),await reset("unknown@example.test"));
+  assert.equal(sent.length,2);
+  assert.match(sent[0].html,/verifyEmail&amp;oobCode=privateCode/);
+  assert.match(sent[1].html,/resetPassword&amp;oobCode=privateCode/);
+  assert.ok(sent.every(m=>m.email===actor.email && m.html.includes("trovio-icon") &&
+    m.text.includes("privateCode") && !/%EMAIL%|%LINK%/.test(m.html)));
+  const change = (a) => accountMail(service,{email:actors.other.email},a,auth,send,true);
+  await assert.rejects(change(actor),{code:"RECENT_LOGIN_REQUIRED"});
+  await change({...actor,authenticatedAt:Date.now()/1000});
+  assert.equal(sent[2].email,actors.other.email);
+  assert.match(sent[2].html,/verifyAndChangeEmail&amp;oobCode=privateCode/);
+  assert.ok(!sent[2].html.includes(actor.email));
+  const rows=(await query("SELECT * FROM findi.auto_outbox WHERE payload->>'kind'='account_mail'")).rows;
+  assert.equal(rows.filter(r=>r.state==='enviado').length,3);
+  assert.doesNotMatch(JSON.stringify(rows),/privateCode|example.test/);
+});
+
+test("corrections stay internal, only rejection emails the owner, and obsolete correction jobs are cancelled",async t=>{
+  const {service,actors,query}=await fixture(t);
+  const previous={...process.env};
+  t.after(()=>{for(const k of ["TROVIO_RESEND_ENABLED","TROVIO_REVIEW_EMAIL"])
+    if(previous[k]===undefined) delete process.env[k]; else process.env[k]=previous[k];});
+  const a=actors.buyer;
+  await service.registerBusiness(a,business());
+  await storePhotos(service,a);
+  await service.notice(service.pool,"old-correction",a.email,"old",{kind:"verification",event:"corregir"});
+  await dispatchOutbox(service,true);
+  assert.equal((await query("SELECT state FROM findi.auto_outbox WHERE event_key='old-correction'")).rows[0].state,"cancelado");
+  process.env.TROVIO_RESEND_ENABLED="true";
+  process.env.TROVIO_REVIEW_EMAIL=actors.admin.email;
+  for(const action of ["corregir","rechazado"]){
+    const r=await requestReview(service,a,{method:"video"});
+    await decide(service,actors.admin,{...r,action:"revision",senderChecked:true,receivedAt:new Date().toISOString()});
+    await decide(service,actors.admin,{id:r.id,action,reason:"Revisa los datos"});
+    assert.equal((await reviews(service,a)).items[0].reason,"Revisa los datos");
+  }
+  const rows=(await query("SELECT email,payload FROM findi.auto_outbox WHERE state='pendiente'")).rows;
+  assert.deepEqual(rows.filter(r=>r.email===a.email).map(r=>r.payload.event),["rechazado"]);
+  assert.equal(rows.filter(r=>r.email===actors.admin.email && r.payload.event==="solicitud").length,2);
 });

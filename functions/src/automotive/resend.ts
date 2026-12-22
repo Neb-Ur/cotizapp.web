@@ -10,12 +10,8 @@ const messages = {
     'Tu negocio ha sido verificado',
     'Ya puedes publicar repuestos. Revisa tus borradores y decide cuáles publicar.',
   ],
-  corregir: [
-    'Necesitamos información adicional',
-    'Revisa las observaciones de Trovio y envía la evidencia solicitada.',
-  ],
   rechazado: [
-    'Resultado de tu verificación',
+    'Tu negocio no fue verificado',
     'No hemos podido verificar tu establecimiento. Consulta el motivo en tu panel.',
   ],
   suspendido: [
@@ -62,8 +58,6 @@ export async function sendVerification(
   },
   request = fetch,
 ) {
-  const key = process.env.TROVIO_RESEND_API_KEY;
-  if (!key) throw Error('MAIL_NOT_CONFIGURED');
   const event = item.payload.event;
   const [title, body] = messages[event];
   const admin = event === 'solicitud';
@@ -76,6 +70,16 @@ export async function sendVerification(
     securityNote:
       'Ingresa únicamente en trovio.cl. Nunca compartas tu contraseña ni códigos de acceso.',
   });
+  return deliver(item, content, request);
+}
+
+export async function deliver(
+  item: {id: string; email: string; subject: string},
+  content: ReturnType<typeof renderTrovioEmail>,
+  request = fetch,
+) {
+  const key = process.env.TROVIO_RESEND_API_KEY;
+  if (!key) throw Error('MAIL_NOT_CONFIGURED');
   const response = await request('https://api.resend.com/emails', {
     method: 'POST',
     redirect: 'error',

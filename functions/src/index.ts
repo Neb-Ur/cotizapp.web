@@ -63,6 +63,7 @@ export const api = onRequest(
     concurrency: 4,
     secrets: [
       ...secrets,
+      ...(process.env.TROVIO_RESEND_ENABLED === 'true' ? ['TROVIO_RESEND_API_KEY'] : []),
       'TROVIO_PILOT_GATE',
       'TROVIO_TRAFFIC_KEY',
       ...(process.env.TROVIO_MP_WEBHOOK_ENABLED === 'true'

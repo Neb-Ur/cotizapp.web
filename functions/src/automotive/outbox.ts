@@ -22,14 +22,14 @@ export async function dispatchOutbox(
       "UPDATE findi.auto_outbox SET state='cancelado' WHERE (payload->>'kind'='invitation' OR payload ? 'quoteId') AND state IN ('pendiente','fallido','enviando')",
     );
   await service.pool.query(
-    "UPDATE findi.auto_outbox SET state='cancelado' WHERE payload->>'kind'='verification' AND state IN ('pendiente','fallido','enviando') AND created_at<=now()-interval '23 hours'",
+    "UPDATE findi.auto_outbox SET state='cancelado' WHERE payload->>'kind'='verification' AND state IN ('pendiente','fallido','enviando') AND (payload->>'event'='corregir' OR created_at<=now()-interval '23 hours')",
   );
   let sent = 0,
     failed = 0;
   for (let i = 0; i < 30; i++) {
     const item = await service.tx(async (c) => {
       const row = await service.one(
-        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND ((NOT $2::boolean AND payload->>'kind' IN ('cleanup','billing')) OR ($1::boolean AND payload->>'kind'='verification' AND created_at>now()-interval '23 hours')) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND ((NOT $2::boolean AND payload->>'kind' IN ('cleanup','billing')) OR ($1::boolean AND payload->>'kind'='verification' AND payload->>'event' IN ('solicitud','verificado','rechazado','suspendido') AND created_at>now()-interval '23 hours')) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
         [
           !!process.env.TROVIO_RESEND_API_KEY && mailStatus().configured,
           verificationOnly === true,

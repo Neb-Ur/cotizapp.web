@@ -6,9 +6,6 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  verifyBeforeUpdateEmail,
   signOut,
   reload,
   updatePassword,
@@ -328,18 +325,13 @@ export class AutoClient {
     this.authError.set('');
   }
   async sendVerification(next = '/cuenta') {
-    const user = this.user();
-    if (user)
-      await sendEmailVerification(user, {
-        url: `${location.origin}/verificar-correo?next=${encodeURIComponent(safeNext(next))}`,
-      });
+    await this.request('/account/verify-email', 'POST', { next: safeNext(next) }, true);
   }
   async correctEmail(value: string, next: string) {
-    const user = this.user();
-    if (user)
-      await verifyBeforeUpdateEmail(user, value.trim(), {
-        url: `${location.origin}/verificar-correo?next=${encodeURIComponent(safeNext(next))}`,
-      });
+    await this.request('/account/correct-email', 'POST', {
+      email: value.trim(),
+      next: safeNext(next),
+    }, true);
   }
   async checkVerification() {
     const user = this.user();
@@ -351,14 +343,7 @@ export class AutoClient {
     return this.profile()?.verified;
   }
   async recover(email: string) {
-    try {
-      await sendPasswordResetEmail(
-        await getFirebaseAuthInstance(),
-        email.trim(),
-      );
-    } catch (e: any) {
-      if (e.code !== 'auth/user-not-found') throw e;
-    }
+    await this.request('/account/reset-password', 'POST', { email: email.trim() });
   }
   async password(value: string) {
     if (value.length < 10)

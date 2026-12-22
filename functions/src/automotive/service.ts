@@ -49,6 +49,7 @@ export interface Actor {
   admin: boolean;
   profile: any;
   secondFactor?: string;
+  authenticatedAt?: number;
 }
 export type Connection = Pick<pg.PoolClient, 'query'>;
 type CatalogEntry = {

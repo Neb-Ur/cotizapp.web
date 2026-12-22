@@ -319,7 +319,8 @@ export async function decide(s: AutoService, a: Actor, input: any) {
         ],
       );
     }
-    if (action !== 'revision') await verificationMail(s, c, action, r.id, b.owner_id);
+    if (action === 'verificado' || action === 'rechazado')
+      await verificationMail(s, c, action, r.id, b.owner_id);
     await s.audit(a, 'verification_' + action, r.id, reason, c);
     return { saved: true };
   });

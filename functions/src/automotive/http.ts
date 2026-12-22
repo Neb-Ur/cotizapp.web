@@ -1,3 +1,4 @@
+import { accountMail } from './account-mail.js';
 import { photo, reviews, requestReview, decide } from './verification.js';
 import express, {
   type Request,
@@ -32,6 +33,7 @@ export type TokenVerifier = (token: string) => Promise<{
   uid: string;
   email?: string;
   email_verified?: boolean;
+  auth_time?: number;
   firebase?: { sign_in_second_factor?: string };
 }>;
 export function createAutoApp(
@@ -171,6 +173,7 @@ export function createAutoApp(
             profile.email.toLowerCase() === decoded.email?.toLowerCase(),
           profile,
           secondFactor: decoded.firebase?.sign_in_second_factor,
+          authenticatedAt: decoded.auth_time,
         };
         res.locals['actor'] = a;
         res.set('Cache-Control', 'private, no-store');
@@ -297,6 +300,23 @@ export function createAutoApp(
     '/account',
     auth(false, true),
     run((_req, res) => service.account(actor(res))),
+  );
+  router.post(
+    '/account/verify-email',
+    limited('verify-email', 12),
+    auth(false),
+    run((req,res) => accountMail(service, req.body, actor(res))),
+  );
+  router.post(
+    '/account/correct-email',
+    limited('correct-email', 5),
+    auth(false),
+    run((req,res) => accountMail(service, req.body, actor(res), undefined, undefined, true)),
+  );
+  router.post(
+    '/account/reset-password',
+    limited('reset-password', 8),
+    run((req) => accountMail(service, req.body)),
   );
   router.post(
     '/account/register',

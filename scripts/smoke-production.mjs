@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 const canonical = "https://trovio.cl";
 const base = process.env.PRODUCTION_URL || canonical;
 let cookie = "";
-async function get(path) {
+async function get(path, method = "GET") {
   const response = await fetch(base + path, {
+    method,
     redirect: "manual",
     headers: {
       Accept: "text/html, application/json",
@@ -219,6 +220,15 @@ for (const path of ["/mi-negocio", "/cuenta", "/admin"]) {
   const r = await get(path);
   assert.equal(r.status, 200, path);
   assert.match(r.headers.get("x-robots-tag") || "", /noindex/);
+}
+// Rejected requests only. Never initiate a real account action in production.
+for (const [action, status] of [
+  ["verify-email", 401],
+  ["correct-email", 401],
+  ["reset-password", 400],
+]) {
+  const response = await get("/api/auto/account/" + action, "POST");
+  assert.equal(response.status, status, action);
 }
 for (const path of [
   "/api/auto/inventory/contexts",
