@@ -65,6 +65,13 @@ if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_CARD ===
   config.TROVIO_MP_MODE='card';
   config.COTIZAPP_BASIC_TEST='false';
 }
+if (process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_REVIEW_EMAIL) {
+  if (!/^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(process.env.REQUESTED_REVIEW_EMAIL)) throw Error('INVALID_REVIEW_EMAIL');
+  const version = await auth.request({url: `https://secretmanager.googleapis.com/v1/projects/${project}/secrets/TROVIO_RESEND_API_KEY/versions/latest`});
+  if (version.data.state !== 'ENABLED') throw Error('RESEND_KEY_REQUIRED');
+  config.TROVIO_RESEND_ENABLED = 'true';
+  config.TROVIO_REVIEW_EMAIL = process.env.REQUESTED_REVIEW_EMAIL;
+}
 if(process.env.GITHUB_SHA)config.TROVIO_RELEASE=process.env.GITHUB_SHA;
 await writeFile(new URL('../.env',import.meta.url),Object.entries(config).map(([key,value])=>`${key}=${JSON.stringify(value)}`).join('\n')+'\n',{mode:0o600});
 console.log(`Preserving server storage configuration: USE_SQL_DATABASE=${config.USE_SQL_DATABASE}`);

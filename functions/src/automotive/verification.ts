@@ -1,3 +1,4 @@
+import { verificationMail } from './resend.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { id, problem, requireFields, text } from './domain.js';
 import type { Actor, AutoService, Connection } from './service.js';
@@ -197,6 +198,7 @@ export async function requestReview(s: AutoService, a: Actor, input: any) {
         `UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{activeVerificationId}',to_jsonb($2::text)) WHERE id=$1`,
         [b.id, row.id],
       );
+      await verificationMail(s, c, 'solicitud', row.id, b.owner_id);
       await s.audit(a, 'verification_requested', row.id, b.id, c);
       return { id: row.id, code: value };
     }
@@ -317,6 +319,7 @@ export async function decide(s: AutoService, a: Actor, input: any) {
         ],
       );
     }
+    if (action !== 'revision') await verificationMail(s, c, action, r.id, b.owner_id);
     await s.audit(a, 'verification_' + action, r.id, reason, c);
     return { saved: true };
   });

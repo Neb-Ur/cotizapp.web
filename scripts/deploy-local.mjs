@@ -71,12 +71,13 @@ try {
   });
   run("node", "functions/scripts/preserve-storage-config.mjs");
   // Older Firebase CLI versions discover secret bindings before loading .env.
-  const { SQL_PROVIDER, TROVIO_MP_WEBHOOK_ENABLED } = parseEnv(
+  const { SQL_PROVIDER, TROVIO_MP_WEBHOOK_ENABLED, TROVIO_RESEND_ENABLED } = parseEnv(
     readFileSync(join(cwd, "functions/.env"), "utf8"),
   );
   if (!["neon", "cloudsql"].includes(SQL_PROVIDER))
     throw Error("SQL_PROVIDER_INVALID");
   env.SQL_PROVIDER = SQL_PROVIDER;
+  env.TROVIO_RESEND_ENABLED = TROVIO_RESEND_ENABLED || "false";
   if (TROVIO_MP_WEBHOOK_ENABLED === "true")
     env.TROVIO_MP_WEBHOOK_ENABLED = "true";
   run("npm", "run", "test:scripts");

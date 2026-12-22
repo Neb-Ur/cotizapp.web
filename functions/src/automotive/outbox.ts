@@ -1,26 +1,39 @@
+import { sendVerification } from './resend.js';
 import { pruneTraffic } from './traffic.js';
 import { AutoService } from './service.js';
 import { cleanupObjects } from './media.js';
 
 export function mailStatus() {
+  if (process.env.TROVIO_RESEND_ENABLED === 'true')
+    return { configured: true, provider: 'resend' };
   return {
     configured: false,
     provider: 'pending',
     todo: 'transactional_email',
   };
 }
-export async function dispatchOutbox(service: AutoService) {
+export async function dispatchOutbox(
+  service: AutoService,
+  verificationOnly = false,
+) {
   // Stop pending notifications for retired flows.
+  if (verificationOnly !== true)
+    await service.pool.query(
+      "UPDATE findi.auto_outbox SET state='cancelado' WHERE (payload->>'kind'='invitation' OR payload ? 'quoteId') AND state IN ('pendiente','fallido','enviando')",
+    );
   await service.pool.query(
-    "UPDATE findi.auto_outbox SET state='cancelado' WHERE (payload->>'kind'='invitation' OR payload ? 'quoteId') AND state IN ('pendiente','fallido','enviando')",
+    "UPDATE findi.auto_outbox SET state='cancelado' WHERE payload->>'kind'='verification' AND state IN ('pendiente','fallido','enviando') AND created_at<=now()-interval '23 hours'",
   );
   let sent = 0,
     failed = 0;
   for (let i = 0; i < 30; i++) {
     const item = await service.tx(async (c) => {
       const row = await service.one(
-        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND payload->>'kind' IN ('cleanup','billing') ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
-        [],
+        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND ((NOT $2::boolean AND payload->>'kind' IN ('cleanup','billing')) OR ($1::boolean AND payload->>'kind'='verification' AND created_at>now()-interval '23 hours')) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        [
+          !!process.env.TROVIO_RESEND_API_KEY && mailStatus().configured,
+          verificationOnly === true,
+        ],
         c,
       );
       if (!row) return null;
@@ -32,12 +45,15 @@ export async function dispatchOutbox(service: AutoService) {
     });
     if (!item) break;
     try {
-      if (item.payload.kind === 'billing')
+      let providerId: string | null = null;
+      if (item.payload.kind === 'verification') {
+        providerId = await sendVerification(item);
+      } else if (item.payload.kind === 'billing')
         await service.billingEvent(item.payload);
       else await cleanupObjects(item.payload.paths);
       await service.pool.query(
-        "UPDATE findi.auto_outbox SET state='enviado',sent_at=now(),last_error=NULL WHERE id=$1",
-        [item.id],
+        "UPDATE findi.auto_outbox SET state='enviado',sent_at=now(),last_error=NULL,provider_id=$2 WHERE id=$1",
+        [item.id, providerId],
       );
       sent++;
     } catch (e) {
@@ -101,6 +117,8 @@ export async function maintenance(service: AutoService) {
   await service.pool.query(
     "DELETE FROM findi.auto_events WHERE created_at<now()-interval '90 days'",
   );
-  await service.pool.query("DELETE FROM findi.auto_branch_daily WHERE day < (now() AT TIME ZONE 'America/Santiago')::date-364");
+  await service.pool.query(
+    "DELETE FROM findi.auto_branch_daily WHERE day < (now() AT TIME ZONE 'America/Santiago')::date-364",
+  );
   return dispatchOutbox(service);
 }

@@ -7,7 +7,7 @@ import { AutoService } from './automotive/service.js';
 import { createAutoApp } from './automotive/http.js';
 import { publicPages } from './automotive/pages.js';
 import { MercadoPagoBilling } from './automotive/billing.js';
-import { maintenance } from './automotive/outbox.js';
+import { dispatchOutbox, maintenance } from './automotive/outbox.js';
 const firebase = getApps()[0] || initializeApp();
 const secrets = [
   ...databaseSecrets(),
@@ -96,7 +96,7 @@ export const automotiveMaintenance = onSchedule(
     timeZone: 'America/Santiago',
     memory: '512MiB',
     maxInstances: 1,
-    secrets,
+    secrets: [...secrets, ...(process.env.TROVIO_RESEND_ENABLED === 'true' ? ['TROVIO_RESEND_API_KEY'] : [])],
   },
   async (event) => {
     const service = new AutoService(await sqlPool(), billingProvider());
@@ -105,6 +105,8 @@ export const automotiveMaintenance = onSchedule(
     } finally {
       if (new Date(event.scheduleTime).getUTCMinutes() % 15 === 0)
         await maintenance(service);
+      else if (process.env.TROVIO_RESEND_ENABLED === 'true')
+        await dispatchOutbox(service, true);
     }
   },
 );

@@ -1,3 +1,4 @@
+import { verificationMail } from './resend.js';
 import { invalidate } from './verification.js';
 import { rut } from './domain.js';
 import { branches } from './branches.js';
@@ -2490,6 +2491,7 @@ export class AutoService {
         ],
       );
       if(input.state==='suspendido'){
+        if (s.auto_status !== 'suspendido') await verificationMail(this, c, 'suspendido', s.id + '/' + s.auto_revision, s.owner_id);
         await invalidate(c,s.id);
         await c.query("UPDATE findi.stores SET auto_verified_at=NULL,auto_private=jsonb_set(auto_private,'{suspensionNotice}',to_jsonb($2::text)) WHERE id=$1",[s.id,text(input.reason,600)]);
       }

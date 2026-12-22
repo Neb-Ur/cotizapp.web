@@ -4740,3 +4740,36 @@ test("Admin traffic: consent, access, bots, distinct Chilean periods and cleanup
   for(const name of ["unique","daily","pages"])
     assert.equal((await query("SELECT * FROM findi.auto_traffic_"+name)).rows.length,0);
 });
+
+test("Resend queues verification events atomically, retries once with the same key and keeps private evidence out", async t => {
+  const { service, actors, query } = await fixture(t);
+  const previous = { ...process.env };
+  t.after(() => {
+    for (const k of ["TROVIO_RESEND_ENABLED", "TROVIO_REVIEW_EMAIL", "TROVIO_RESEND_API_KEY"]) {
+      if (previous[k] === undefined) delete process.env[k];
+      else process.env[k] = previous[k];
+    }
+  });
+  process.env.TROVIO_RESEND_ENABLED = "true";
+  process.env.TROVIO_REVIEW_EMAIL = actors.admin.email;
+  process.env.TROVIO_RESEND_API_KEY = "test-only";
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    sent.push({ key: init.headers["Idempotency-Key"], ...JSON.parse(init.body) });
+    return sent.length === 1 ? new Response("", {status:429}) : Response.json({id:randomUUID()});
+  });
+  const {storeId} = await service.registerBusiness(actors.buyer, business());
+  await approve(service,actors);
+  await service.adminStore(actors.admin,storeId,{state:"suspendido",reason:"private123"});
+  assert.deepEqual(await dispatchOutbox(service,true), {sent:2,failed:1});
+  await query("UPDATE findi.auto_outbox SET available_at=now() WHERE state='fallido'");
+  assert.deepEqual(await dispatchOutbox(service), {sent:1,failed:0});
+  assert.deepEqual(await dispatchOutbox(service), {sent:0,failed:0});
+  assert.equal(sent[0].key, sent[3].key);
+  assert.deepEqual(sent[0].to,[actors.admin.email]);
+  assert.ok(sent.slice(1,3).every(m => m.to[0] === actors.buyer.email));
+  assert.ok(sent.every(m => m.html.includes("https://trovio.cl") && m.text.length>50));
+  assert.doesNotMatch(JSON.stringify(sent), /private123|TRV-|12345678-5|test-only/);
+  assert.equal((await query("SELECT count(*)::int AS n FROM findi.auto_outbox WHERE provider_id IS NOT NULL")).rows[0].n,3);
+});
