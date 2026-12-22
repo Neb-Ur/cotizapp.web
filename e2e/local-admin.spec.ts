@@ -82,6 +82,7 @@ test('admin dashboard filters and moderates businesses', async ({
       state = route.request().postDataJSON().state;
       return ok({ saved: true });
     }
+    if (path === '/api/auto/admin/verifications') return ok({ items: [] });
     if (path === '/api/auto/admin/traffic')
       return ok({
         totals: ['day', 'week', 'month'].map((kind, i) => ({
@@ -130,6 +131,15 @@ test('admin dashboard filters and moderates businesses', async ({
             auto_profile: {},
             auto_private: {},
             auto_status: state,
+            region: 'Metropolitana',
+            commune: 'Puente Alto',
+            verificationStatus:
+              state === 'suspendido' ? 'suspendido' : 'verificado',
+            lastReview: {
+              code: 'TRV-123456',
+              method: 'video',
+              status: 'verificado',
+            },
             auto_verified_at: '2026-01-01',
             business_name: 'Local A',
             business_type: 'desarmaduria',
@@ -154,8 +164,12 @@ test('admin dashboard filters and moderates businesses', async ({
   await expect(page.locator('.summary')).toContainText('$1.100 CLP');
   await expect(page.locator('.scale')).toContainText('$3.300 CLP');
   await page.getByRole('button', { name: /Períodos vencidos/ }).click();
-  await expect(page.locator('article')).toHaveCount(0);
+  await expect(page.getByRole('table')).toContainText('No hay negocios');
+  await page.getByRole('button', { name: 'Resumen', exact: true }).click();
   await page.getByRole('button', { name: /Vencen en 7 días/ }).click();
+  await expect(page.getByRole('table')).toContainText('Local A');
+  await page.getByRole('button', { name: 'Resumen', exact: true }).click();
+  await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.locator('.column')).toHaveCount(6);
   await page.getByLabel('Período del gráfico').selectOption('12');
   await page.getByRole('button', { name: 'Cantidad' }).click();
@@ -163,12 +177,38 @@ test('admin dashboard filters and moderates businesses', async ({
   await expect(page.locator('.reading')).toContainText('3 cobros');
   await page.getByRole('button', { name: 'Monto' }).click();
   await expect(page.locator('.reading')).toContainText('$3.300 CLP');
-  await page.locator('summary').click();
+  await page.getByRole('button', { name: /^Negocios / }).click();
+  await expect(page.locator('.summary')).toHaveCount(0);
+  await page.getByLabel('Buscar negocio').fill('trv123456');
+  await page.getByLabel('Región').selectOption('Metropolitana');
+  await page
+    .getByRole('combobox', { name: 'Cuenta' })
+    .selectOption('suspendido');
+  await expect(page.getByRole('table')).toContainText('No hay negocios');
+  await page.getByRole('combobox', { name: 'Cuenta' }).selectOption('activo');
+  await expect(page.getByRole('table')).toContainText('TRV-123456');
+  await page.getByRole('button', { name: 'Ver solicitud TRV-123456' }).click();
+  await expect(page.getByRole('searchbox')).toHaveValue('TRV-123456');
+  await page.getByRole('button', { name: 'Reportes y soporte' }).click();
+  await expect(page.getByText('Sin reportes pendientes.')).toBeVisible();
+  await page.getByRole('button', { name: /^Negocios / }).click();
+  await expect(page.getByLabel('Buscar negocio')).toHaveValue('trv123456');
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+  await page.getByRole('button', { name: 'Detalles' }).click();
   page.on('dialog', (d) => d.accept('Prueba local'));
   await page.getByRole('button', { name: 'Deshabilitar negocio' }).click();
-  await page
-    .getByRole('button', { name: 'Habilitar negocio', exact: true })
-    .click();
+  await expect(
+    page.getByRole('button', { name: 'Desbloquear', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: 'tmp/directory-' + test.info().project.name + '.png',
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
+  await expect(page.getByRole('table')).toContainText('Desbloqueada');
+  await page.getByRole('button', { name: 'Detalles' }).click();
   await expect(
     page.getByRole('button', { name: 'Deshabilitar negocio' }),
   ).toBeVisible();

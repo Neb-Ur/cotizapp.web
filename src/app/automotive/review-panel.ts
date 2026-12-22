@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, Input, Output, EventEmitter } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { AutoClient } from './client';
@@ -11,7 +11,7 @@ import { roles, methods, states } from './verification';
   imports: [FormsModule, CommonModule],
   template: ` <section class="panel verification">
     <div class="trust-row">
-      <h2>Verificación de negocios</h2>
+      <h2>Solicitudes</h2>
       <button class="button secondary" (click)="load()" [disabled]="busy()">
         Actualizar solicitudes
       </button>
@@ -261,7 +261,8 @@ export class ReviewPanel extends AsyncPage implements OnInit {
   methods = methods;
   method = '';
   state = '';
-  search = '';
+  @Input() search = '';
+  @Output() updated = new EventEmitter<void>();
   day = '';
   notes = '';
   code = '';
@@ -366,6 +367,7 @@ export class ReviewPanel extends AsyncPage implements OnInit {
         true,
       );
       this.selected = null;
+      this.updated.emit();
       await this.read();
       this.notice.set('Solicitud actualizada · ' + states[action]);
     });

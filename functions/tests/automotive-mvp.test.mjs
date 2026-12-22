@@ -1347,7 +1347,13 @@ test("expiry retains timely evidence, replacement invalidates the old code and a
   const next = await requestReview(service,a,{method:'video'});
   await assert.rejects(decide(service,actors.admin,old));
   const receipt = await expire(next);
-  assert.equal((await service.adminOverview(actors.admin)).submissionAlerts,1);
+  const overview = await service.adminOverview(actors.admin);
+  assert.equal(overview.submissionAlerts, 1);
+  const entry = overview.stores.find(s => s.lastReview?.code === next.code);
+  assert.equal(entry.lastReview.status, 'expirado');
+  assert.equal(entry.verificationStatus, 'expirado');
+  assert.ok(!overview.stores.some(s => s.lastReview?.code === old.code));
+  await assert.rejects(service.adminOverview(a));
   await assert.rejects(decide(service,actors.admin,{...receipt,receivedAt:new Date().toISOString()}));
   await decide(service,actors.admin,receipt);
   assert.equal((await service.adminOverview(actors.admin)).submissionAlerts,0);

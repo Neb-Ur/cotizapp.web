@@ -1,5 +1,5 @@
 import { verificationMail } from './resend.js';
-import { invalidate } from './verification.js';
+import { directoryReviews, invalidate } from './verification.js';
 import { rut } from './domain.js';
 import { branches } from './branches.js';
 import type { EventType } from './billing-webhook.js';
@@ -2342,6 +2342,7 @@ export class AutoService {
     if (!a.admin)
       problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
     await this.audit(a, 'admin_overview', 'businesses');
+    const reviewFor = await directoryReviews(this, a);
     const rows = (
       await this.pool.query(
         "SELECT (SELECT count(DISTINCT user_id)::int FROM findi.auto_branch_members m WHERE m.store_id=s.id AND revoked_at IS NULL) AS member_count,(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'suspended',b.suspended,'active',b.status='active' AND NOT b.suspended)) FROM findi.auto_branches b WHERE b.store_id=s.id) AS branches,s.auto_private->'subscription' AS contract,s.auto_private->'billingHistory' AS history,s.id,s.owner_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera','otros') ORDER BY s.business_name",
@@ -2412,6 +2413,7 @@ export class AutoService {
         }
         return {
           ...store,
+          ...reviewFor(store),
           billing: {
             plan: plan.name,
             requested: entitlementPlans.find((p) => p.id === sub?.planId)?.name,

@@ -1,4 +1,6 @@
-import {ReviewPanel} from './review-panel';
+import { FormsModule } from '@angular/forms';
+import { states as verificationStates, methods } from './verification';
+import { ReviewPanel } from './review-panel';
 import { pageLabels } from './traffic-pages';
 import { storeStatusLabel } from './piece-fields';
 import { Component, inject, signal, OnInit } from '@angular/core';
@@ -10,16 +12,14 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [CommonModule,ReviewPanel],
+  imports: [CommonModule, FormsModule, ReviewPanel],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <div class="section-heading">
       <div>
         <span class="eyebrow">Administración de Trovio</span>
         <h1>
-          {{
-            tab === 'traffic' ? 'Visitas al sitio' : 'Suscripciones y negocios'
-          }}
+          {{ titles[tab] }}
         </h1>
         @if (data(); as report) {
           <small
@@ -31,7 +31,12 @@ type Month = { key: string; label: string; amount: number; count: number };
           >
         }
       </div>
-      <button class="button secondary" [disabled]="busy()" (click)="load()">
+      <button
+        *ngIf="tab !== 'verification'"
+        class="button secondary"
+        [disabled]="busy()"
+        (click)="load()"
+      >
         Actualizar
       </button>
     </div>
@@ -42,7 +47,13 @@ type Month = { key: string; label: string; amount: number; count: number };
       <p class="alert success" role="status">{{ notice() }}</p>
     }
     @if (data(); as d) {
-      <nav class="tabs">
+      <nav class="tabs" aria-label="Administración">
+        <button
+          [class.active]="tab === 'dashboard'"
+          (click)="tab = 'dashboard'"
+        >
+          Resumen
+        </button>
         <button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
           Negocios ({{ d.stores.length }})</button
         ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'">
@@ -55,13 +66,16 @@ type Month = { key: string; label: string; amount: number; count: number };
         >
           Visitas
         </button>
-        <button [class.active]="tab==='verification'" (click)="tab='verification'">Verificación de negocios ({{d.pendingReviews}})
+        <button [class.active]="tab === 'verification'" (click)="review('')">
+          Verificación de negocios ({{ d.pendingReviews ?? 0 }})
           @if (d.submissionAlerts) {
             · {{ d.submissionAlerts }} avisos de envío por confirmar
           }
         </button>
       </nav>
-      @if(tab==='verification'){<review-panel/>}
+      @if (tab === 'verification') {
+        <review-panel [search]="reviewCode" (updated)="load()" />
+      }
       @if (tab === 'traffic') {
         @if (traffic(); as stats) {
           <div class="summary visit-totals">
@@ -187,7 +201,7 @@ type Month = { key: string; label: string; amount: number; count: number };
         }
       }
 
-      @if (tab === 'stores') {
+      @if (tab === 'dashboard') {
         <div class="summary">
           <div>
             <span>Negocios</span><strong>{{ d.stores.length }}</strong
@@ -381,189 +395,353 @@ type Month = { key: string; label: string; amount: number; count: number };
             }
           </section>
         </div>
-        <div class="barhead directory">
-          <h2>Directorio de negocios</h2>
-          <small>{{ visible().length }} de {{ d.stores.length }}</small>
-        </div>
-        <div class="filters">
-          <input
-            aria-label="Buscar negocio"
-            placeholder="Negocio, correo o comuna"
-            [value]="search"
-            (input)="search = $any($event.target).value"
-          />
-          <select
-            aria-label="Filtrar negocios"
-            [value]="filter"
-            (change)="filter = $any($event.target).value"
-          >
-            <option value="">Todos los negocios</option>
-            @for (plan of plans; track plan) {
-              <option [value]="plan">{{ plan }}</option>
-            }
-            @for (item of categories; track item[0]) {
-              <option [value]="item[0]">{{ item[1] }}</option>
-            }
-          </select>
-          <button class="button secondary" (click)="filter = ''; search = ''">
-            Limpiar filtros
-          </button>
-        </div>
-        @for (s of visible(); track s.id) {
-          <article class="store">
-            <details>
-              <summary>
-                <span
-                  ><strong>{{ s.business_name }}</strong
-                  ><small
-                    >{{
-                      s.business_type === 'desarmaduria'
-                        ? 'Desarmaduría'
-                        : s.business_type==='otros'?'Otros':'Repuestera'
-                    }}
-                    · {{ s.commune }}</small
-                  ></span
-                >
-                <span
-                  >{{ s.billing.plan
-                  }}<small>{{ money(s.billing.amount) }} / mes</small></span
-                >
-                <span
-                  >{{
-                    s.billing.overdue
-                      ? 'Venció'
-                      : s.billing.until
-                        ? 'Pagado hasta'
-                        : 'Período pagado'
-                  }}<small>{{
-                    (s.billing.until | date: 'dd/MM/yyyy') || '—'
-                  }}</small></span
-                >
-                <span
-                  class="pill"
-                  [class.blocked]="s.auto_status === 'suspendido'"
-                  >{{ statusLabel(s.auto_status) }}</span
-                >
-              </summary>
-              <div class="inside">
-                @if (s.branches?.length) {
-                  <div>
-                    <strong
-                      >{{ activeBranches(s) }} sedes activas ·
-                      {{ s.member_count }} empleados</strong
+      }
+      @if (tab === 'stores') {
+        @let results = visible();
+        <section class="store">
+          <div class="filters">
+            <label class="query"
+              >Buscar negocio
+              <input
+                type="search"
+                placeholder="Nombre, RUT, contacto o código"
+                [(ngModel)]="search"
+                (ngModelChange)="resetPage()"
+              />
+            </label>
+            <label
+              >Cuenta
+              <select [(ngModel)]="account" (ngModelChange)="resetPage()">
+                <option value="">Todas</option>
+                @for (item of categories.slice(7, 11); track item[0]) {
+                  <option [value]="item[0]">{{ item[1] }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Verificación
+              <select [(ngModel)]="verification" (ngModelChange)="resetPage()">
+                <option value="">Todos los estados</option>
+                @for (item of verificationStates | keyvalue; track item.key) {
+                  @if (item.key !== 'invalidado') {
+                    <option [value]="item.key">{{ item.value }}</option>
+                  }
+                }
+              </select>
+            </label>
+            <label
+              >Plan
+              <select [(ngModel)]="plan" (ngModelChange)="resetPage()">
+                <option value="">Todos</option>
+                @for (p of plans; track p) {
+                  <option [value]="p">{{ p }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Suscripción
+              <select [(ngModel)]="filter" (ngModelChange)="resetPage()">
+                <option value="">Todas</option>
+                @for (item of categories.slice(0, 7); track item[0]) {
+                  <option [value]="item[0]">{{ item[1] }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Región
+              <select [(ngModel)]="region" (ngModelChange)="resetPage()">
+                <option value="">Todas</option>
+                @for (r of regions; track r) {
+                  <option [value]="r">{{ r }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Tipo de negocio
+              <select [(ngModel)]="kind" (ngModelChange)="resetPage()">
+                <option value="">Todos</option>
+                @for (item of categories.slice(11); track item[0]) {
+                  <option [value]="item[0]">{{ item[1] }}</option>
+                }
+              </select>
+            </label>
+            <button class="button secondary" (click)="clear()">
+              Limpiar filtros
+            </button>
+          </div>
+          <div class="barhead results">
+            <strong aria-live="polite"
+              >{{ results.length }} de {{ d.stores.length }}
+              {{ d.stores.length === 1 ? 'negocio' : 'negocios' }}</strong
+            >
+            <button (click)="descending = !descending; resetPage()">
+              Nombre {{ descending ? 'Z–A ↓' : 'A–Z ↑' }}
+            </button>
+          </div>
+          <table aria-label="Directorio de negocios">
+            <thead>
+              <tr>
+                <th>Negocio</th>
+                <th>Plan</th>
+                <th>Cuenta</th>
+                <th>Verificación</th>
+                <th>Último código</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (
+                s of results.slice(page * size, (page + 1) * size);
+                track s.id
+              ) {
+                <tr [class.selected]="selected === s.id">
+                  <td>
+                    <strong>{{ s.business_name }}</strong><small
+                      >{{ s.commune || s.city }} ·
+                      {{
+                        s.business_type === 'desarmaduria'
+                          ? 'Desarmaduría'
+                          : s.business_type === 'otros'
+                            ? 'Otros'
+                            : 'Repuestera'
+                      }}</small
                     >
-                    @for (b of s.branches; track b.id) {
-                      <p>
-                        {{ b.name }}
+                  </td>
+                  <td data-name="Plan">
+                    {{ s.billing.plan
+                    }}<small>{{ money(s.billing.amount) }} / mes</small>
+                  </td>
+                  <td data-name="Cuenta">
+                    <span
+                      class="pill"
+                      [class.blocked]="s.auto_status === 'suspendido'"
+                      >{{ statusLabel(s.auto_status) }}</span
+                    >
+                  </td>
+                  <td data-name="Verificación">
+                    {{ verificationStates[s.verificationStatus] }}
+                  </td>
+                  <td data-name="Último código">
+                    @if (s.lastReview; as r) {
+                      <button
+                        class="code"
+                        [attr.aria-label]="'Ver solicitud ' + r.code"
+                        (click)="review(r.code)"
+                      >
+                        {{ r.code }}
+                      </button>
+                      <small>{{
+                        r.status === 'verificado' || r.status === 'invalidado'
+                          ? 'Histórico'
+                          : verificationStates[r.status]
+                      }}</small>
+                    } @else {
+                      <small>Sin solicitud</small>
+                    }
+                  </td>
+                  <td data-name="Acciones">
+                    <div class="row-actions">
+                      <button
+                        [attr.aria-expanded]="selected === s.id"
+                        (click)="selected = selected === s.id ? '' : s.id"
+                      >
+                        {{ selected === s.id ? 'Cerrar' : 'Detalles' }}
+                      </button>
+                      @if (
+                        s.auto_status === 'suspendido' ||
+                        s.auto_status === 'pausado'
+                      ) {
                         <button
-                          class="button secondary"
-                          (click)="moderate(s, b)"
+                          class="unlock"
+                          [disabled]="busy()"
+                          (click)="
+                            changeStore(
+                              s,
+                              s.auto_email_verified_at || s.auto_verified_at
+                                ? 'activo'
+                                : 'pendiente_activacion'
+                            )
+                          "
                         >
                           {{
-                            b.suspended ? 'Quitar suspensión' : 'Suspender sede'
+                            s.auto_status === 'pausado'
+                              ? 'Reactivar'
+                              : 'Desbloquear'
                           }}
                         </button>
-                      </p>
-                    }
-                  </div>
-                }
-                <div class="billing">
-                  <strong
-                    >{{ s.billing.plan }} · {{ money(s.billing.amount) }} al
-                    mes</strong
-                  >
-                  @if (s.billing.requested) {
-                    <div>
-                      {{ s.billing.requested }} ·
-                      {{ states[s.billing.status] || 'Sin confirmar' }}
-                      @if (s.billing.expired) {
-                        · Enlace caducado
-                      }
-                      @if (s.billing.review) {
-                        · En revisión
                       }
                     </div>
-                  }
-                  @if (s.billing.until) {
-                    <div>
-                      {{ s.billing.overdue ? 'Venció' : 'Pagado hasta' }}
-                      {{ s.billing.until | date: 'dd/MM/yyyy HH:mm' }}
-                    </div>
-                  }
-                  @if (s.billing.next) {
-                    <div>
-                      Próximo cobro {{ s.billing.next | date: 'dd/MM/yyyy' }}
-                    </div>
-                  }
-                  <div>
-                    Cobros aprobados del mes · {{ money(s.billing.collected) }}
-                  </div>
-                </div>
-                <p>
-                  {{ s.business_type }} · {{ s.commune }}, {{ s.city }} ·
-                  {{ s.region }} · {{ s.public_phone }}
-                </p>
-                <p>
-                  Responsable: {{ s.auto_responsible_name || 'No informado' }} ·
-                  RUT: {{ s.auto_responsible_rut || 'No informado' }}
-                </p>
-                <p>
-                  Correo: {{ s.owner_email }} · Dirección:
-                  {{ s.auto_private.address }}
-                </p>
-                @if (s.auto_profile.link) {
-                  <a
-                    [href]="s.auto_profile.link"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    >Sitio o perfil del negocio</a
-                  >
+                  </td>
+                </tr>
+                @if (selected === s.id) {
+                  <tr>
+                    <td colspan="6">
+                      <div class="inside">
+                        @if (s.lastReview; as r) {
+                          <p>
+                            {{ methods[r.method] }} · {{ r.code }} ·
+                            {{ verificationStates[r.status] }}
+                            @if (
+                              r.status === 'esperando' || r.status === 'avisado'
+                            ) {
+                              · Vence
+                              {{ r.expiresAt | date: 'dd/MM/yyyy HH:mm' }}
+                            }
+                          </p>
+                        }
+                        @if (s.branches?.length) {
+                          <div>
+                            <strong
+                              >{{ activeBranches(s) }} sedes activas ·
+                              {{ s.member_count }} empleados</strong
+                            >
+                            @for (b of s.branches; track b.id) {
+                              <p>
+                                {{ b.name }}
+                                <button
+                                  class="button secondary"
+                                  (click)="moderate(s, b)"
+                                >
+                                  {{
+                                    b.suspended
+                                      ? 'Quitar suspensión'
+                                      : 'Suspender sede'
+                                  }}
+                                </button>
+                              </p>
+                            }
+                          </div>
+                        }
+                        <div class="billing">
+                          <strong
+                            >{{ s.billing.plan }} ·
+                            {{ money(s.billing.amount) }} al mes</strong
+                          >
+                          @if (s.billing.requested) {
+                            <div>
+                              {{ s.billing.requested }} ·
+                              {{ states[s.billing.status] || 'Sin confirmar' }}
+                              @if (s.billing.expired) {
+                                · Enlace caducado
+                              }
+                              @if (s.billing.review) {
+                                · En revisión
+                              }
+                            </div>
+                          }
+                          @if (s.billing.until) {
+                            <div>
+                              {{
+                                s.billing.overdue ? 'Venció' : 'Pagado hasta'
+                              }}
+                              {{ s.billing.until | date: 'dd/MM/yyyy HH:mm' }}
+                            </div>
+                          }
+                          @if (s.billing.next) {
+                            <div>
+                              Próximo cobro
+                              {{ s.billing.next | date: 'dd/MM/yyyy' }}
+                            </div>
+                          }
+                          <div>
+                            Cobros aprobados del mes ·
+                            {{ money(s.billing.collected) }}
+                          </div>
+                        </div>
+                        <p>
+                          {{ s.business_type }} · {{ s.commune }},
+                          {{ s.city }} · {{ s.region }} · {{ s.public_phone }}
+                        </p>
+                        <p>
+                          Responsable:
+                          {{ s.auto_responsible_name || 'No informado' }} · RUT:
+                          {{ s.auto_responsible_rut || 'No informado' }}
+                        </p>
+                        <p>
+                          Correo: {{ s.owner_email }} · Dirección:
+                          {{ s.auto_private.address }}
+                        </p>
+                        @if (s.auto_profile.link) {
+                          <a
+                            [href]="s.auto_profile.link"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >Sitio o perfil del negocio</a
+                          >
+                        }
+                        @if (!s.auto_email_verified_at && !s.auto_verified_at) {
+                          <p class="alert">
+                            Pendiente de verificar correo. No está publicado.
+                          </p>
+                        }
+                        <div class="actions">
+                          @if (
+                            s.auto_status === 'suspendido' ||
+                            s.auto_status === 'pausado'
+                          ) {
+                            <button
+                              class="button secondary"
+                              [disabled]="
+                                busy() ||
+                                (!s.auto_email_verified_at &&
+                                  !s.auto_verified_at)
+                              "
+                              (click)="changeStore(s, 'activo')"
+                            >
+                              Habilitar negocio
+                            </button>
+                            @if (
+                              !s.auto_email_verified_at && !s.auto_verified_at
+                            ) {
+                              <button
+                                class="button secondary"
+                                [disabled]="busy()"
+                                (click)="changeStore(s, 'pendiente_activacion')"
+                              >
+                                Desbloquear y esperar correo
+                              </button>
+                            }
+                          } @else {
+                            <button
+                              class="button secondary danger"
+                              [disabled]="busy()"
+                              (click)="changeStore(s, 'suspendido')"
+                            >
+                              Deshabilitar negocio
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
                 }
-                @if (!s.auto_email_verified_at && !s.auto_verified_at) {
-                  <p class="alert">
-                    Pendiente de verificar correo. No está publicado.
-                  </p>
-                }
-                <div class="actions">
-                  @if (
-                    s.auto_status === 'suspendido' ||
-                    s.auto_status === 'pausado'
-                  ) {
-                    <button
-                      class="button secondary"
-                      [disabled]="
-                        busy() ||
-                        (!s.auto_email_verified_at && !s.auto_verified_at)
-                      "
-                      (click)="changeStore(s, 'activo')"
-                    >
-                      Habilitar negocio
-                    </button>
-                    @if (!s.auto_email_verified_at && !s.auto_verified_at) {
-                      <button
-                        class="button secondary"
-                        [disabled]="busy()"
-                        (click)="changeStore(s, 'pendiente_activacion')"
-                      >
-                        Desbloquear y esperar correo
-                      </button>
-                    }
-                  } @else {
-                    <button
-                      class="button secondary danger"
-                      [disabled]="busy()"
-                      (click)="changeStore(s, 'suspendido')"
-                    >
-                      Deshabilitar negocio
-                    </button>
-                  }
-                </div>
-              </div>
-            </details>
-          </article>
-        } @empty {
-          <p class="empty">No hay negocios que coincidan con los filtros.</p>
-        }
+              } @empty {
+                <tr>
+                  <td colspan="6" class="empty">
+                    No hay negocios que coincidan con los filtros.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (results.length > size) {
+            <div class="barhead results">
+              <button
+                [disabled]="!page"
+                (click)="page = page - 1; selected = ''"
+              >
+                Anterior
+              </button>
+              Página {{ page + 1 }} de {{ ceil(results.length / size) }}
+              <button
+                [disabled]="(page + 1) * size >= results.length"
+                (click)="page = page + 1; selected = ''"
+              >
+                Siguiente
+              </button>
+            </div>
+          }
+        </section>
       }
       @if (tab === 'reports') {
         @for (report of d.reports; track report.id) {
@@ -591,7 +769,49 @@ type Month = { key: string; label: string; amount: number; count: number };
 export class AdminPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   data = signal<any>(null);
-  tab = 'stores';
+  tab = 'dashboard';
+  titles: Record<string, string> = {
+    dashboard: 'Resumen general',
+    stores: 'Directorio de negocios',
+    traffic: 'Visitas al sitio',
+    reports: 'Reportes y soporte',
+    verification: 'Verificación de negocios',
+  };
+  reviewCode = '';
+  review(code: string) {
+    this.notice.set('');
+    this.reviewCode = code;
+    window.scrollTo(0, 0);
+    this.tab = 'verification';
+  }
+  verificationStates = verificationStates;
+  methods = methods;
+  regions: string[] = [];
+  account = '';
+  verification = '';
+  plan = '';
+  kind = '';
+  region = '';
+  selected = '';
+  page = 0;
+  size = 20;
+  ceil = Math.ceil;
+  descending = false;
+  resetPage() {
+    this.page = 0;
+    this.selected = '';
+  }
+  clear() {
+    this.account =
+      this.verification =
+      this.plan =
+      this.region =
+      this.kind =
+      this.filter =
+      this.search =
+        '';
+    this.resetPage();
+  }
   traffic = signal<any>(null);
   trafficTime = signal<Date | null>(null);
   days = 7;
@@ -694,10 +914,17 @@ export class AdminPage extends AsyncPage implements OnInit {
     ['pausado', 'Pausados'],
     ['pendiente_activacion', 'Por activar'],
     ['desarmaduria', 'Desarmadurías'],
-    ['repuestera', 'Repuesteras'],['otros','Otros'],
+    ['repuestera', 'Repuesteras'],
+    ['otros', 'Otros'],
   ];
   choose(key: string) {
-    this.filter = this.filter === key ? '' : key;
+    this.clear();
+    if (this.plans.includes(key)) this.plan = key;
+    else if (this.categories.slice(7, 11).some((c) => c[0] === key))
+      this.account = key;
+    else this.filter = key;
+    this.tab = 'stores';
+    window.scrollTo(0, 0);
   }
   matches(s: any, key: string) {
     return (
@@ -711,16 +938,40 @@ export class AdminPage extends AsyncPage implements OnInit {
   count(key: string) {
     return this.data().stores.filter((s: any) => this.matches(s, key)).length;
   }
-  visible() {
-    const q = this.search.trim().toLowerCase();
-    return this.data().stores.filter(
+  normalize(value: string) {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[. +()-]/g, '');
+  }
+  visible(): any[] {
+    const q = this.normalize(this.search.trim());
+    const rows = this.data().stores.filter(
       (s: any) =>
+        (!this.account || s.auto_status === this.account) &&
+        (!this.plan || s.billing.plan === this.plan) &&
+        (!this.verification || s.verificationStatus === this.verification) &&
+        (!this.kind || s.business_type === this.kind) &&
+        (!this.region || s.region === this.region) &&
         this.matches(s, this.filter) &&
-        [s.business_name, s.owner_email, s.commune, s.city, s.region]
-          .join(' ')
-          .toLowerCase()
-          .includes(q),
+        (!q ||
+          this.normalize(
+            [
+              s.business_name,
+              s.owner_email,
+              s.commune,
+              s.city,
+              s.region,
+              s.auto_responsible_name,
+              s.auto_responsible_rut,
+              s.public_phone,
+              s.auto_profile.whatsapp,
+              s.lastReview?.code,
+            ].join('|'),
+          ).includes(q)),
     );
+    return this.descending ? rows.reverse() : rows;
   }
   total(field = 'amount', plan = '') {
     return this.data().stores.reduce(
@@ -738,7 +989,12 @@ export class AdminPage extends AsyncPage implements OnInit {
     if (typeof window !== 'undefined') void this.load();
   }
   async refresh() {
-    this.data.set(await this.client.request('/admin', 'GET', undefined, true));
+    const data = await this.client.request('/admin', 'GET', undefined, true);
+    this.data.set(data);
+    this.regions = Array.from(
+      new Set<string>(data.stores.map((s: any) => s.region).filter(Boolean)),
+    ).sort();
+    if (this.page * this.size >= this.visible().length) this.resetPage();
   }
   async load() {
     if (this.tab === 'traffic') return this.openTraffic();
@@ -765,6 +1021,11 @@ export class AdminPage extends AsyncPage implements OnInit {
       s.business_name +
         ' · ' +
         this.statusLabel(state) +
+        (state === 'suspendido'
+          ? '\nSe retirará la verificación y se ocultarán las publicaciones.'
+          : state === 'pendiente_activacion'
+            ? '\nDeberá confirmar el correo y completar la verificación.'
+            : '\nEl desbloqueo no concede la verificación.') +
         '\nEste cambio no modifica los cobros. Indica el motivo.',
     );
     if (!reason) return;

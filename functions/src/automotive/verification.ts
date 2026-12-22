@@ -73,6 +73,43 @@ function ready(s: any) {
     ['fachada', 'interior'].every((kind) => g.some((x: any) => x.kind === kind))
   );
 }
+function businessStatus(store: any, latest: any) {
+  return !store
+    ? undefined
+    : store.auto_status === 'suspendido'
+      ? 'suspendido'
+      : store.auto_verified_at
+        ? 'verificado'
+        : !ready(store)
+          ? 'incompleto'
+          : !latest || ['invalidado', 'verificado'].includes(latest.status)
+            ? 'sin_verificar'
+            : status(latest);
+}
+
+// Keep the directory compact. Review notes and evidence stay in the review panel.
+export async function directoryReviews(s: AutoService, actor: Actor) {
+  if (!actor.admin) return problem('ADMIN_REQUIRED', 'Acceso restringido.', 403);
+  const rows = (await s.pool.query(`
+    SELECT DISTINCT ON (store_id) store_id, id, status, method, expires_at
+    FROM findi.store_reviews ORDER BY store_id, created_at DESC
+  `)).rows;
+  const latest = new Map(rows.map(r => [r.store_id, r]));
+  const secret = rows.length ? await key(s, s.pool) : '';
+  return (store: any) => {
+    const r = latest.get(store.id);
+    return {
+      verificationStatus: businessStatus(store, r),
+      lastReview: r ? {
+        code: code(secret, r),
+        status: status(r),
+        method: r.method,
+        expiresAt: r.expires_at,
+      } : null,
+    };
+  };
+}
+
 export async function reviews(s: AutoService, a: Actor, admin = false) {
   if (admin && !a.admin)
     return problem('ADMIN_REQUIRED', 'Acceso restringido.', 403);
@@ -88,17 +125,7 @@ export async function reviews(s: AutoService, a: Actor, admin = false) {
   const secret = await key(s, s.pool);
   if (admin) await s.audit(a, 'view_verification_queue', 'businesses');
   const latest = rows[0];
-  const verificationStatus = !store
-    ? undefined
-    : store.auto_status === 'suspendido'
-      ? 'suspendido'
-      : store.auto_verified_at
-        ? 'verificado'
-        : !ready(store)
-          ? 'incompleto'
-          : !latest || ['invalidado', 'verificado'].includes(latest.status)
-            ? 'sin_verificar'
-            : status(latest);
+  const verificationStatus = businessStatus(store, latest);
   return {
     verificationStatus,
     verified: !!store?.auto_verified_at,
