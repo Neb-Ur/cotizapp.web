@@ -49,6 +49,9 @@ test("production preflight and CI require the compiled SSR smoke after building"
 });
 
 test("Firebase predeploy hooks retain bundle preservation and the Functions build", () => {
+  for (const file of ["scripts/deploy-local.mjs", ".github/workflows/firebase-mvp-ci.yml"]) {
+    assert.doesNotMatch(readFileSync(new URL(file, root), "utf8"), /PRESERVE_HOSTED_BUNDLES.*false/);
+  }
   const config = readJson("firebase.json");
   assert.ok(
     config.hosting.predeploy.includes(

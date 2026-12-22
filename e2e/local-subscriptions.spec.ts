@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-for (const mode of ['guest', 'account', 'both', 'card']) {
+for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
   const embedded = mode === 'card';
   const account = mode === 'account';
   test(
+    mode === 'navigation' ? 'navigation after login recovers from a missing route bundle' :
     embedded
       ? 'integrated subscription with mock tokenization'
       : `hosted subscription with simulated ${mode} return and verified payer email`,
@@ -139,6 +140,7 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
             store: { id: 'store' },
             verified: true,
           });
+        if (path === '/api/auto/stores') return ok([]);
         if (path === '/api/auto/inventory/statistics') {
           const totals = { views: 12, whatsapp: 4, calls: 2 };
           return ok({
@@ -234,6 +236,26 @@ for (const mode of ['guest', 'account', 'both', 'card']) {
         .getByLabel('Contraseña', { exact: true })
         .fill('local-fixture-only');
       await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+      if (mode === 'navigation') {
+        await expect(page.locator('.inventory-search')).toBeVisible();
+        const navigate = async (name: string) => {
+          const menu = page.getByRole('button', {name:'Abrir menú',exact:true});
+          if(await menu.isVisible()) await menu.click();
+          await page.locator('header, [role="dialog"]').getByRole('link', {name,exact:true}).filter({visible:true}).first().click();
+        };
+        let missed = false;
+        await page.route('**/chunk-*.js', async route => {
+          if (missed) return route.fallback();
+          missed = true;
+          await route.fulfill({status:404, body:'Missing module'});
+        });
+        await navigate('Negocios');
+        await expect(page.getByRole('heading', {name:'Estamos incorporando negocios'})).toBeVisible();
+        expect(missed).toBe(true);
+        await navigate('Mi negocio');
+        await expect(page.locator('.inventory-search')).toBeVisible();
+        return;
+      }
       if (account) {
         await expect(page.locator('.inventory-search')).toBeVisible();
         let resumeSession!: () => void, resumeData!: () => void;

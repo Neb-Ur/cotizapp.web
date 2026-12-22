@@ -26,7 +26,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  PRESERVE_HOSTED_BUNDLES: "false"
   NODE_VERSION: "22"
   FUNCTIONS_NODE_VERSION: "22"
   FIREBASE_PROJECT_ID: cotizapp-d71c8

@@ -334,7 +334,23 @@ export class AppComponent {
       } catch {}
     }
     this.router.events.subscribe((event) => {
-      if (event instanceof NavigationError && this.opening()) {
+      if (event instanceof NavigationError) {
+        if (typeof window !== 'undefined' && /dynamically imported module|importing a module script|loading chunk|module script failed/i.test(event.error?.message || '')) {
+          const target = new URL(event.url, window.location.href);
+          if (target.origin === window.location.origin) {
+            try {
+              const key = 'trovio.bundle-recovery';
+              if (Date.now() - Number(sessionStorage.getItem(key) || 0) > 60000) {
+                sessionStorage.setItem(key, String(Date.now()));
+                window.location.assign(target.href);
+                return;
+              }
+            } catch {
+              // Offer a manual retry if session storage is unavailable.
+            }
+          }
+        }
+        this.menu.set(false);
         this.opening.set(false);
         this.failedToOpen.set(true);
       }

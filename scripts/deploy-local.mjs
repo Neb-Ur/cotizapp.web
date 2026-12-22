@@ -35,7 +35,6 @@ const env = {
   REQUESTED_MP_CARD: args.includes("--mp-card") ? "true" : "",
   REQUESTED_MP_HOSTED: args.includes("--mp-hosted") ? "true" : "",
   REQUESTED_MP_WEBHOOK: args.includes("--mp-webhook") ? "true" : "",
-  PRESERVE_HOSTED_BUNDLES: "false",
   PRODUCTION_URL: "https://trovio.cl",
 };
 for (const key of Object.keys(env)) {

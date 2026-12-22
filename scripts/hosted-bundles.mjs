@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -9,7 +10,17 @@ import { dirname, join } from "node:path";
 
 const BUNDLE = /^(?:main|polyfills|styles|chunk)-[A-Za-z0-9_-]+\.(?:js|css)$/;
 const MANIFEST = "hosted-bundles.json";
-export async function preserveHostedBundles({ base, output }) {
+export async function preserveHostedBundles({
+  base,
+  output,
+  cookie,
+  recovery,
+}) {
+  const options = () => ({
+    redirect: "error",
+    headers: cookie ? { Cookie: cookie } : {},
+    signal: AbortSignal.timeout(45000),
+  });
   const queue = [];
   const seen = new Set();
   const enqueue = (name) => {
@@ -25,9 +36,7 @@ export async function preserveHostedBundles({ base, output }) {
       enqueue(match[1]);
   };
   const request = async (path, expectedStatus = 200) => {
-    const response = await fetch(`${base}${path}`, {
-      signal: AbortSignal.timeout(45000),
-    });
+    const response = await fetch(`${base}${path}`, options());
     if (response.status !== expectedStatus)
       throw new Error(
         `Cannot preserve hosted bundles: ${path} returned ${response.status}`,
@@ -36,9 +45,7 @@ export async function preserveHostedBundles({ base, output }) {
   };
   // Keep every previous generation, including files that no longer appear in
   // the latest page but can still be requested by an already-open browser tab.
-  const manifestResponse = await fetch(`${base}/${MANIFEST}`, {
-    signal: AbortSignal.timeout(45000),
-  });
+  const manifestResponse = await fetch(`${base}/${MANIFEST}`, options());
   if (manifestResponse.status === 200) {
     const manifest = await manifestResponse.json();
     if (manifest.version !== 1 || !Array.isArray(manifest.files))
@@ -51,6 +58,13 @@ export async function preserveHostedBundles({ base, output }) {
   collect(await request("/"));
   collect(await request("/ruta-no-existe-qa-trovio-404", 404));
   mkdirSync(output, { recursive: true });
+  // Restore versioned assets only, never old HTML, configuration or server code.
+  if (recovery) {
+    for (const name of readdirSync(recovery)) {
+      if (BUNDLE.test(name) && !existsSync(join(output, name)))
+        copyFileSync(join(recovery, name), join(output, name));
+    }
+  }
   readdirSync(output).forEach(enqueue);
   let retained = 0;
   for (let index = 0; index < queue.length; index++) {
