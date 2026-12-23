@@ -573,3 +573,29 @@ td small {
     grid-template-columns: 1.4fr 1fr 1.1fr 1fr;
   }
 }
+
+.support-alert, .support-tools, .support-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.support-alert {
+  justify-content: space-between;
+  background: #e5f7f1;
+  color: #005849;
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.support-tools {
+  align-items: end;
+  margin-bottom: 20px;
+  label:last-of-type { flex: 1 1 270px; min-width: 0; }
+}
+.support-message {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+  h2 { margin: 8px 0; }
+  p { white-space: pre-wrap; line-height: 1.55; }
+}

@@ -1,3 +1,4 @@
+import { supportTopics } from './support-topics.js';
 import { rankSearch } from './search-ranking.js';
 import { contractCopy, legalVersion } from './terms.js';
 import { verificationMail } from './resend.js';
@@ -59,6 +60,10 @@ type CatalogEntry = {
   name: string;
   make?: string;
 };
+// Legacy contact submissions also have no reporter. Authenticated reports
+// can carry a user-provided resource and must stay out of the support inbox.
+const supportFilter = "reporter_id IS NULL AND coalesce(data->>'resource','')='Soporte'";
+
 export class AutoService {
   constructor(
     public pool: pg.Pool,
@@ -309,9 +314,12 @@ export class AutoService {
   eligible(alias = 's') {
     return `${alias}.business_type IN ('desarmaduria','repuestera','otros') AND ${alias}.auto_status='activo' AND ${this.approved(alias)} AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
   }
+  private ratingSummary = `(SELECT json_build_object('total',count(*)::int,'average',round(avg(cr.stars),1))
+    FROM findi.customer_reviews cr WHERE cr.store_id=s.id AND cr.state='publicada') AS rating`;
   publicStore(s: any) {
     return {
       id: s.id,
+      rating: s.rating,
       name: s.business_name,
       logo:s.auto_profile?.gallery?.find((item:any)=>item.kind==='logo')?.url,
       demo: s.auto_profile?.demo === true,
@@ -334,7 +342,7 @@ export class AutoService {
   async stores(query: any = {}) {
     const rows = (
       await this.pool.query(
-        `SELECT s.* FROM findi.stores s WHERE ${this.eligible()} ORDER BY business_name,id`,
+        `SELECT s.*,${this.ratingSummary} FROM findi.stores s WHERE ${this.eligible()} ORDER BY business_name,id`,
       )
     ).rows;
     return rows
@@ -488,6 +496,7 @@ export class AutoService {
       (idsOnly
         ? 'p.id,p.name,p.donor_id'
         : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
+      ${this.ratingSummary},
       (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) AS promoted,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`);
     return `SELECT ${fields} FROM findi.auto_parts p
@@ -2522,6 +2531,9 @@ export class AutoService {
          count(*) FILTER (WHERE submitted_at IS NOT NULL AND used_at IS NULL AND status IN ('avisado','expirado'))::int AS "submissionAlerts"
          FROM findi.store_reviews`)),
       asOf: new Date(now).toISOString(),
+      pendingRatings: (await this.one(`SELECT count(*)::int AS total FROM findi.customer_reviews
+        WHERE state='pendiente' OR (state='publicada' AND appeal IS NOT NULL AND resolved_at IS NULL)`)).total,
+      support: await this.supportInbox(a, {summary:"1"}),
       series,
       stores: rows.map(({ contract, history, ...store }) => {
         const sub: Subscription | undefined = contract;
@@ -2577,7 +2589,7 @@ export class AutoService {
       }),
       reports: (
         await this.pool.query(
-          'SELECT * FROM findi.auto_reports ORDER BY created_at DESC LIMIT 100',
+          `SELECT * FROM findi.auto_reports WHERE NOT (${supportFilter}) ORDER BY created_at DESC LIMIT 100`,
         )
       ).rows,
     };
@@ -2665,25 +2677,66 @@ export class AutoService {
     return { received: true };
   }
   async support(input: any) {
-    requireFields(
-      text(input.name, 100) && text(input.message, 1200).length >= 10,
-      'Indica tu nombre y un mensaje de al menos diez caracteres.',
-    );
+    const topic = input.topic ?? supportTopics[0];
+    const message = typeof input.message === 'string' ? input.message.trim() : '';
+    requireFields(input.consentVersion === legalVersion,
+      'Autoriza el uso de los datos para responder tu solicitud.');
+    requireFields(supportTopics.includes(topic), 'Selecciona el motivo de tu consulta.');
+    requireFields(text(input.name, 100) && input.name.length <= 100 &&
+      text(message, 1200).length >= 10 && message.length <= 1200,
+      'Indica tu nombre y escribe entre 10 y 1.200 caracteres.');
+    requireFields(typeof input.email === 'string' && input.email.length <= 160,
+      'Revisa el correo de contacto.');
     const supportId = id(input.id);
-    await this.pool.query(
-      'INSERT INTO findi.auto_reports(id,data) VALUES($1,$2) ON CONFLICT(id) DO NOTHING',
-      [
-        supportId,
-        {
-          name: text(input.name, 100),
-          email: email(input.email),
-          message: text(input.message, 1200),
-          ...(input.consentVersion === legalVersion ? {consentVersion:legalVersion} : {}),
-          resource: input.kind==='part'?'Solicitud de repuesto':'Soporte',
-        },
-      ],
+    const data = {
+      name: text(input.name, 100),
+      email: email(input.email),
+      message,
+      topic,
+      consentVersion: legalVersion,
+      resource: input.kind === 'part' ? 'Solicitud de repuesto' : 'Soporte',
+    };
+    const saved = await this.one(
+      'INSERT INTO findi.auto_reports(id,data) VALUES($1,$2) ON CONFLICT(id) DO NOTHING RETURNING id',
+      [supportId, data],
     );
+    if (!saved && !await this.one(
+      'SELECT id FROM findi.auto_reports WHERE id=$1 AND reporter_id IS NULL AND data=$2::jsonb',
+      [supportId, data],
+    )) problem('SUPPORT_CONFLICT', 'Esta referencia ya se utilizó. Envía una nueva solicitud.', 409);
     return { reference: supportId.slice(0, 8).toUpperCase() };
+  }
+  async supportInbox(a: Actor, q: any) {
+    if (!a.admin) problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
+    const page = Number(q.page ?? 1);
+    const state = q.state ?? 'recibido';
+    requireFields(Number.isSafeInteger(page) && page > 0 && page <= 1000000 &&
+      ['recibido','resuelto'].includes(state));
+    const search = text(q.q, 100).toLowerCase();
+    const { pending } = await this.one(
+      `SELECT count(*)::int pending FROM findi.auto_reports WHERE ${supportFilter} AND state='recibido'`,
+    );
+    if (q.summary === '1') return { pending };
+    const rows = (await this.pool.query(
+      `SELECT id,data,state,created_at FROM findi.auto_reports
+       WHERE ${supportFilter} AND state=$1 AND ($2='' OR
+        strpos(lower(concat_ws(' ', left(id::text,8),data->>'name',data->>'email',data->>'topic')),$2)>0)
+       ORDER BY created_at DESC,id LIMIT 21 OFFSET $3`,
+      [state,search,(page-1)*20],
+    )).rows;
+    return { pending, items: rows.slice(0,20), more: rows.length>20 };
+  }
+  async changeSupport(a: Actor, key: string, state: string) {
+    if (!a.admin) problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
+    requireFields(['recibido','resuelto'].includes(state));
+    return this.tx(async c=>{
+      const row = await this.one(
+        `UPDATE findi.auto_reports SET state=$2 WHERE id=$1 AND ${supportFilter} AND state<>$2 RETURNING id`,
+        [id(key),state],c);
+      if (!row) problem('SUPPORT_CHANGED','La solicitud cambió o ya no está disponible. Actualiza la bandeja.',409);
+      await this.audit(a,state==='resuelto'?'resolve_support':'reopen_support',key,'',c);
+      return { saved:true };
+    });
   }
   async export(a: Actor) {
     return {

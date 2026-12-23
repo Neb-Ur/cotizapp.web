@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql"]:[]),
           ]
         : []),
     ],
@@ -1295,6 +1295,33 @@ const business = (extra = {}) => ({
 });
 import { photo, reviews, requestReview, decide } from "../lib/automotive/verification.js";
 import sharp from "sharp";
+import { ratings, submitRating, changeRating } from '../lib/automotive/customer-reviews.js';
+
+test('customer ratings protect evidence, moderate publication and resolve owner appeals',async context=>{
+  const {service,actors:{admin,buyer,vendor,other}}=await fixture(context);
+  const photo=(await sharp({create:{width:200,height:160,channels:3,background:'red'}}).jpeg().toBuffer()).toString('base64');
+  const input={photo,store:'store',stars:4,body:'La pieza llegó a tiempo y en buen estado.',experience:'Compra',confirmed:true};
+  const visible=()=>ratings(service,'public',{store:'store'});
+  await assert.rejects(submitRating(service,buyer,{...input,photo:''}));
+  await assert.rejects(submitRating(service,vendor,input));
+  const {id}=await submitRating(service,buyer,input);
+  await assert.rejects(submitRating(service,buyer,input));
+  assert.equal((await visible()).total,0);
+  assert.ok((await ratings(service,'admin',{},admin)).items[0].photo);
+  await assert.rejects(changeRating(service,buyer,id,{action:'approve'},true));
+  await changeRating(service,admin,id,{action:'approve',publishPhoto:true},true);
+  assert.equal((await visible()).items[0].photo,null);
+  const appeal={action:'appeal',reason:'La pieza corresponde a otro negocio.'};
+  await assert.rejects(changeRating(service,other,id,appeal));
+  await changeRating(service,vendor,id,appeal);
+  assert.equal((await ratings(service,'admin',{},admin)).items[0].appeal,appeal.reason);
+  assert.equal((await visible()).items[0].appeal,undefined);
+  assert.equal(Number((await visible()).average),4);
+  assert.equal((await service.stores()).find(store=>store.id==='store').rating.average,4);
+  await changeRating(service,admin,id,{action:'hide',reason:'Negocio equivocado.'},true);
+  assert.equal((await visible()).total,0);
+  assert.equal((await ratings(service,'seller',{},vendor)).items[0].decision,'Negocio equivocado.');
+});
 async function storePhotos(service, owner) {
   const data=await sharp({create:{width:640,height:480,channels:3,background:'white'}}).png().toBuffer();
   for(const k of ['portada','adicional','logo']) await photo(service,owner,k,randomUUID(),data,'image/png');
@@ -1680,7 +1707,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -4965,4 +4992,53 @@ test("Search rotation keeps pages stable, excludes own impressions and measures 
       (x) => !x.sponsored,
     ),
   );
+});
+
+test("Support inbox routes contact forms only to admins, preserves history and audits status changes", async t => {
+  const {service,query,actors}=await fixture(t);
+  const {legalVersion}=await import("../lib/automotive/terms.js");
+  const app=createAutoApp(service,async uid=>({uid,email:uid+"@example.test",email_verified:true}));
+  const server=app.listen(0,"127.0.0.1");
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  await new Promise(resolve=>server.once("listening",resolve));
+  const request=(path,token="",method="GET",data)=>fetch("http://127.0.0.1:"+server.address().port+"/api/auto/"+path,{
+    method,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(data)
+  });
+  const msg={id:randomUUID(),name:"Alicia",email:"ALICIA@example.test",topic:"Cuenta y acceso",
+    message:"Mi cuenta está bloqueada.\n¿Cómo recupero el acceso?",consentVersion:legalVersion};
+  const send=(override={})=>request("support","","POST",{...msg,...override});
+  assert.equal((await send({consentVersion:null})).status,400);
+  assert.equal((await send({kind:"part",consentVersion:null})).status,400);
+  assert.equal((await send({topic:"no válido"})).status,400);
+  assert.equal((await send({message:"hola"})).status,400);
+  const reference=msg.id.slice(0,8).toUpperCase();
+  for(let n=0;n<2;n++)assert.deepEqual((await (await send()).json()).data,{reference});
+  assert.equal((await send({name:"Cambio"})).status,409);
+  const inbox="admin/support";
+  const patch=(state,token="admin")=>request(inbox+"/"+msg.id,token,"PATCH",{state});
+  assert.equal((await request(inbox)).status,401);
+  assert.equal((await request(inbox,"buyer")).status,403);
+  assert.equal((await patch("resuelto","vendor")).status,403);
+  assert.equal((await patch("otro")).status,400);
+  await service.report(actors.buyer,{resource:"Soporte",message:"Reporte de una pieza"});
+  const overview=await service.adminOverview(actors.admin);
+  assert.equal(overview.support.pending,1);
+  assert.equal(overview.reports.length,1);
+  assert.equal(overview.reports[0].reporter_id,"buyer");
+  const list=async query=>(await (await request(inbox+query,"admin")).json()).data;
+  const result=await list("?q="+reference);
+  assert.equal(result.items.length,1);
+  assert.equal(result.items[0].data.message,msg.message);
+  assert.equal(result.items[0].data.email,"alicia@example.test");
+  assert.equal((await patch("resuelto")).status,200);
+  assert.equal((await patch("resuelto")).status,409);
+  assert.deepEqual(await list("?summary=1"),{pending:0});
+  assert.equal((await list("?state=resuelto")).items.length,1);
+  assert.equal((await patch("recibido")).status,200);
+  assert.equal((await query("SELECT * FROM findi.auto_audit WHERE resource=$1",[msg.id])).rows.length,2);
+  await query(`INSERT INTO findi.auto_reports(id,data)
+    SELECT gen_random_uuid(),'{"resource":"Soporte","message":"Antiguo"}'::jsonb FROM generate_series(1,105)`);
+  assert.equal((await list("")).more,true);
+  assert.equal((await list("?page=6")).items.length,6);
+  assert.equal((await list("?q=alicia")).items.length,1);
 });

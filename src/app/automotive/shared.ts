@@ -78,6 +78,7 @@ import { errorText, slug } from './client';
           [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
           >{{ part.store.name }}</a
         >
+        <p>@if(part.store.rating?.total){★ {{part.store.rating.average}} / 5 · {{part.store.rating.total}} reseña(s)}@else{Sin reseñas}</p>
         <p class="muted">
           {{ part.store.commune }}
           @if (part.store.city && part.store.city !== part.store.commune) {

@@ -1,3 +1,4 @@
+import { changeRating, ratings, submitRating } from './customer-reviews.js';
 import { accountMail } from './account-mail.js';
 import { photo, reviews, requestReview, decide } from './verification.js';
 import { legalVersion } from './terms.js';
@@ -218,6 +219,13 @@ export function createAutoApp(
         .catch(next);
     };
   router.use(limited('general', 1200));
+  router.get('/ratings',run(req=>ratings(service,'public',req.query)));
+  router.get('/ratings/mine',auth(),run((req,res)=>ratings(service,'mine',req.query,actor(res))));
+  router.get('/inventory/ratings',auth(),run((req,res)=>ratings(service,'seller',req.query,actor(res))));
+  router.get('/admin/ratings',auth(),admin,run((req,res)=>ratings(service,'admin',req.query,actor(res))));
+  router.post('/ratings',auth(),limited('rating',12),run((req,res)=>submitRating(service,actor(res),req.body??{})));
+  router.post('/ratings/:id',auth(),limited('rating-change',30),run((req,res)=>changeRating(service,actor(res),req.params.id,req.body??{})));
+  router.post('/admin/ratings/:id',auth(),admin,run((req,res)=>changeRating(service,actor(res),req.params.id,req.body??{},true)));
   router.get('/inventory/verification',auth(),run((_,res)=>reviews(service,actor(res))));
   router.post('/inventory/verification',auth(),limited('verify-business',12),run((req,res)=>requestReview(service,actor(res),req.body)));
   router.get('/admin/verifications',auth(),admin,run((_,res)=>reviews(service,actor(res),true)));
@@ -303,11 +311,15 @@ export function createAutoApp(
   router.post(
     '/support',
     limited('support', 8),
-    run((req) => {
-      if (req.body?.kind !== 'part')
-        requireFields(req.body?.consentVersion === legalVersion, 'Autoriza el uso de los datos para responder tu solicitud.');
-      return service.support(req.body);
-    }),
+    run((req) => service.support(req.body ?? {})),
+  );
+  router.get(
+    '/admin/support', auth(), admin,
+    run((req,res) => service.supportInbox(actor(res),req.query)),
+  );
+  router.patch(
+    '/admin/support/:id', auth(), admin,
+    run((req,res) => service.changeSupport(actor(res),req.params['id'],req.body?.state)),
   );
   router.get(
     '/account',

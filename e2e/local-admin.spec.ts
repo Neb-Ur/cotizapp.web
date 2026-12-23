@@ -34,6 +34,7 @@ test('admin dashboard filters and moderates businesses', async ({
     }) +
     '.';
   let state = 'activo';
+  let ticketState='recibido';
   await page.addInitScript(() => {
     localStorage.setItem('trovio.analytics', 'no');
     Object.assign(window, {
@@ -101,10 +102,24 @@ test('admin dashboard filters and moderates businesses', async ({
         ],
         parts: [{ name: 'Foco izquierdo', store: 'Local A', views: 17 }],
       });
+    if (path === '/api/auto/admin/support/abcd1234') {
+      expect(route.request().method()).toBe('PATCH');
+      ticketState=route.request().postDataJSON().state;
+      return ok({saved:true});
+    }
+    if (path === '/api/auto/admin/support'){
+      const filter=new URL(route.request().url()).searchParams;
+      const match=filter.get('state')===ticketState && (!filter.get('q')||filter.get('q')==='ABCD1234');
+      return ok({pending:ticketState==='recibido'?1:0,more:false,items:match?[{
+        id:'abcd1234',state:ticketState,created_at:new Date().toISOString(),
+        data:{topic:'Cuenta y acceso',message:'Necesito recuperar mi cuenta.',name:'Prueba local',email:'prueba@example.test'}
+      }]:[]});
+    }
     if (path === '/api/auto/admin')
       return ok({
         asOf: new Date().toISOString(),
         reports: [],
+        support:{pending:1},
         series: Array.from({ length: 12 }, (_, i) => ({
           key: String(i),
           label:
@@ -189,7 +204,17 @@ test('admin dashboard filters and moderates businesses', async ({
   await expect(page.getByRole('table')).toContainText('TRV-123456');
   await page.getByRole('button', { name: 'Ver solicitud TRV-123456' }).click();
   await expect(page.getByRole('searchbox')).toHaveValue('TRV-123456');
-  await page.getByRole('button', { name: 'Reportes y soporte' }).click();
+  await page.getByRole('button',{name:'Soporte (1)'}).click();
+  await expect(page.getByText('Necesito recuperar mi cuenta.')).toBeVisible();
+  await expect(page.getByRole('link',{name:'Responder por correo'})).toHaveAttribute('href',/^mailto:prueba@example.test.*ABCD1234$/);
+  await page.getByLabel('Buscar mensajes').fill('ABCD1234');
+  await page.getByLabel('Buscar mensajes').press('Enter');
+  await page.getByRole('button',{name:'Marcar resuelto'}).click();
+  await expect(page.getByRole('button',{name:'Soporte (0)'})).toBeVisible();
+  await page.getByLabel('Estado',{exact:true}).selectOption('resuelto');
+  await page.getByRole('button',{name:'Reabrir'}).click();
+  await expect(page.getByRole('button',{name:'Soporte (1)'})).toBeVisible();
+  await page.getByRole('button', { name: 'Reportes' }).click();
   await expect(page.getByText('Sin reportes pendientes.')).toBeVisible();
   await page.getByRole('button', { name: /^Negocios / }).click();
   await expect(page.getByLabel('Buscar negocio')).toHaveValue('trv123456');

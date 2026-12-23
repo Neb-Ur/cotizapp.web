@@ -121,7 +121,7 @@ export class AutoClient {
     secure = false,
   ): Promise<T> {
     // Optional analytics must not interrupt the visible product flow.
-    if (path === '/events' || path === '/traffic')
+    if (path === '/events' || path === '/traffic' || path.startsWith('/admin/support?'))
       return this.performRequest<T>(path, method, body, secure);
     const verb = method.toUpperCase();
     const reading = verb === 'GET' || verb === 'HEAD' || path.startsWith('/catalog?');

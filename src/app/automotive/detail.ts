@@ -7,11 +7,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AutoClient, slug } from './client';
 import { AsyncPage, PartCard } from './shared';
 import { StoreContact } from './store-contact';
+import { CustomerRatings } from './customer-ratings';
 import { A11yModule } from '@angular/cdk/a11y';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, PartCard, StoreContact, A11yModule],
+  imports: [CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
   template: `<section
     class="container section product-detail"
     [class.has-contact-bar]="kind === 'piezas' && store()?.phone"
@@ -372,6 +373,7 @@ import { A11yModule } from '@angular/cdk/a11y';
           }
         </div>
       }
+      @if (store(); as business) {<customer-ratings [store]="business.id" />}
       @if (kind !== 'piezas' && store()) {
         <store-contact
           [business]="store()"
@@ -569,6 +571,7 @@ export class DetailPage extends AsyncPage implements OnInit {
                 store.name
               }}</a>
             </h2>
+            <p>@if(store.rating?.total){★ {{store.rating.average}} / 5 · {{store.rating.total}} reseña(s)}@else{Sin reseñas}</p>
             <p>
               {{
                 store.type === 'repuestera'

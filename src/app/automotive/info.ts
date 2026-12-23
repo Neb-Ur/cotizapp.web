@@ -1,3 +1,4 @@
+import { supportTopics } from '../../../functions/src/automotive/support-topics';
 import { terms } from '../../../functions/src/automotive/terms';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -19,7 +20,7 @@ import { AsyncPage } from './shared';
           : mode === 'privacy'
             ? 'Privacidad y datos personales'
             : mode === 'contact'
-              ? 'Conversemos'
+              ? 'Soporte de Trovio'
               : 'Ayuda para encontrar repuestos'
       }}
     </h1>
@@ -155,6 +156,7 @@ import { AsyncPage } from './shared';
       </article>
     } @else if (mode === 'contact') {
       <p>
+        Tu mensaje llega directamente al equipo administrador. No necesitas una cuenta.
         Puedes solicitar cancelación, retracto, devolución, ayuda con la
         verificación o ejercer tus derechos sobre datos personales. Identifica
         el plan y la fecha si consultas por un cobro. Nunca envíes claves ni
@@ -197,7 +199,14 @@ import { AsyncPage } from './shared';
               maxlength="160"
               [(ngModel)]="value.email" /></label
           ><label
-            >¿En qué te ayudamos?<textarea
+            >Motivo de la consulta
+            <select name="topic" required [(ngModel)]="value.topic">
+              @for (topic of topics; track topic) {
+                <option [value]="topic">{{ topic }}</option>
+              }
+            </select>
+          </label>
+          <label>¿En qué te ayudamos?<textarea
               name="message"
               required
               minlength="10"
@@ -224,6 +233,7 @@ import { AsyncPage } from './shared';
       </form>
       <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
     } @else {
+      <a class="button secondary" routerLink="/contacto">Escribir a soporte</a>
       <article class="prose">
         <h2>¿Puedo buscar sin cuenta?</h2>
         <p>
@@ -304,7 +314,11 @@ export class InfoPage extends AsyncPage implements OnInit {
   print() {
     window.print();
   }
-  value = { id: uid(), name: '', email: '', message: '' };
+  readonly topics = supportTopics;
+  value = this.emptyForm();
+  private emptyForm() {
+    return { id: uid(), name: '', email: '', topic: String(supportTopics[0]), message: '' };
+  }
   ngOnInit() {
     this.mode = this.route.snapshot.data['mode'] || 'help';
   }
@@ -316,8 +330,8 @@ export class InfoPage extends AsyncPage implements OnInit {
         consentVersion: this.identity.privacyPolicyVersion,
       });
       this.supportConsent = false;
-      this.notice.set('Solicitud recibida. Referencia ' + result.reference);
-      this.value = { id: uid(), name: '', email: '', message: '' };
+      this.notice.set('Mensaje recibido por administración. Referencia ' + result.reference + '. Guárdala para consultar el estado de tu solicitud.');
+      this.value = this.emptyForm();
     });
   }
 }

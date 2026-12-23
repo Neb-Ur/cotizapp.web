@@ -538,6 +538,7 @@ test('terms and privacy are accessible and support requires permission', async (
     if(url.origin!==origin) return route.abort();
     if(url.pathname==='/api/auto/support'){
       expect(route.request().postDataJSON().consentVersion).toBe('2026-12-23.2');
+      expect(route.request().postDataJSON().topic).toBe('Cancelación, retracto o devolución');
       sent++;
       return route.fulfill({json:{ok:true,data:{reference:'SOPORTE1'}}});
     }
@@ -548,6 +549,7 @@ test('terms and privacy are accessible and support requires permission', async (
   await expect(page.getByRole('heading',{name:'Suscripción y cobro anticipado'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Imprimir o guardar como PDF'})).toBeVisible();
   await page.getByRole('link',{name:'Solicitar retracto, cancelar o presentar un reclamo'}).click();
+  await page.getByLabel('Motivo de la consulta').selectOption('Cancelación, retracto o devolución');
   await page.getByLabel('Tu nombre').fill('Prueba local');
   await page.getByLabel('Correo para responderte').fill('local@example.test');
   await page.getByLabel(/En qué te ayudamos/).fill('Quiero solicitar el retracto');

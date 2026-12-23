@@ -1,3 +1,4 @@
+import { CustomerRatings } from './customer-ratings';
 import { ProfileImages } from './verification';
 import { PasswordEye } from './password-eye';
 import { analyticsVersion } from './traffic-pages';
@@ -199,9 +200,10 @@ export class AccessPage extends AsyncPage implements OnInit {
 
 @Component({
   standalone: true,
-  imports: [ProfileImages, PasswordEye, CommonModule, FormsModule, RouterLink],
+  imports: [ProfileImages, PasswordEye, CommonModule, FormsModule, RouterLink, CustomerRatings],
   template: `<section class="container section narrow">
     <h1>Tu cuenta</h1>
+    @if(client.profile()?.accepted){<details><summary>Mis reseñas</summary><customer-ratings scope="mine" /></details>}
     @if (client.profile()?.verified && client.profile()?.accepted) {
       <details class="panel">
         <summary>Imagen de cuenta</summary>

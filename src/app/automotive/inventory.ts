@@ -1,3 +1,4 @@
+import { CustomerRatings } from './customer-ratings';
 import {StoreVerification} from './verification';
 import { PagePlaceholder } from './page-placeholder';
 import { TerritoryFields } from './territory-fields';
@@ -36,6 +37,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
 @Component({
   standalone: true,
   imports: [
+    CustomerRatings,
     TerritoryFields,
     CommonModule,
     FormsModule,
@@ -211,6 +213,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
       </p>
     }
     @if (data(); as d) {
+      <details><summary>Reseñas y apelaciones</summary><customer-ratings scope="seller" /></details>
       @if (d.store.status === 'pendiente_activacion') {
         <p class="alert">
           Verifica tu correo para iniciar la revisión comercial.

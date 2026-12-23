@@ -1,9 +1,10 @@
+import { CustomerRatings } from './customer-ratings';
 import { FormsModule } from '@angular/forms';
 import { states as verificationStates, methods } from './verification';
 import { ReviewPanel } from './review-panel';
 import { pageLabels } from './traffic-pages';
 import { storeStatusLabel } from './piece-fields';
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
@@ -12,7 +13,7 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ReviewPanel],
+  imports: [CommonModule, FormsModule, ReviewPanel, CustomerRatings],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <div class="section-heading">
@@ -25,7 +26,7 @@ type Month = { key: string; label: string; amount: number; count: number };
           <small
             >Actualizado
             {{
-              (tab === 'traffic' ? trafficTime() : report.asOf)
+              (tab === 'support' ? supportTime() : tab === 'traffic' ? trafficTime() : report.asOf)
                 | date: 'dd/MM/yyyy HH:mm'
             }}</small
           >
@@ -57,7 +58,11 @@ type Month = { key: string; label: string; amount: number; count: number };
         <button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
           Negocios ({{ d.stores.length }})</button
         ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'">
-          Reportes y soporte
+          Reportes
+        </button>
+        <button [class.active]="tab === 'ratings'" [disabled]="busy()" (click)="tab='ratings'">Reseñas ({{data()?.pendingRatings || 0}})</button>
+        <button [class.active]="tab === 'support'" [disabled]="busy()" (click)="openSupport()">
+          Soporte ({{ pendingSupport() }})
         </button>
         <button
           [class.active]="tab === 'traffic'"
@@ -202,6 +207,13 @@ type Month = { key: string; label: string; amount: number; count: number };
       }
 
       @if (tab === 'dashboard') {
+        <section class="support-alert" aria-live="polite">
+          <div>
+            <h2>Soporte</h2>
+            <span>{{ pendingSupport() }} {{ pendingSupport() === 1 ? 'mensaje pendiente' : 'mensajes pendientes' }}</span>
+          </div>
+          <button class="button secondary" [disabled]="busy()" (click)="openSupport()">Abrir bandeja</button>
+        </section>
         <div class="summary">
           <div>
             <span>Negocios</span><strong>{{ d.stores.length }}</strong
@@ -743,6 +755,47 @@ type Month = { key: string; label: string; amount: number; count: number };
           }
         </section>
       }
+      @if (tab === 'ratings') {<customer-ratings scope="admin" />}
+      @if (tab === 'support') {
+        <form class="support-tools" (ngSubmit)="filterSupport()">
+          <label>Estado
+            <select [(ngModel)]="supportState" name="state" (change)="filterSupport()" [disabled]="busy()">
+              <option value="recibido">Pendientes</option>
+              <option value="resuelto">Resueltos</option>
+            </select>
+          </label>
+          <label>Buscar mensajes
+            <input type="search" name="needle" [(ngModel)]="supportSearch" maxlength="100"
+              placeholder="Referencia, nombre, correo o motivo" />
+          </label>
+          <button class="button secondary" [disabled]="busy()">Buscar</button>
+        </form>
+        @if (inbox(); as box) {
+          @for (item of box.items; track item.id) {
+            <article class="panel support-message">
+              <small>Referencia {{ item.id.slice(0,8).toUpperCase() }} · {{ item.created_at | date:'dd/MM/yyyy HH:mm' }}</small>
+              <h2>{{ item.data.topic || 'Consulta general' }}</h2>
+              <div><b>{{ item.data.name }}</b> · {{ item.data.email }}</div>
+              <p>{{ item.data.message }}</p>
+              <div class="support-actions">
+                <a class="button secondary" [href]="replyUrl(item)">Responder por correo</a>
+                <button class="button secondary" [disabled]="busy()" (click)="changeTicket(item)">
+                  {{ item.state === 'resuelto' ? 'Reabrir' : 'Marcar resuelto' }}
+                </button>
+              </div>
+            </article>
+          } @empty {
+            <p class="empty">No hay mensajes para este filtro.</p>
+          }
+          @if (supportPage > 1 || box.more) {
+            <nav class="support-actions" aria-label="Páginas de soporte">
+              <button class="button secondary" [disabled]="busy() || supportPage===1" (click)="pageSupport(-1)">Anterior</button>
+              <span>Página {{ supportPage }}</span>
+              <button class="button secondary" [disabled]="busy() || !box.more" (click)="pageSupport(1)">Siguiente</button>
+            </nav>
+          }
+        }
+      }
       @if (tab === 'reports') {
         @for (report of d.reports; track report.id) {
           <article class="panel">
@@ -766,7 +819,7 @@ type Month = { key: string; label: string; amount: number; count: number };
     }
   </section>`,
 })
-export class AdminPage extends AsyncPage implements OnInit {
+export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   client = inject(AutoClient);
   data = signal<any>(null);
   tab = 'dashboard';
@@ -774,9 +827,71 @@ export class AdminPage extends AsyncPage implements OnInit {
     dashboard: 'Resumen general',
     stores: 'Directorio de negocios',
     traffic: 'Visitas al sitio',
-    reports: 'Reportes y soporte',
+    reports: 'Reportes',
+    support: 'Mensajes de soporte',
+    ratings: 'Reseñas de clientes',
     verification: 'Verificación de negocios',
   };
+  pendingSupport = signal(0);
+  supportTime = signal<Date | null>(null);
+  inbox = signal<any>(null);
+  supportPage = 1;
+  supportState = 'recibido';
+  supportSearch = '';
+  private supportQuery = '';
+  private timer?: number;
+  private supportVersion = 0;
+  ngOnDestroy() {
+    if (this.timer) window.clearInterval(this.timer);
+    this.supportVersion++;
+  }
+  replyUrl(item: any) {
+    return 'mailto:' + encodeURIComponent(item.data.email).replace('%40', '@') +
+      '?subject=' + encodeURIComponent('Trovio · Solicitud ' + item.id.slice(0,8).toUpperCase());
+  }
+  openSupport() {
+    this.tab = 'support';
+    this.supportState = 'recibido';
+    this.supportSearch = '';
+    this.filterSupport();
+  }
+  filterSupport() {
+    this.supportQuery = this.supportSearch.trim();
+    this.supportPage = 1;
+    this.pageSupport(0);
+  }
+  pageSupport(delta: number) {
+    this.supportPage += delta;
+    this.inbox.set(null);
+    void this.task(() => this.refreshSupport());
+  }
+  async refreshSupport() {
+    const version = ++this.supportVersion;
+    const full = this.tab === 'support';
+    const params = full ? new URLSearchParams({
+      state:this.supportState, q:this.supportQuery, page:String(this.supportPage)
+    }).toString() : 'summary=1';
+    const box = await this.client.request('/admin/support?'+params,'GET',undefined,true);
+    if (version !== this.supportVersion) return;
+    this.pendingSupport.set(box.pending);
+    if (full) {
+      if (!box.items.length && this.supportPage>1) {
+        this.supportPage--;
+        await this.refreshSupport();
+        return;
+      }
+      this.inbox.set(box);
+      this.supportTime.set(new Date());
+    }
+  }
+  changeTicket(item: any) {
+    void this.task(async () => {
+      const state = item.state === 'resuelto' ? 'recibido' : 'resuelto';
+      await this.client.request('/admin/support/'+item.id,'PATCH',{state},true);
+      await this.refreshSupport();
+      this.notice.set(state === 'resuelto' ? 'Solicitud resuelta.' : 'Solicitud reabierta.');
+    });
+  }
   reviewCode = '';
   review(code: string) {
     this.notice.set('');
@@ -986,17 +1101,26 @@ export class AdminPage extends AsyncPage implements OnInit {
 
   statusLabel = storeStatusLabel;
   ngOnInit() {
-    if (typeof window !== 'undefined') void this.load();
+    if (typeof window === 'undefined') return;
+    void this.load();
+    this.timer = window.setInterval(() => {
+      if (!document.hidden && this.data() && !this.busy() && ['dashboard','support'].includes(this.tab)) {
+        void this.refreshSupport().catch(() => { /* Keep last successful reading. */ });
+      }
+    },60000);
   }
   async refresh() {
     const data = await this.client.request('/admin', 'GET', undefined, true);
     this.data.set(data);
+    this.supportVersion++;
+    this.pendingSupport.set(data.support?.pending ?? 0);
     this.regions = Array.from(
       new Set<string>(data.stores.map((s: any) => s.region).filter(Boolean)),
     ).sort();
     if (this.page * this.size >= this.visible().length) this.resetPage();
   }
   async load() {
+    if (this.tab === 'support') return this.task(() => this.refreshSupport());
     if (this.tab === 'traffic') return this.openTraffic();
     await this.task(() => this.refresh());
   }

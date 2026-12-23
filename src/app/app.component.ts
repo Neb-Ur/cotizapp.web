@@ -77,6 +77,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         </svg>
         Negocios
       </a>
+      <a routerLink="/contacto" routerLinkActive="nav-current" ariaCurrentWhenActive="page">Soporte</a>
       @if (client.user()) {
         @if (client.profile()?.store) {
           <a routerLink="/mi-negocio">Mi negocio</a>
