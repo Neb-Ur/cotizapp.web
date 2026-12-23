@@ -31,7 +31,9 @@ import { errorText, slug } from './client';
       <span class="image-label">{{ condition(part.condition) }}</span></a
     >
     <div class="part-body">
-      @if (part.featured) {
+      @if (part.sponsored) {
+        <span class="pill">Patrocinado</span>
+      } @else if (part.featured) {
         <span class="pill">★ Destacado</span>
       }
       @if (part.store?.demo) {

@@ -65,3 +65,12 @@ export const BUSINESS = {
   team: true,
 } as const;
 export const entitlementPlans = [...SELLER_PLANS, BUSINESS];
+
+const rotationWeights = new Map([
+  ['crecimiento', 2],
+  ['profesional', 3],
+  ['business', 5],
+]);
+export function searchWeight(planId: string) {
+  return rotationWeights.get(planId) ?? 1;
+}

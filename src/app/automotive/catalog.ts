@@ -1,3 +1,4 @@
+import { analyticsVersion } from './traffic-pages';
 import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
 import { TerritoryFields } from './territory-fields';
 import { vehicleMakes, vehicleModels } from './piece-fields';
@@ -256,6 +257,19 @@ import { AsyncPage, PartCard } from './shared';
             <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
           </div>
         } @else {
+          <details class="muted" style="margin-bottom: 1rem">
+            <summary style="cursor:pointer">
+              ¿Cómo se ordenan los resultados?
+            </summary>
+            <p>
+              Primero buscamos códigos exactos y coincidencias en los datos de
+              la pieza. Entre resultados similares rotamos los negocios según su
+              plan y exposición reciente. Hasta cuatro de las primeras veinte
+              piezas pueden ser patrocinadas. Ordena por precio para quitar esa
+              prioridad.
+              <a routerLink="/terminos-condiciones">Ver condiciones</a>
+            </p>
+          </details>
           <div class="card-grid catalog-grid">
             @for (part of items(); track part.id) {
               <auto-part-card [part]="part" [compact]="true" />
@@ -263,7 +277,7 @@ import { AsyncPage, PartCard } from './shared';
           </div>
           <nav class="pagination" aria-label="Páginas de repuestos">
             @if (page > 1) {
-              <button class="button secondary" (click)="search(page - 1)">
+              <button class="button secondary" (click)="search(page - 1, true)">
                 Anterior
               </button>
             }
@@ -274,13 +288,13 @@ import { AsyncPage, PartCard } from './shared';
                 [attr.aria-current]="number === page ? 'page' : null"
                 [attr.aria-label]="'Página ' + number"
                 [disabled]="busy()"
-                (click)="search(number)"
+                (click)="search(number, true)"
               >
                 {{ number }}
               </button>
             }
             @if (hasMore()) {
-              <button class="button secondary" (click)="search(page + 1)">
+              <button class="button secondary" (click)="search(page + 1, true)">
                 Siguiente →
               </button>
             }
@@ -364,6 +378,34 @@ export class CatalogPage extends AsyncPage implements OnInit {
   donors = signal<any[]>([]);
   hasMore = signal(false);
   page = 1;
+  private rotation = '';
+  private newRotation() {
+    return (
+      Date.now() + '-' + crypto.getRandomValues(new Uint32Array(2)).join('-')
+    );
+  }
+  private async results(path: string, home: boolean) {
+    if (!home) {
+      try {
+        await this.client.ready();
+        const profile = this.client.profile();
+        if (
+          localStorage.getItem('trovio.analytics') === analyticsVersion &&
+          !profile?.admin &&
+          (!this.client.user() || profile) &&
+          !/bot|crawler|spider/i.test(navigator.userAgent)
+        ) {
+          return await this.client.request(path, 'POST', {
+            consent: analyticsVersion,
+            exclude: profile?.store?.id,
+          });
+        }
+      } catch {
+        /* A storage or analytics failure must not prevent searching. */
+      }
+    }
+    return this.client.request(path);
+  }
   maxYear = new Date().getFullYear() + 1;
   filters: any = {};
   slug = slug;
@@ -485,7 +527,13 @@ export class CatalogPage extends AsyncPage implements OnInit {
       ])
         this.filters[key] = params[key] ?? '';
       this.page = Number(params['page']) || 1;
-      if (typeof window !== 'undefined') void this.load();
+      if (typeof window !== 'undefined') {
+        this.rotation =
+          params['rotation'] ||
+          window.history.state?.searchRotation ||
+          this.newRotation();
+        void this.load();
+      }
     });
   }
   async load() {
@@ -497,20 +545,31 @@ export class CatalogPage extends AsyncPage implements OnInit {
       for (const [key, value] of Object.entries({
         ...this.filters,
         page: this.page,
+        rotation: this.rotation,
       }))
         if (value !== '' && value != null) query.set(key, String(value));
       const home =
-        this.route.snapshot.routeConfig?.path === '' &&
+        this.route.snapshot?.routeConfig?.path === '' &&
         this.page === 1 &&
         !Object.values(this.filters).some(Boolean);
       const [, result, promoted] = await Promise.all([
         this.client.loadConfig(true),
-        this.client.request('/catalog?' + query),
+        this.results('/catalog?' + query, home),
         home
-          ? this.client.request('/catalog?showcase=1').catch(() => null)
+          ? this.client
+              .request(
+                '/catalog?showcase=1&rotation=' +
+                  encodeURIComponent(this.rotation),
+              )
+              .catch(() => null)
           : null,
       ]);
       if (seq !== this.loadSequence) return;
+      this.rotation = result.rotation || this.rotation;
+      window.history.replaceState(
+        { ...window.history.state, searchRotation: this.rotation },
+        '',
+      );
       const highlights = promoted?.items?.filter((p: any) => p.featured) ?? [];
       this.showcase.set(highlights);
       this.items.set(
@@ -532,9 +591,13 @@ export class CatalogPage extends AsyncPage implements OnInit {
       if (seq === this.loadSequence) this.busy.set(false);
     }
   }
-  search(page: number) {
+  search(page: number, paginating = false) {
     void this.router.navigate(['/buscar'], {
-      queryParams: { ...this.filters, page },
+      queryParams: {
+        ...this.filters,
+        page,
+        rotation: paginating ? this.rotation : this.newRotation(),
+      },
     });
   }
   clear() {

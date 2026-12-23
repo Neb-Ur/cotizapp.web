@@ -75,7 +75,10 @@ for (const path of [
   const r = await get(path);
   assert.equal(r.status, 200, path);
   assert.match(r.body, /<app-root/);
-  if (path === "/terminos-condiciones") assert.match(r.body, /Suscripción y cobro anticipado/);
+  if (path === "/terminos-condiciones") {
+    assert.match(r.body, /Suscripción y cobro anticipado/);
+    assert.match(r.body, /Orden de búsqueda y patrocinio/);
+  }
   if (path === "/publicar-mi-negocio")
     assert.doesNotMatch(r.body, /<seller-plans|Planes para vendedores/);
   assert.ok(r.body.includes(`href="${canonical}${path}"`), path + " canonical");
@@ -160,7 +163,11 @@ const retired = await get("/api/auto/invitation?token=retired");
 assert.equal(retired.status, 410);
 const catalog = await get("/api/auto/catalog");
 assert.equal(catalog.status, 200);
-const items = JSON.parse(catalog.body).data.items;
+const {items,rotation} = JSON.parse(catalog.body).data;
+assert.match(rotation,/^\d{13}-[a-f0-9-]+$/);
+assert.ok(items.filter(p=>p.sponsored).length<=4);
+assert.ok(items.every((p,i)=>typeof p.sponsored==="boolean" && (!p.sponsored || (p.featured && i<20))));
+assert.ok(featured.every(p=>p.sponsored===true));
 assert.ok(Array.isArray(items));
 assert.ok(!options.sellerPlans.some(p=>p.id==='business'&&p.available));
 for(const p of items){

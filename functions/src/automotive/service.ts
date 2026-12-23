@@ -1,3 +1,4 @@
+import { rankSearch } from './search-ranking.js';
 import { contractCopy, legalVersion } from './terms.js';
 import { verificationMail } from './resend.js';
 import { directoryReviews, invalidate } from './verification.js';
@@ -468,7 +469,7 @@ export class AutoService {
           : null,
     };
   }
-  partSelect(idsOnly = false, filter = 'true') {
+  partSelect(idsOnly = false, filter = 'true', projection?: string) {
     const benefits = entitlementPlans
       .map(
         (plan) =>
@@ -482,11 +483,13 @@ export class AutoService {
            WHERE o.part_id=p.id AND o.store_id=p.store_id AND o.state='publicado' AND o.stock>0
            AND br.status='active' AND NOT br.suspended AND (br.is_primary OR b.plan_id='business')
         ) x WHERE ${filter}`;
-    const fields = idsOnly
-      ? 'p.id,p.name,p.donor_id'
-      : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
+    const fields =
+      projection ??
+      (idsOnly
+        ? 'p.id,p.name,p.donor_id'
+        : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
       (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) AS promoted,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`;
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`);
     return `SELECT ${fields} FROM findi.auto_parts p
       LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id
       JOIN findi.stores s ON s.id=p.store_id
@@ -506,7 +509,7 @@ export class AutoService {
       WHERE ${this.eligible()} AND NOT p.globally_blocked AND (loc.locations IS NOT NULL OR (p.state='publicado' AND p.stock=0 AND EXISTS(SELECT FROM findi.auto_branches main WHERE main.store_id=p.store_id AND main.is_primary AND NOT main.suspended))) AND (rank.feature_order IS NULL OR
         (b.active_limit IS NULL OR CASE WHEN b.feature_limit>0 THEN rank.feature_order ELSE rank.recent_order END<=b.active_limit))`;
   }
-  async catalog(q: any = {}) {
+  async catalog(q: any = {}, measure?: { exclude: string }) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
     requireFields(Number.isInteger(page), 'Revisa la página.');
     const modelAliases = q.model
@@ -575,16 +578,78 @@ export class AutoService {
       !q.minPrice || !q.maxPrice || Number(q.minPrice) <= Number(q.maxPrice),
       'El precio mínimo no puede superar al máximo.',
     );
-    sql = this.partSelect(false, filters.join(' AND ') || 'true') + sql;
-    if (q.showcase === '1') {
-      sql +=
-        " AND b.homepage AND p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit) ORDER BY md5(p.id::text || floor(extract(epoch from now())/3600)::text),p.id";
-    } else if (q.sort === 'price' || q.sort === 'price_desc')
+    const showcase = q.showcase === '1';
+    if (showcase)
+      sql += " AND b.homepage AND p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)";
+    const conditions = sql;
+    const filter = filters.join(' AND ') || 'true';
+    sql = this.partSelect(false, filter) + conditions;
+    const offset = showcase ? 0 : (page - 1) * 24;
+    let sponsored = new Set<string>();
+    let more = false;
+    const ranked =
+      showcase || (q.sort !== 'price' && q.sort !== 'price_desc');
+    const now = Date.now();
+    const stamp = Number(String(q.rotation ?? '').split('-')[0]);
+    const rotation =
+      /^\d{13}-[a-f0-9-]{1,40}$/.test(q.rotation) &&
+      stamp <= now &&
+      stamp > now - 86400000
+        ? String(q.rotation)
+        : q.rotation
+          ? now + '-' + randomUUID()
+          : String(Math.floor(now / 3600000) * 3600000) + '-0';
+    if (!ranked)
       sql += ` ORDER BY loc.price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,p.id`;
     else {
-      params.push(text(q.q, 80));
-      const exact = `lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=lower(regexp_replace($${params.length}::text,'[^a-zA-Z0-9]','','g'))`;
-      sql += ` ORDER BY (${exact} AND p.part_number<>'') DESC,promoted DESC,p.confirmed_at DESC,p.id`;
+      const baseCount = params.length;
+      const bind = (value: unknown) => {
+        params.push(value);
+        return '$' + params.length;
+      };
+      const code = normalize(q.q).replace(/[^a-z0-9]/g, '');
+      const exact = code
+        ? `lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=${bind(code)}`
+        : 'false';
+      const fields = normalizeSql(
+        "concat_ws(' ',p.name,p.part_number,p.vehicle_make,p.vehicle_model,p.vehicle_year)",
+      );
+      const direct =
+        terms
+          .map(
+            (term) =>
+              `strpos(replace(${fields},'farol','foco'),${bind(term)})>0`,
+          )
+          .join(' AND ') || 'true';
+      const seed = bind(rotation);
+      const visible =
+        this.partSelect(
+          false,
+          filter,
+          `p.id,p.store_id,b.plan_id plan,
+        CASE WHEN ${exact} THEN 0 WHEN ${direct} THEN 1 ELSE 2 END tier,
+        (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) promoted`,
+        ) + conditions;
+      const day = bind(new Date(Number(rotation.split('-')[0])));
+      const limit = offset + 25;
+      // Only transfer narrow candidates. Load offers and photos for the final page.
+      const candidates = await this.pool.query(
+        `WITH visible AS (${visible}), ordered AS (
+        SELECT *,row_number() OVER(PARTITION BY store_id,tier ORDER BY promoted DESC,md5(id::text||${seed}::text),id) AS n FROM visible
+      ), exposure AS (
+        SELECT store_id,sum(appearances)::int seen,sum(sponsored)::int ads FROM findi.auto_branch_daily
+        WHERE appearances>0 AND day >= (${day}::timestamptz AT TIME ZONE 'America/Santiago')::date-7
+        AND day < (${day}::timestamptz AT TIME ZONE 'America/Santiago')::date GROUP BY store_id
+      ) SELECT id,store_id,tier,plan,promoted,coalesce(seen,0) seen,coalesce(ads,0) ads
+        FROM ordered LEFT JOIN exposure USING(store_id) WHERE n<=${bind(limit)} ORDER BY store_id,tier,n`,
+        params,
+      );
+      const result = rankSearch(candidates.rows, rotation, limit);
+      more = result.ids.length > offset + 24;
+      sponsored = result.sponsored;
+      params.length = baseCount;
+      const ids = bind(result.ids.slice(offset, offset + 24));
+      sql += ` AND p.id=ANY(${ids}::uuid[]) ORDER BY array_position(${ids}::uuid[],p.id)`;
     }
     if (q.showcase === '1') {
       const rows = (await this.pool.query(sql + ' LIMIT 4', params)).rows;
@@ -593,6 +658,7 @@ export class AutoService {
           rows.map((p) =>
             this.publicPart({ ...p, id: p.id }).then((x) => ({
               ...x,
+              sponsored: true,
               store: { ...x.store, id: p.business_id },
             })),
           ),
@@ -602,20 +668,49 @@ export class AutoService {
         hasMore: false,
       };
     }
-    params.push((page - 1) * 24);
-    sql += ` LIMIT 25 OFFSET $${params.length}`;
+    if (!ranked) {
+      params.push(offset);
+      sql += ` LIMIT 25 OFFSET $${params.length}`;
+    }
     const rows = (await this.pool.query(sql, params)).rows;
     const parts = await Promise.all(
       rows.slice(0, 24).map((p) =>
         this.publicPart({ ...p, id: p.id }, this.pool).then((x) => ({
           ...x,
           store: { ...x.store, id: p.business_id },
+          sponsored: !!p.promoted && sponsored.has(p.id),
           match: q.year || q.make || q.model ? 'referencia' : null,
         })),
       ),
     );
     const donors = await this.donors(q, modelAliases);
-    return { items: parts, hasMore: rows.length > 24, page, donors };
+    if (measure && parts.length) {
+      const records = parts
+        .map((p, i) => ({
+          id: p.id,
+          pos: offset + i + 1,
+          ad: Number(p.sponsored),
+        }))
+        .filter((_, i) => parts[i].store.id !== measure.exclude);
+      if (records.length)
+        await this.pool
+          .query(
+            `INSERT INTO findi.auto_branch_daily AS d(day,store_id,part_id,views,calls,whatsapp,appearances,position_sum,sponsored)
+        SELECT (now() AT TIME ZONE 'America/Santiago')::date,p.store_id,p.id,0,0,0,1,r.pos,r.ad
+        FROM jsonb_to_recordset($1::jsonb) AS r(id uuid,pos int,ad int) JOIN findi.auto_parts p ON p.id=r.id ORDER BY p.id
+        ON CONFLICT(store_id,branch_id,day,part_id) DO UPDATE SET appearances=d.appearances+1,
+        position_sum=d.position_sum+excluded.position_sum,sponsored=d.sponsored+excluded.sponsored`,
+            [JSON.stringify(records)],
+          )
+          .catch(() => console.warn('SEARCH_METRICS_UNAVAILABLE'));
+    }
+    return {
+      items: parts,
+      hasMore: more || rows.length > 24,
+      page,
+      donors,
+      rotation,
+    };
   }
   async donors(q: any = {}, resolvedModelAliases?: string[]) {
     const modelAliases =
@@ -1497,12 +1592,19 @@ export class AutoService {
     const result = await this.pool.query(
       `
       WITH dates AS (SELECT (now() AT TIME ZONE 'America/Santiago')::date AS today)
-      SELECT p.id,p.name,today-d.day AS age,sum(d.views)::int views,sum(d.calls)::int calls,sum(d.whatsapp)::int whatsapp
+      SELECT p.id,p.name,today-d.day AS age,sum(d.views)::int views,sum(d.calls)::int calls,sum(d.whatsapp)::int whatsapp,sum(d.appearances)::int appearances,sum(d.sponsored)::int sponsored,sum(d.position_sum)::float8 positions
       FROM findi.auto_branch_daily d JOIN findi.auto_parts p ON p.id=d.part_id CROSS JOIN dates
       WHERE d.store_id=$1 AND d.day>=today-($2::int-1) AND d.day<today+1 GROUP BY p.id,today,d.day`,
       [store.id, days],
     );
-    const empty = () => ({ views: 0, calls: 0, whatsapp: 0 });
+    const empty = () => ({
+      views: 0,
+      calls: 0,
+      whatsapp: 0,
+      appearances: 0,
+      sponsored: 0,
+      positions: 0,
+    });
     const totals = empty();
     const daily = Array.from({ length: days }, (_, i) => ({
       ago: days - i - 1,
@@ -1518,7 +1620,14 @@ export class AutoService {
         name: row.name,
         ...empty(),
       };
-      for (const key of ['views', 'calls', 'whatsapp'] as const) {
+      for (const key of [
+        'views',
+        'calls',
+        'whatsapp',
+        'appearances',
+        'sponsored',
+        'positions',
+      ] as const) {
         totals[key] += row[key];
         daily[days - 1 - row.age][key] += row[key];
         part[key] += row[key];

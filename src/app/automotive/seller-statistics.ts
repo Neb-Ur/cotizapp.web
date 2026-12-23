@@ -2,7 +2,14 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
 
-type Counts = { views: number; whatsapp: number; calls: number };
+type Counts = {
+  appearances: number;
+  positions: number;
+  sponsored: number;
+  views: number;
+  whatsapp: number;
+  calls: number;
+};
 type Stats = {
   today: string;
   days: number;
@@ -93,6 +100,9 @@ type Stats = {
       .totals div:nth-child(2) {
         background: #e5f7f1;
         color: #006452;
+      }
+      .totals div:last-child {
+        grid-column: 1 / -1;
       }
       .totals svg {
         width: 21px;
@@ -339,8 +349,19 @@ type Stats = {
             <path d="M3 21l1-5a9 9 0 1 1 4 4ZM8 10h8M8 14h5" /></svg
           >WhatsApp<strong>{{ s.totals.whatsapp }}</strong>
         </div>
+        <div>
+          Apariciones en búsquedas<strong>{{
+            s.totals.appearances || 0
+          }}</strong>
+        </div>
+        <div>
+          Posición promedio<strong>{{ average(s.totals) }}</strong>
+        </div>
+        <div>
+          Apariciones patrocinadas<strong>{{ s.totals.sponsored || 0 }}</strong>
+        </div>
       </div>
-      @if (!s.totals.views && !s.totals.whatsapp) {
+      @if (!s.totals.views && !s.totals.whatsapp && !s.totals.appearances) {
         <div class="empty">
           <svg
             width="36"
@@ -423,6 +444,9 @@ type Stats = {
               <thead>
                 <tr>
                   <th>Pieza</th>
+                  <th>Apariciones</th>
+                  <th>Posición media</th>
+                  <th>Patrocinadas</th>
                   <th>Visitas</th>
                   <th>WhatsApp</th>
                 </tr>
@@ -431,6 +455,9 @@ type Stats = {
                 @for (p of s.parts; track p.id) {
                   <tr>
                     <td>{{ p.name }}</td>
+                    <td data-label="Apariciones">{{ p.appearances || 0 }}</td>
+                    <td data-label="Posición media">{{ average(p) }}</td>
+                    <td data-label="Patrocinadas">{{ p.sponsored || 0 }}</td>
                     <td data-label="Visitas">{{ p.views }}</td>
                     <td data-label="WhatsApp">{{ p.whatsapp }}</td>
                   </tr>
@@ -448,10 +475,14 @@ type Stats = {
         </p>
       }
       <details class="metric-help">
-        <summary>Cómo se miden las visitas y los clics</summary>
+        <summary>Cómo se miden las apariciones, visitas y clics</summary>
         <p class="muted">
-          Solo se incluye actividad con permiso de analítica. Un clic en
-          WhatsApp no confirma una venta.
+          Solo se incluye actividad con permiso de analítica. Una aparición se
+          cuenta cuando la pieza se entrega en una página de búsqueda, aunque el
+          usuario no se desplace hasta ella. La posición se cuenta desde 1 e
+          incluye páginas anteriores. Las patrocinadas son apariciones en
+          espacios reservados para destacados. Un clic en WhatsApp no confirma
+          una venta.
         </p>
       </details>
     }
@@ -485,9 +516,16 @@ export class SellerStatistics extends AsyncPage implements OnInit {
         1,
         ...(s.daily ?? []).map((d) => Math.max(d.views, d.whatsapp)),
       );
-      s.parts = s.parts?.filter((p) => p.views || p.whatsapp);
+      s.parts = s.parts?.filter((p) => p.views || p.whatsapp || p.appearances);
       this.stats.set(s);
     });
+  }
+  average(counts: Counts) {
+    return counts.appearances
+      ? (counts.positions / counts.appearances).toLocaleString('es-CL', {
+          maximumFractionDigits: 1,
+        })
+      : '—';
   }
   date(ago: number) {
     const d = new Date(this.today - ago * 86400000);

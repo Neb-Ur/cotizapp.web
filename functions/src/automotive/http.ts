@@ -270,6 +270,16 @@ export function createAutoApp(
       };
     }),
   );
+  router.post(
+    '/catalog',
+    limited('search', 300),
+    run((req) => {
+      requireFields(req.body?.consent === 'visits-v1');
+      return service.catalog(req.query, {
+        exclude: String(req.body.exclude ?? ''),
+      });
+    }),
+  );
   router.get(
     '/catalog',
     run((req) => service.catalog(req.query)),

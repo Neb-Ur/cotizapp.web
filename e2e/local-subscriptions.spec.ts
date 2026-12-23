@@ -142,7 +142,7 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
           });
         if (path === '/api/auto/stores') return ok([]);
         if (path === '/api/auto/inventory/statistics') {
-          const totals = { views: 12, whatsapp: 4, calls: 2 };
+          const totals = { views: 12, whatsapp: 4, calls: 2, appearances:40, positions:130, sponsored:8 };
           return ok({
             today: '2026-12-20',
             days: verified ? 30 : 7,
@@ -394,7 +394,7 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
         {
           planId: 'crecimiento',
           monthlyClp: 1000,
-          recurringConsent: true, termsVersion:'2026-12-23.1',
+          recurringConsent: true, termsVersion:'2026-12-23.2',
           ...(mode==='both'?{}:{beforeVerification:true}),
           ...(embedded ? { token: 'fixture-generated-token' } : {}),
         },
@@ -412,7 +412,8 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
         account ? 'Últimos 30 días' : 'Últimos 7 días',
       );
       await expect(stats).not.toContainText(/llama/i);
-      await expect(stats.locator('.totals > div')).toHaveCount(2);
+      await expect(stats.locator('.totals > div')).toHaveCount(5);
+      await expect(stats.locator('.totals strong')).toHaveText(['12','4','40','3,3','8']);
       await expect(stats.locator('.bars button')).toHaveCount(account ? 7 : 0);
       await expect(stats.locator('tbody tr')).toHaveCount(account ? 1 : 0);
       expect(
@@ -536,7 +537,7 @@ test('terms and privacy are accessible and support requires permission', async (
     const url=new URL(route.request().url());
     if(url.origin!==origin) return route.abort();
     if(url.pathname==='/api/auto/support'){
-      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-23.1');
+      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-23.2');
       sent++;
       return route.fulfill({json:{ok:true,data:{reference:'SOPORTE1'}}});
     }

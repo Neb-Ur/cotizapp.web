@@ -62,16 +62,16 @@ async function setup() {
     const migrations = [
       ...HISTORICAL_MIGRATIONS,
       ...(await readdir("../sql/findi"))
-        .filter((x) => /^(02[5-9]|03[0-9]|04[012])-/.test(x))
+        .filter((x) => /^(02[5-9]|03[0-9]|04[0123])-/.test(x))
         .sort(),
     ];
-    assert.equal(migrations.length, 41);
+    assert.equal(migrations.length, 42);
     await applySchemaMigrations(c, { migrations });
     assert.equal(
       (await applySchemaMigrations(c, { migrations })).skipped.length,
-      41,
+      42,
     );
-    console.log("41 migration checksums verified");
+    console.log("42 migration checksums verified");
   } finally {
     c.release();
   }
@@ -718,6 +718,34 @@ try {
     visit(plan.Plan);
     console.log("Catalog 10k",count,"branches",plan['Execution Time'],'ms',plan.Plan['Shared Hit Blocks'],'hits',Buffer.byteLength(JSON.stringify(rows)),'bytes for 25 rows',Math.max(0,...sortSizes),'kB largest sort');
   }
+  await sql("ROLLBACK");
+  await sql("BEGIN");
+  await sql(`INSERT INTO findi.users(id,role,name,email,auto_terms_version,auto_terms_at)
+    SELECT 'shop'||i,'comprador','shop'||i,'shop'||i||'@example.test',$1,now() FROM generate_series(1,20) i`,[TERMS_VERSION]);
+  await sql(`INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,public_phone,auto_status,auto_verified_at,auto_agreement_version,auto_profile,auto_private)
+    SELECT 'shop'||i,'shop'||i,'shop'||i,'desarmaduria','Santiago','56912345678','activo',now(),$1,
+      '{"verificationMethod":"video"}','{"subscription":{"planId":"business","paidUntil":"2099-01-01"}}'
+    FROM generate_series(1,20) i`,[TERMS_VERSION]);
+  await sql(`INSERT INTO findi.store_reviews(id,store_id,method,code_hash,expires_at,status,reviewed_at,reviewed_by,used_at)
+    SELECT gen_random_uuid(),id,'video',id,now(),'verificado',auto_verified_at,'operator',auto_verified_at
+    FROM findi.stores WHERE id LIKE 'shop%';
+    INSERT INTO findi.auto_parts(id,store_id,name,system,price,stock,condition,availability,vehicle_make,vehicle_model,vehicle_year,featured_at)
+    SELECT gen_random_uuid(),'shop'||i,'Motor','Motor',n,1,'buen_estado','disponible','Chevrolet','Sail',2014,
+      CASE WHEN n<=40 THEN now() END
+    FROM generate_series(1,20)i CROSS JOIN LATERAL generate_series(1,CASE WHEN i=1 THEN 5000 ELSE 100 END)n;
+    ANALYZE findi.auto_parts; ANALYZE findi.auto_part_offers;`);
+  const catalog=new AutoService(observer);
+  const opts={q:"Motor Chevrolet Sail", rotation:(Date.now()-1000)+"-ab"};
+  const first=await catalog.catalog(opts,{exclude:""});
+  assert.equal(new Set(first.items.slice(0,20).map(p=>p.store.id)).size,20);
+  assert.equal(first.items.filter(p=>p.sponsored).length,4);
+  const next=await catalog.catalog({...opts,page:2});
+  assert.equal(new Set([...first.items,...next.items].map(p=>p.id)).size,48);
+  assert.deepEqual((await catalog.catalog(opts)).items,first.items);
+  const showcase=await catalog.catalog({...opts,showcase:"1"});
+  assert.equal(new Set(showcase.items.map(p=>p.store.id)).size,4);
+  assert.equal((await sql("SELECT sum(appearances)::int n FROM findi.auto_branch_daily")).rows[0].n,24);
+  console.log("PASS 20 paid sellers, 6900 parts, sponsored slots, anonymous metrics and stable pagination");
   await sql("ROLLBACK");
   await sql("UPDATE findi.stores SET auto_private='{}' WHERE id='store'");
   for (const [name, check] of cases) {

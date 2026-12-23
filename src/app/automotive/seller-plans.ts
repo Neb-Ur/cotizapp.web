@@ -1,3 +1,4 @@
+import { searchWeight } from '../../../functions/src/automotive/seller-plans';
 import {
   HostListener,
   Component,
@@ -247,6 +248,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
               @if (plan.featuredLimit) {
                 <li>{{ plan.featuredLimit }} destacados</li>
               }
+              <li>Peso en la rotación de búsqueda · {{ searchWeight(plan.id) }} (sin posición garantizada)</li>
               @if (plan.homepage) {
                 <li>Rotación en portada</li>
               }
@@ -285,6 +287,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
   `,
 })
 export class SellerPlans {
+  readonly searchWeight = searchWeight;
   @Input({ required: true }) plans: readonly SellerPlan[] = [];
   @Input() unverified = false;
   @Input() disabled = false;

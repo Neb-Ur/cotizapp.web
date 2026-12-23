@@ -258,7 +258,9 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                 {{ d.sellerPlan.featuredLimit }} destacados</strong
               >
             </summary>
-            Usa el menú ⋯ de una pieza disponible para destacarla en búsquedas.
+            Usa el menú ⋯ de una pieza disponible para destacarla. Los destacados
+            participan en la rotación de hasta cuatro espacios patrocinados entre
+            los primeros veinte resultados relevantes.
             @if (d.sellerPlan.homepage) {
               Tus destacados también rotan en la portada.
             }

@@ -124,7 +124,7 @@ export class AutoClient {
     if (path === '/events' || path === '/traffic')
       return this.performRequest<T>(path, method, body, secure);
     const verb = method.toUpperCase();
-    const reading = verb === 'GET' || verb === 'HEAD';
+    const reading = verb === 'GET' || verb === 'HEAD' || path.startsWith('/catalog?');
     const label = reading
       ? 'Cargando información…'
       : verb === 'DELETE'

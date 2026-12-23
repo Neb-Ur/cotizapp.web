@@ -1,5 +1,5 @@
 // Shared by the public page, the checkout and the copy sent to the subscriber.
-export const legalVersion = '2026-12-23.1';
+export const legalVersion = '2026-12-23.2';
 // Publish these fields only once the operator confirms the invoicing identity.
 export const providerIdentity = {
   name: 'Rubén Benavides',
@@ -51,6 +51,10 @@ export const terms = [
   [
     'Precio, cupos y renovación',
     'Antes de confirmar puedes revisar el plan, sus prestaciones y el total mensual en pesos chilenos, con impuestos aplicables, o volver y corregir tu elección. Mercado Pago procesa el pago y la renovación automática mensual hasta que la canceles. La autorización del medio de pago por sí sola no amplía el cupo. Al confirmar el cobro se activan en línea las prestaciones contratadas, sujetas a la verificación para publicar. Cada pieza publicada y disponible ocupa un cupo, sin importar la cantidad de unidades. No se garantizan contactos ni ventas.',
+  ],
+  [
+    'Orden de búsqueda y patrocinio',
+    'Primero se aplican los filtros y se priorizan los códigos exactos y las coincidencias en los datos principales de la pieza. Entre resultados equivalentes rotamos por negocio y consideramos la exposición reciente. Los pesos de rotación son 1 para Gratis y Básica, 2 para Crecimiento, 3 para Profesional y 5 para Business. Son ponderaciones relativas, sin garantía de una posición, cantidad de apariciones, visitas o ventas. Entre los primeros 20 resultados procuramos mostrar hasta dos piezas por negocio cuando hay suficiente variedad y reservamos hasta cuatro lugares señalados como Patrocinado para destacados. Ordenar por precio reemplaza esa prioridad. Las posiciones pueden cambiar entre búsquedas.',
   ],
   [
     'Cómo terminar o cambiar de plan',

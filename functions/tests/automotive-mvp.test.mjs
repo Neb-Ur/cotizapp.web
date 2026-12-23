@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql"]:[]),
           ]
         : []),
     ],
@@ -1680,7 +1680,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -2998,7 +2998,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           body: JSON.stringify({
             planId: "crecimiento",
             monthlyClp: 9990,
-            recurringConsent: true, termsVersion:"2026-12-23.1",
+            recurringConsent: true, termsVersion:"2026-12-23.2",
             ...body,
           }),
         },
@@ -3719,7 +3719,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        recurringConsent: true, termsVersion:"2026-12-23.1",
+        recurringConsent: true, termsVersion:"2026-12-23.2",
         ...fields,
       },
       who + ".yes",
@@ -4264,7 +4264,7 @@ test("MVP benefits enforce paid access, photo caps, feature quotas, statistics a
   assert.match(today, /^\d{4}-\d{2}-\d{2}$/);
   assert.deepEqual(basic, {
     days: 7,
-    totals: { views: 1, calls: 0, whatsapp: 0 },
+    totals: { views: 1, calls: 0, whatsapp: 0, appearances: 0, positions: 0, sponsored: 0 },
   });
   assert.equal((await service.statistics(actors.other)).totals.views, 0);
   const checkPhotos = async (n) => {
@@ -4894,4 +4894,75 @@ test("Early subscription requires explicit consent without bypassing publication
     }
     return Response.json({id:"fixture"});
   });
+});
+
+test("Search rotation keeps pages stable, excludes own impressions and measures sponsored results", async (t) => {
+  const { service, query, actors } = await fixture(t);
+  const first = piece({ partNumber: "ABC123" });
+  await service.saveParts(actors.vendor, [
+    first,
+    ...Array.from({ length: 26 }, () => piece()),
+  ]);
+  await service.saveParts(actors.other, [piece({ name: "ABC123 alternador" })]);
+  await query(
+    "UPDATE findi.stores SET auto_private=jsonb_set(auto_private,'{subscription}',$1::jsonb)",
+    [
+      {
+        planId: "profesional",
+        paidUntil: new Date(Date.now() + 86400000).toISOString(),
+      },
+    ],
+  );
+  await service.featurePart(actors.vendor, first.id, true);
+  const q = { rotation: Date.now() - 1000 + "-abc", q: "foco" };
+  const a = await service.catalog(q);
+  assert.equal(a.items.length, 24);
+  assert.equal(a.items[0].id, first.id);
+  assert.equal(a.items[0].sponsored, true);
+  assert.equal((await service.statistics(actors.vendor)).totals.appearances, 0);
+  const b = await service.catalog(q, { exclude: "store" });
+  assert.deepEqual(a, b);
+  assert.equal((await service.statistics(actors.vendor)).totals.appearances, 0);
+  const server = createAutoApp(service, async () => null).listen(
+    0,
+    "127.0.0.1",
+  );
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => server.close());
+  const post = (consent) =>
+    fetch(
+      "http://127.0.0.1:" +
+        server.address().port +
+        "/api/auto/catalog?" +
+        new URLSearchParams(q),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          consent,
+          positions: [1, 1, 1],
+          sponsored: 9000,
+        }),
+      },
+    );
+  assert.equal((await post("no")).status, 400);
+  assert.equal((await service.statistics(actors.vendor)).totals.appearances, 0);
+  const response = await post("visits-v1");
+  assert.equal(response.status, 200);
+  const c = (await response.json()).data;
+  const next = await service.catalog({ ...q, page: 2 }, { exclude: "" });
+  assert.equal(new Set([...c.items, ...next.items].map((x) => x.id)).size, 27);
+  assert.equal(next.hasMore, false);
+  const stats = await service.statistics(actors.vendor);
+  assert.equal(stats.totals.appearances, 27);
+  assert.equal(stats.totals.positions, 378);
+  assert.equal(stats.totals.sponsored, 1);
+  assert.equal(stats.parts.find((p) => p.id === first.id).positions, 1);
+  assert.deepEqual((await service.catalog(q)).items, a.items);
+  assert.equal((await service.catalog({ q: "ABC123" })).items[0].id, first.id);
+  assert.ok(
+    (await service.catalog({ ...q, sort: "price" })).items.every(
+      (x) => !x.sponsored,
+    ),
+  );
 });

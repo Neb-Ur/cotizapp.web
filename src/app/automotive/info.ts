@@ -147,8 +147,10 @@ import { AsyncPage } from './shared';
         <p>
           Los eventos opcionales de búsqueda, visitas y contacto se conservan
           hasta 90 días. Los negocios ven estadísticas agregadas, sin la IP de
-          visitantes. Los totales diarios por sucursal se conservan hasta 365
-          días. La analítica no autoriza campañas publicitarias.
+          visitantes. Los totales diarios por sucursal y pieza se conservan hasta 365 días.
+          Con tu permiso contamos apariciones, posiciones y espacios patrocinados al devolver
+          resultados. Usamos los totales de los últimos siete días completos para ajustar la rotación.
+          Estos contadores no guardan el texto de la búsqueda ni identifican al visitante. La analítica no autoriza campañas publicitarias.
         </p>
       </article>
     } @else if (mode === 'contact') {
