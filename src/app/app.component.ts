@@ -406,12 +406,6 @@ export class AppComponent {
         body.style.overflow = previousOverflow;
       });
     });
-    effect(() => {
-      if (this.client.expired() && !this.client.user())
-        void this.router.navigate(['/login'], {
-          queryParams: { reason: 'inactivity' },
-        });
-    });
   }
   @HostListener('document:keydown.escape', ['$event'])
   closeWithEscape(event: Event) {

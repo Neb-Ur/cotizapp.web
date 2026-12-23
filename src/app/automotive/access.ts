@@ -134,8 +134,6 @@ export class AccessPage extends AsyncPage implements OnInit {
   ngOnInit() {
     this.mode = this.route.snapshot.data['mode'] || 'login';
     this.next = safeNext(this.route.snapshot.queryParamMap.get('next'));
-    if (this.route.snapshot.queryParamMap.get('reason') === 'inactivity')
-      this.notice.set('La sesión terminó por inactividad. Ingresa nuevamente.');
   }
   async submit() {
     await this.task(async () => {

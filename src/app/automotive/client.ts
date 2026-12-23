@@ -77,13 +77,10 @@ export class AutoClient {
   readonly profile = signal<any>(null);
   readonly initializing = signal(true);
   readonly config = signal<any>(null);
-  readonly expired = signal(false);
   readonly authError = signal('');
   private profileVersion = 0;
-  private authIntentAt = 0;
   private initial: Promise<void>;
   private finish!: () => void;
-  private lastActivity = Date.now();
   constructor() {
     this.initial = new Promise((resolve) => (this.finish = resolve));
     if (typeof window === 'undefined') {
@@ -92,31 +89,6 @@ export class AutoClient {
       return;
     }
     void this.start();
-    for (const event of ['pointerdown', 'keydown', 'scroll', 'touchstart'])
-      window.addEventListener(
-        event,
-        () => {
-          this.lastActivity = Date.now();
-          if (this.user())
-            try {
-              localStorage.setItem(
-                'trovio.auto.activity.' + this.user()!.uid,
-                String(this.lastActivity),
-              );
-            } catch {}
-        },
-        { passive: true },
-      );
-    window.addEventListener('storage', (e) => {
-      if (this.user() && e.key === 'trovio.auto.activity.' + this.user()!.uid)
-        this.lastActivity = Number(e.newValue) || Date.now();
-    });
-    setInterval(() => {
-      if (this.user() && Date.now() - this.lastActivity > 30 * 60000) {
-        this.expired.set(true);
-        void this.logout();
-      }
-    }, 30000);
   }
   private async start() {
     try {
@@ -125,25 +97,7 @@ export class AutoClient {
         this.user.set(user);
         this.profile.set(null);
         try {
-          if (user) {
-            let previous = 0;
-            try {
-              previous = Number(
-                localStorage.getItem('trovio.auto.activity.' + user.uid),
-              );
-            } catch {}
-            if (
-              previous &&
-              Date.now() - this.authIntentAt > 10000 &&
-              Date.now() - previous > 30 * 60000
-            ) {
-              this.expired.set(true);
-              await this.logout();
-              return;
-            }
-            this.lastActivity = previous || Date.now();
-            await this.refreshProfile();
-          }
+          if (user) await this.refreshProfile();
         } catch (e) {
           this.authError.set(errorText(e));
         } finally {
@@ -283,7 +237,6 @@ export class AutoClient {
       auth,
       remember ? browserLocalPersistence : browserSessionPersistence,
     );
-    this.authIntentAt = Date.now();
     const credential = await signInWithEmailAndPassword(
       auth,
       email.trim(),
@@ -291,14 +244,6 @@ export class AutoClient {
     );
     this.user.set(credential.user);
     await this.refreshProfile();
-    this.lastActivity = Date.now();
-    try {
-      localStorage.setItem(
-        'trovio.auto.activity.' + credential.user.uid,
-        String(this.lastActivity),
-      );
-    } catch {}
-    this.expired.set(false);
   }
   async createBusinessAccount(email: string, password: string, name: string) {
     if (password.length < 10)
