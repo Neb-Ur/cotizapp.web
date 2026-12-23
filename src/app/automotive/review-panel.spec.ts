@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { AutoClient } from './client';
 import { ReviewPanel } from './review-panel';
 
-it('requires confirmation, seven checks for approval, and a reason for adverse decisions', async () => {
+it('requires confirmation, seven checks for approval, and a rejection reason without offering corrections', async () => {
   const r = {
     storeId: 'local',
     id: 'demo',
@@ -52,12 +52,13 @@ it('requires confirmation, seven checks for approval, and a reason for adverse d
   expect(r.status).toBe('revision');
   button('Local de prueba').click();
   await settle();
-  expect(button('Solicitar correcciones').disabled).toBe(true);
+  expect(button('Solicitar correcciones')).toBeUndefined();
+  expect(root.querySelector('option[value="corregir"]')).toBeNull();
   expect(button('Rechazar verificación').disabled).toBe(true);
   panel.reason = 'Falta una referencia de la ubicación';
   await settle();
   expect(button('Rechazar verificación').disabled).toBe(false);
-  expect(button('Solicitar correcciones').disabled).toBe(false);
+  expect(button('Solicitar correcciones')).toBeUndefined();
   const checks = root.querySelectorAll<HTMLInputElement>(
     'input[type=checkbox]',
   );

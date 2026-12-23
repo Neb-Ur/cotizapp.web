@@ -39,7 +39,9 @@ import { roles, methods, states } from './verification';
         >Estado<select [(ngModel)]="state">
           <option value="">Todos</option>
           @for (m of states | keyvalue; track m.key) {
-            <option [value]="m.key">{{ m.value }}</option>
+            @if (m.key !== 'corregir') {
+              <option [value]="m.key">{{ m.value }}</option>
+            }
           }
         </select></label
       >
@@ -147,7 +149,7 @@ import { roles, methods, states } from './verification';
             >
           }
           <label
-            >Motivo visible para el negocio<textarea
+            >Motivo del rechazo (visible para el negocio)<textarea
               maxlength="600"
               [(ngModel)]="reason"
             ></textarea>
@@ -159,13 +161,6 @@ import { roles, methods, states } from './verification';
               (click)="decide('verificado')"
             >
               Aprobar negocio
-            </button>
-            <button
-              class="button secondary"
-              [disabled]="busy() || !reason.trim()"
-              (click)="decide('corregir')"
-            >
-              Solicitar correcciones
             </button>
             <button
               class="button secondary"
@@ -347,7 +342,7 @@ export class ReviewPanel extends AsyncPage implements OnInit {
     this.selected = null;
     void this.task(() => this.read());
   }
-  decide(action: string) {
+  decide(action: 'revision' | 'verificado' | 'rechazado') {
     void this.task(async () => {
       await this.client.request(
         '/admin/verifications',
@@ -356,7 +351,7 @@ export class ReviewPanel extends AsyncPage implements OnInit {
           id: this.selected.id,
           action,
           notes: this.notes,
-          reason: this.reason,
+          reason: action === 'rechazado' ? this.reason : '',
           checks: this.checks,
           senderChecked: this.sender,
           code: this.code,

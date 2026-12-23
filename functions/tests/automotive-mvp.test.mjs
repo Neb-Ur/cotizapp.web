@@ -1359,7 +1359,7 @@ test("expiry retains timely evidence, replacement invalidates the old code and a
   assert.equal((await reviews(service,a)).verificationStatus,'revision');
 });
 
-test("manual verification covers other businesses, expiry, corrections, refusal and identity changes",async t=>{
+test("manual verification covers other businesses, expiry, refusal and identity changes",async t=>{
  const {service,actors,query}=await fixture(t);
  const a=actors.buyer;
  const {storeId}=await service.registerBusiness(a,business({type:'otros'}));
@@ -1373,7 +1373,8 @@ test("manual verification covers other businesses, expiry, corrections, refusal 
  const initial=await requestReview(service,a,{method:'visita'});
  await query("UPDATE findi.store_reviews SET expires_at=now()-interval '1 second' WHERE id=$1",[initial.id]);
  assert.equal((await reviews(service,a)).items[0].status,'expirado');
- for(const action of ['corregir','rechazado']){
+ {
+   const action='rechazado';
    const r=await requestReview(service,a,{method:'videollamada'});
    assert.notEqual(r.code,initial.code);
    await assert.rejects(requestReview(service,a,{id:initial.id,action:'sent'}));
@@ -4822,7 +4823,7 @@ test("Trovio account templates use Firebase actions, authenticated recipients, c
   assert.doesNotMatch(JSON.stringify(rows),/privateCode|example.test/);
 });
 
-test("corrections stay internal, only rejection emails the owner, and obsolete correction jobs are cancelled",async t=>{
+test("correction requests are disabled, rejection emails the owner, and obsolete correction jobs are cancelled",async t=>{
   const {service,actors,query}=await fixture(t);
   const previous={...process.env};
   t.after(()=>{for(const k of ["TROVIO_RESEND_ENABLED","TROVIO_REVIEW_EMAIL"])
@@ -4835,13 +4836,15 @@ test("corrections stay internal, only rejection emails the owner, and obsolete c
   assert.equal((await query("SELECT state FROM findi.auto_outbox WHERE event_key='old-correction'")).rows[0].state,"cancelado");
   process.env.TROVIO_RESEND_ENABLED="true";
   process.env.TROVIO_REVIEW_EMAIL=actors.admin.email;
-  for(const action of ["corregir","rechazado"]){
+  {
     const r=await requestReview(service,a,{method:"video"});
     await decide(service,actors.admin,{...r,action:"revision",senderChecked:true,receivedAt:new Date().toISOString()});
-    await decide(service,actors.admin,{id:r.id,action,reason:"Revisa los datos"});
+    await assert.rejects(decide(service,actors.admin,{id:r.id,action:"corregir",reason:"Revisa los datos"}), /Acción de verificación no disponible/);
+    assert.equal((await reviews(service,a)).items[0].status,"revision");
+    await decide(service,actors.admin,{id:r.id,action:"rechazado",reason:"Revisa los datos"});
     assert.equal((await reviews(service,a)).items[0].reason,"Revisa los datos");
   }
   const rows=(await query("SELECT email,payload FROM findi.auto_outbox WHERE state='pendiente'")).rows;
   assert.deepEqual(rows.filter(r=>r.email===a.email).map(r=>r.payload.event),["rechazado"]);
-  assert.equal(rows.filter(r=>r.email===actors.admin.email && r.payload.event==="solicitud").length,2);
+  assert.equal(rows.filter(r=>r.email===actors.admin.email && r.payload.event==="solicitud").length,1);
 });

@@ -233,6 +233,10 @@ export async function requestReview(s: AutoService, a: Actor, input: any) {
 export async function decide(s: AutoService, a: Actor, input: any) {
   if (!a.admin || !a.verified)
     return problem('ADMIN_REQUIRED', 'Acceso restringido.', 403);
+  requireFields(
+    ['revision', 'verificado', 'rechazado'].includes(input?.action),
+    'Acción de verificación no disponible.',
+  );
   return s.tx(async (c) => {
     const b = await s.one(
       `SELECT s.* FROM findi.stores s JOIN findi.store_reviews r ON r.store_id=s.id WHERE r.id=$1 FOR UPDATE OF s`,
@@ -286,8 +290,7 @@ export async function decide(s: AutoService, a: Actor, input: any) {
       requireFields(
         r.status === 'revision' &&
           r.received_at &&
-          !r.used_at &&
-          ['verificado', 'corregir', 'rechazado'].includes(action),
+          !r.used_at,
         'Primero confirma la evidencia.',
       );
       if (action === 'verificado') {
