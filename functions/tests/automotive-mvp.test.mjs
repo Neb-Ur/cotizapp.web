@@ -1297,11 +1297,11 @@ import { photo, reviews, requestReview, decide } from "../lib/automotive/verific
 import sharp from "sharp";
 async function storePhotos(service, owner) {
   const data=await sharp({create:{width:640,height:480,channels:3,background:'white'}}).png().toBuffer();
-  for(const k of ['fachada','interior','logo']) await photo(service,owner,k,randomUUID(),data,'image/png');
+  for(const k of ['portada','adicional','logo']) await photo(service,owner,k,randomUUID(),data,'image/png');
   return data;
 }
 async function approve(service,actors,owner=actors.buyer) {
-  if(!(await reviews(service,owner)).ready)await storePhotos(service,owner);
+  assert.ok((await reviews(service,owner)).ready);
   const request=await requestReview(service,owner,{method:'video'});
   assert.match(request.code,/^TRV-\d{6}$/);
   await requestReview(service,owner,{id:request.id,action:'sent'});
@@ -1331,8 +1331,7 @@ test("expiry retains timely evidence, replacement invalidates the old code and a
   const {service, actors, query} = await fixture(t);
   const a = actors.buyer;
   await service.registerBusiness(a, business());
-  assert.equal((await reviews(service,a)).verificationStatus, 'incompleto');
-  await storePhotos(service,a);
+  assert.ok((await reviews(service,a)).ready);
   assert.equal((await reviews(service,a)).verificationStatus, 'sin_verificar');
   const expire = async r => {
     await requestReview(service,a,{id:r.id, action:'sent'});
@@ -1364,8 +1363,9 @@ test("manual verification covers other businesses, expiry, corrections, refusal 
  const {service,actors,query}=await fixture(t);
  const a=actors.buyer;
  const {storeId}=await service.registerBusiness(a,business({type:'otros'}));
- await assert.rejects(requestReview(service,a,{method:'visita'}));
  const data=await storePhotos(service,a);
+ for(const kind of ['fachada','interior'])
+   await assert.rejects(photo(service,a,kind,randomUUID(),data,'image/png'), /WhatsApp/);
  await photo(service,a,'avatar',randomUUID(),data,'image/png');
  assert.ok((await service.account(a)).avatar);
  assert.equal((await service.inventory(a)).store.profile.gallery.length,3);

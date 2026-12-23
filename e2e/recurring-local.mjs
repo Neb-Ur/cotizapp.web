@@ -647,18 +647,15 @@ async function run(mobile, scenario) {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       await query("UPDATE findi.stores SET auto_email_verified_at=now() WHERE id='store'");
       await page.reload();
-      const gallery=page.locator("profile-images");
-      const buffer=await page.locator('body').screenshot();
-      for(const kind of ['fachada','interior','logo']){
-        await expect(gallery.locator('select')).toHaveValue(kind);
-        await gallery.locator('input[type=file]').setInputFiles({name:"fixture.png",mimeType:"image/png",buffer});
-        await expect(gallery.locator('figure')).toHaveCount(['fachada','interior','logo'].indexOf(kind)+1);
-      }
+      await expect(page.locator("store-verification input[type=file]")).toHaveCount(0);
       await btn("Generar código de verificación").click();
       const code=await page.locator(".trust-code b").innerText();
       assert.match(code,/^TRV-\d{6}$/);
-      await expect(page.getByRole("link",{name:"Abrir WhatsApp"})).toHaveAttribute("href",new RegExp(code));
-      await btn("Ya envié mi video").click();
+      const href = await page.getByRole("link",{name:"Enviar fotos por WhatsApp"}).getAttribute("href");
+      const message = new URL(href).searchParams.get("text");
+      assert(message.includes(code));
+      assert(message.includes("Nombre Ejemplo, responsable de "));
+      await btn("Ya envié las fotos y el video").click();
       await expect(page.getByText("Pendiente de revisión",{exact:true})).toBeVisible();
       await assert.rejects(service.store("store"));
       const {decide}=await import("../functions/lib/automotive/verification.js");
@@ -670,12 +667,10 @@ async function run(mobile, scenario) {
       await expect(page.getByText(/Tu negocio ha sido verificado/)).toBeVisible();
       await page.goto(origin+"/negocios/store/store");
       await expect(page.locator("summary.verified-seal")).toBeVisible();
-      await expect(page.locator(".trust-gallery img")).toHaveCount(2);
-      await page.locator(".trust-gallery img").first().scrollIntoViewIfNeeded();
-      await expect.poll(()=>page.locator(".trust-gallery img").first().evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+      await expect(page.locator(".trust-gallery img")).toHaveCount(0);
       assert.deepEqual(issues,[]);
       assert.deepEqual(blocked,[]);
-      console.log("PASS search, onboarding, review and verified gallery");
+      console.log("PASS search, onboarding and WhatsApp verification");
       return;
     }
     if (scenario === "business") {

@@ -56,8 +56,7 @@ function identity(s: any) {
   );
 }
 function ready(s: any) {
-  const i = identity(s),
-    g = s.auto_profile.gallery || [];
+  const i = identity(s);
   return !!(
     s.auto_email_verified_at &&
     i.name &&
@@ -69,8 +68,7 @@ function ready(s: any) {
     i.commune &&
     i.city &&
     i.responsibleName &&
-    i.responsibleRut &&
-    ['fachada', 'interior'].every((kind) => g.some((x: any) => x.kind === kind))
+    i.responsibleRut
   );
 }
 function businessStatus(store: any, latest: any) {
@@ -179,7 +177,7 @@ export async function requestReview(s: AutoService, a: Actor, input: any) {
     const b = await s.owner(a, undefined, true, c);
     requireFields(
       ready(b) && !b.auto_verified_at,
-      'Completa el perfil, dirección, ubicación GPS, fachada e interior antes de solicitar la verificación.',
+      'Completa el perfil, dirección, ubicación GPS y responsable antes de solicitar la verificación.',
     );
     const r = await s.one(
       'SELECT * FROM findi.store_reviews WHERE store_id=$1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
@@ -366,6 +364,10 @@ export async function photo(
       kind,
     ) && a.verified,
     'Verifica tu correo y selecciona un tipo de foto.',
+  );
+  requireFields(
+    !body || !['fachada', 'interior'].includes(kind),
+    'Envía las fotos de verificación por WhatsApp.',
   );
   id(imageId);
   const image = body ? await prepareProductImage(body, mime) : null;

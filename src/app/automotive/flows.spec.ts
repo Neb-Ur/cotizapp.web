@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AutoClient, safeNext } from './client';
+import { StoreVerification } from './verification';
 import { CatalogPage } from './catalog';
 
 beforeEach(() => {
@@ -295,4 +296,21 @@ it('requires renewed consent for visits, strips parameters and ignores private p
   api.profile.set(null);
   await view('/');
   expect(api.request).toHaveBeenCalledTimes(1);
+});
+
+it('opens WhatsApp with the proposed business identity and verification code', () => {
+  TestBed.configureTestingModule({ providers: [{ provide: AutoClient, useValue: {} }] });
+  const page = TestBed.runInInjectionContext(() => new StoreVerification());
+  page.store = {
+    name: 'Anterior',
+    private: {
+      responsibleName: 'Juan',
+      pendingIdentity: { name: 'Autos & Más', responsibleName: 'María Pérez' },
+    },
+  };
+  const url = new URL(page.link({ code: 'TRV-123456', method: 'video' }));
+  expect(url.origin + url.pathname).toBe('https://wa.me/56991036780');
+  const message = url.searchParams.get('text');
+  expect(message).toContain('María Pérez, responsable de Autos & Más');
+  expect(message).toContain('TRV-123456');
 });

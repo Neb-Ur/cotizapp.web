@@ -46,11 +46,10 @@ export const roles: Record<string, string> = {
   imports: [FormsModule],
   template: `
     @if (!avatar) {
-      <h3>Fotos del negocio · {{ images.length }}/10</h3>
+      <h3>Imágenes públicas opcionales · {{ images.length }}/10</h3>
       <p>
-        Sube la fachada y el interior. Serán públicos tras la aprobación. Evita
-        rostros y datos personales. Cambiar cualquiera de estas dos fotos
-        requiere una nueva verificación.
+        Puedes agregar un logo, una portada o imágenes comerciales. Evita
+        rostros y datos personales.
       </p>
     }
     <div class="trust-gallery">
@@ -78,11 +77,7 @@ export const roles: Record<string, string> = {
           >Tipo de foto<select [(ngModel)]="kind" [disabled]="busy()">
             @for (k of kinds; track k) {
               <option [value]="k">
-                {{ roles[k]
-                }}{{
-                  k === 'fachada' || k === 'interior' ? ' · obligatoria' : ''
-                }}
-              </option>
+                {{ roles[k] }}</option>
             }
           </select></label
         >
@@ -136,8 +131,8 @@ export class ProfileImages extends AsyncPage implements OnInit {
   @Output() changed = new EventEmitter<void>();
   images: any[] = [];
   roles = roles;
-  kinds = ['fachada', 'interior', 'logo', 'portada', 'adicional'];
-  kind = 'fachada';
+  kinds = ['logo', 'portada', 'adicional'];
+  kind = 'logo';
   ngOnInit() {
     if (typeof window !== 'undefined') void this.task(() => this.load());
   }
@@ -204,7 +199,14 @@ export class ProfileImages extends AsyncPage implements OnInit {
         Editar perfil.
       </p>
     }
-    <profile-images (changed)="refresh()" />
+    @if (store.verified) {
+      <profile-images (changed)="refresh()" />
+    } @else {
+      <p>
+        Genera tu código y abre WhatsApp. Adjunta en el chat una foto de la
+        fachada y otra del interior del local. Evita rostros y datos personales.
+      </p>
+    }
     @if (error()) {
       <p class="alert error" role="alert">
         {{ error() }}
@@ -226,8 +228,7 @@ export class ProfileImages extends AsyncPage implements OnInit {
       }
       @if (!data.ready) {
         <p>
-          Completa tu dirección comercial y ubicación GPS, responsable y ambas
-          fotos obligatorias para solicitar la revisión.
+          Completa la dirección comercial, la ubicación GPS y los datos del responsable para solicitar la revisión.
         </p>
       } @else if (
         !r ||
@@ -306,7 +307,7 @@ export class ProfileImages extends AsyncPage implements OnInit {
               [href]="link(r)"
               target="_blank"
               rel="noopener noreferrer"
-              >Abrir WhatsApp</a
+              >Enviar fotos por WhatsApp</a
             ><button
               class="button secondary"
               [disabled]="busy()"
@@ -314,8 +315,8 @@ export class ProfileImages extends AsyncPage implements OnInit {
             >
               {{
                 r.method === 'video'
-                  ? 'Ya envié mi video'
-                  : 'Ya contacté a Trovio'
+                  ? 'Ya envié las fotos y el video'
+                  : 'Ya envié las fotos'
               }}
             </button>
           </div>
@@ -408,14 +409,16 @@ export class StoreVerification extends AsyncPage implements OnInit, OnDestroy {
     }
   }
   link(r: any) {
+    const pending = this.store.private.pendingIdentity;
+    const responsible = pending?.responsibleName || this.store.private.responsibleName;
+    const business = pending?.name || this.store.name;
     return (
       LEGAL_IDENTITY.whatsappUrl +
       '?text=' +
       encodeURIComponent(
         [
-          'Hola, quiero verificar mi negocio en Trovio.',
-          'Negocio: ' +
-            (this.store.private.pendingIdentity?.name || this.store.name),
+          `Hola, soy ${responsible}, responsable de ${business}.`,
+          'Quiero verificar mi negocio en Trovio. Envío las fotos de la fachada y del interior.',
           'Código: ' + r.code,
           'Método: ' + methods[r.method],
           r.method === 'video'
