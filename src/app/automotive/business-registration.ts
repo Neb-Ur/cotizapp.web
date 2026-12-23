@@ -1,3 +1,4 @@
+import { legalVersion } from '../../../functions/src/automotive/terms';
 import { PasswordEye } from './password-eye';
 import { TerritoryFields } from './territory-fields';
 import { Component, inject, OnInit } from '@angular/core';
@@ -178,7 +179,8 @@ import { BusinessLocationInput } from './business-location';
               type="checkbox"
               required
               [(ngModel)]="value.agreed"
-            />Acepto los
+            />Autorizo el tratamiento de mis datos para gestionar mi negocio y
+            su verificación. Acepto los
             <a routerLink="/terminos-condiciones" target="_blank"
               >términos de publicación</a
             >
@@ -190,7 +192,7 @@ import { BusinessLocationInput } from './business-location';
           <p class="muted">
             Al verificar tu correo podrás preparar borradores. Para publicar,
             completa la verificación gratuita de tu local desde Mi negocio.
-            Trovio revisa cada solicitud, independientemente del plan.
+            Pagar un plan es opcional y no reemplaza la verificación.
           </p>
           <button class="button full" [disabled]="busy() || form.invalid">
             {{ busy() ? 'Creando negocio…' : 'Crear mi negocio gratis' }}
@@ -253,7 +255,12 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
         );
       else if (!this.client.profile()?.accepted)
         await this.client.acceptTerms(this.value.responsibleName);
-      await this.client.request('/business/register', 'POST', this.value, true);
+      await this.client.request(
+        '/business/register',
+        'POST',
+        { ...this.value, legalVersion },
+        true,
+      );
       await this.client.refreshProfile();
       if (this.client.profile()?.verified)
         await this.router.navigateByUrl('/mi-negocio');

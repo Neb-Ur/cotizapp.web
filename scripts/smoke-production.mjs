@@ -75,6 +75,7 @@ for (const path of [
   const r = await get(path);
   assert.equal(r.status, 200, path);
   assert.match(r.body, /<app-root/);
+  if (path === "/terminos-condiciones") assert.match(r.body, /Suscripción y cobro anticipado/);
   if (path === "/publicar-mi-negocio")
     assert.doesNotMatch(r.body, /<seller-plans|Planes para vendedores/);
   assert.ok(r.body.includes(`href="${canonical}${path}"`), path + " canonical");

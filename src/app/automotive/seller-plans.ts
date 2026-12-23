@@ -235,6 +235,9 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
               }}</strong>
             </summary>
             <ul class="benefits">
+              @if (unverified && plan.id !== 'gratis') {
+                <li><strong>Necesitas verificar tu negocio para publicar, incluso si pagas ahora.</strong></li>
+              }
               @if (plan.photoLimit) {
                 <li>
                   {{ plan.photoLimit }}
@@ -283,6 +286,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
 })
 export class SellerPlans {
   @Input({ required: true }) plans: readonly SellerPlan[] = [];
+  @Input() unverified = false;
   @Input() disabled = false;
   @Input() currentPlanId = 'gratis';
   @Input() subscription: {

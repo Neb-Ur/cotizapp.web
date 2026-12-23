@@ -1,3 +1,4 @@
+import { contractCopy, legalVersion } from './terms.js';
 import { verificationMail } from './resend.js';
 import { directoryReviews, invalidate } from './verification.js';
 import { rut } from './domain.js';
@@ -112,6 +113,8 @@ export class AutoService {
       `INSERT INTO findi.users(id,role,name,email,account_status,auto_terms_version,auto_terms_at) VALUES($1,'comprador',$2,$3,'activo',$4,now()) ON CONFLICT(id) DO UPDATE SET name=CASE WHEN $2<>'' THEN $2 ELSE findi.users.name END,auto_terms_version=$4,auto_terms_at=now(),updated_at=now()`,
       [a.uid, text(body.name, 100), a.email, TERMS_VERSION],
     );
+    if (body.legalVersion === legalVersion)
+      await this.audit(a, 'accept_terms_privacy', a.uid, legalVersion);
     return this.account(a);
   }
   async account(a: Actor) {
@@ -270,7 +273,8 @@ export class AutoService {
             location: data.location,
             registrationHash: fingerprint,
             planWelcomePending: true,
-            businessTermsVersion: 'business-2026-12-05',
+            businessTermsVersion: legalVersion,
+            businessTermsAcceptedAt: new Date().toISOString(),
           },
           data.responsibleName,
           data.responsibleRut,
@@ -909,6 +913,15 @@ export class AutoService {
           current.reference,
           c,
         );
+      if (current.agreement) {
+        next.agreement = current.agreement;
+        if (process.env.TROVIO_RESEND_ENABLED === 'true' &&
+            (next.status === 'authorized' || !!next.paidUntil) &&
+            current.status !== 'authorized' && !current.paidUntil) {
+          await this.notice(c, 'contract/' + current.reference, current.payerEmail,
+            'Trovio · Confirmación de suscripción', {kind:'contract', copy:current.agreement.copy});
+        }
+      }
       next.version = (current.version ?? 0) + 1;
       await this.saveSubscription(c, store, next);
       if (operation === 'recovery' && operator)
@@ -927,6 +940,7 @@ export class AutoService {
     planId: string,
     card?: CardInput,
     payerEmail = a.email,
+    beforeVerification = false,
   ) {
     const payer = email(payerEmail);
     const billing = this.billing;
@@ -949,6 +963,11 @@ export class AutoService {
     if (plan.id === 'basica' && card)
       return problem('PLAN_INVALID', 'Usa el enlace de Mercado Pago.');
     const owned = await this.owner(a);
+    const checkConsent = (verified: boolean) => {
+      if (!verified && beforeVerification !== true)
+        problem('VERIFICATION_CONSENT_REQUIRED', 'Verifica tu negocio gratis o acepta expresamente el cobro antes de la verificación.', 409);
+    };
+    checkConsent(!!owned.auto_verified_at);
     if (
       billing.config.mode === 'card' ||
       (billing.config.mode === 'both' && card)
@@ -981,6 +1000,14 @@ export class AutoService {
         store.auto_status !== 'pendiente_activacion',
         'Completa la activación del negocio.',
       );
+      checkConsent(!!store.auto_verified_at);
+      const acceptedAt = new Date().toISOString();
+      const agreement = {
+        version: legalVersion, acceptedAt, beforeVerification,
+        copy: contractCopy(plan, acceptedAt, beforeVerification),
+      };
+      const logConsent = (ref: string) => this.audit(a, 'subscription_consent', store.id,
+        JSON.stringify({ref, plan:plan.id, monthlyClp:plan.monthlyClp, version:legalVersion, acceptedAt, beforeVerification, verified:!!store.auto_verified_at}), c);
       const prior: Subscription | undefined = store.auto_private.subscription;
       if (
         prior &&
@@ -1012,8 +1039,12 @@ export class AutoService {
           prior.remoteId &&
           prior.amount === plan.monthlyClp &&
           !card
-        )
-          return { storeId: store.id, reserved: prior };
+        ) {
+          await logConsent(prior.reference);
+          const resumed = {...prior, agreement};
+          await this.saveSubscription(c, store, resumed);
+          return { storeId: store.id, reserved: resumed };
+        }
         return problem(
           'BILLING_ALREADY_EXISTS',
           'Cancela la solicitud anterior y espera a que termine el período pagado antes de contratar otro plan.',
@@ -1047,6 +1078,7 @@ export class AutoService {
             template,
             paymentState: prior.paymentState,
             consentAt: prior.consentAt,
+            agreement: prior.agreement,
             expiredAt: prior.expiredAt,
             cancelledAt: prior.cancelledAt,
           },
@@ -1059,9 +1091,11 @@ export class AutoService {
         payerEmail: payer,
         status: 'creating',
         dispatchState: 'prepared',
-        consentAt: new Date().toISOString(),
+        consentAt: acceptedAt,
+        agreement,
         template: card ? billing.config.templates?.[plan.id] : undefined,
       };
+      await logConsent(reference);
       await this.saveSubscription(c, store, reserved);
       return { storeId: store.id, reserved };
     });
@@ -2535,6 +2569,7 @@ export class AutoService {
           name: text(input.name, 100),
           email: email(input.email),
           message: text(input.message, 1200),
+          ...(input.consentVersion === legalVersion ? {consentVersion:legalVersion} : {}),
           resource: input.kind==='part'?'Solicitud de repuesto':'Soporte',
         },
       ],

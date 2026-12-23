@@ -1,3 +1,8 @@
+import {
+  earlyPayment,
+  legalVersion,
+  operator,
+} from '../../../functions/src/automotive/terms';
 import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import {
@@ -172,6 +177,21 @@ import {
         min-height: 44px;
         margin-bottom: 12px;
       }
+      .verification-choice {
+        background: #fff7e6;
+        color: #583c08;
+        padding: 14px;
+        margin: 12px 0;
+        border-radius: 12px;
+      }
+      .verification-choice a {
+        display: inline-block;
+        padding: 8px 0;
+        font-weight: 700;
+      }
+      .checkout label {
+        margin: 12px 0;
+      }
       .checkout {
         scroll-margin-top: 100px;
       }
@@ -276,7 +296,34 @@ import {
           @if (!remainingListings(plan)) {
             <p class="alert">{{ listingLimitMessage(plan) }}</p>
           }
+          @if (!d.store?.verified) {
+            <div class="verification-choice">
+              <strong>Para publicar, verifica tu negocio</strong>
+              <p>
+                Puedes guardar borradores. La verificación es gratuita y se
+                exige en todos los planes.
+              </p>
+              @if (d.subscription && d.subscription.status !== 'cancelled') {
+                <p>
+                  La revisión no detiene el cobro mensual. Puedes cancelar desde
+                  aquí.
+                </p>
+              }
+              <a routerLink="/mi-negocio" [queryParams]="{ tab: 'profile' }"
+                >Verificar mi negocio gratis</a
+              >
+            </div>
+          }
           @if (d.subscription; as subscription) {
+            @if (subscription.agreement; as agreement) {
+              <button
+                type="button"
+                class="text-link"
+                (click)="download(agreement.copy)"
+              >
+                Descargar condiciones aceptadas
+              </button>
+            }
             <p>
               @if (subscription.expiredAt && plan.id === 'gratis') {
                 La solicitud venció después de 30 minutos sin autorización.
@@ -289,7 +336,8 @@ import {
                   Falta autorizar el medio de pago en Mercado Pago. Si no lo
                   autorizas en 30 minutos, la solicitud vencerá automáticamente.
                 } @else {
-                  Esta solicitud anterior no se puede reanudar aquí. Actualiza su estado o cancela la solicitud para volver a intentar.
+                  Esta solicitud anterior no se puede reanudar aquí. Actualiza
+                  su estado o cancela la solicitud para volver a intentar.
                 }
               }
               @if (
@@ -382,6 +430,7 @@ import {
             @if (client.config()?.sellerPlans; as plans) {
               <seller-plans
                 [plans]="plans"
+                [unverified]="!d.store?.verified"
                 [disabled]="!canEdit()"
                 [currentPlanId]="plan.id"
                 [subscription]="d.subscription || null"
@@ -410,6 +459,9 @@ import {
                       >Sucursales y equipo</a
                     >
                   } @else {
+                    @if (!d.store?.verified) {
+                      <p>Para publicar debes verificar tu negocio.</p>
+                    }
                     <p>La contratación en línea aún no está disponible.</p>
                     <a class="button small" routerLink="/contacto"
                       >Consultar por Business</a
@@ -466,8 +518,53 @@ import {
               {{ selected.monthlyClp.toLocaleString('es-CL') }} al mes
             </h3>
             <p>
+              Total mensual con impuestos aplicables. Proveedor {{ operator }}.
               El cobro es mensual. Cancela la renovación en Mi negocio cuando
               quieras y conserva el período pagado.
+            </p>
+            <p>
+              Hasta {{ selected.activeLimit }} piezas activas ·
+              {{ selected.photoLimit }} fotos por pieza ·
+              {{ selected.featuredLimit || 0 }} destacados · estadísticas de
+              {{ selected.statsDays }} días.
+            </p>
+            @if (!d.store?.verified) {
+              <div class="verification-choice">
+                <strong>¿Quieres verificar antes de pagar?</strong>
+                <p>
+                  Puedes continuar con Gratis y guardar borradores. Solo podrás
+                  publicar cuando Trovio apruebe tu negocio. Si pagas ahora, el
+                  período pagado corre desde el cobro, incluso si la solicitud
+                  se rechaza.
+                </p>
+                <a routerLink="/mi-negocio" [queryParams]="{ tab: 'profile' }"
+                  >Verificar primero sin pagar</a
+                >
+              </div>
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="earlyConsent()"
+                  (change)="earlyConsent.set($any($event.target).checked)"
+                />{{ earlyPayment }}</label
+              >
+            }
+            <p>
+              Revisa los
+              <a
+                routerLink="/terminos-condiciones"
+                target="_blank"
+                rel="noopener"
+                >términos del plan</a
+              >
+              y la
+              <a routerLink="/privacidad" target="_blank" rel="noopener"
+                >privacidad</a
+              >. Cuando proceda, puedes ejercer el retracto dentro de 10 días
+              desde la contratación y antes de la prestación del servicio.
+              <a routerLink="/contacto" target="_blank" rel="noopener"
+                >Solicitar retracto o ayuda</a
+              >.
             </p>
             @if (!selected.publicKey || selected.hosted) {
               <p>
@@ -483,7 +580,8 @@ import {
                 (change)="consent.set($any($event.target).checked)"
               />
               Acepto el cobro mensual automático de CLP
-              {{ selected.monthlyClp.toLocaleString('es-CL') }}.</label
+              {{ selected.monthlyClp.toLocaleString('es-CL') }} y los términos
+              de la suscripción (versión {{ version }}).</label
             >
             @if (
               selected.publicKey &&
@@ -495,7 +593,7 @@ import {
                 Paga aquí sin cuenta ni aplicación de Mercado Pago. Tu tarjeta
                 debe admitir cobros mensuales.
               </p>
-              @if (consent()) {
+              @if (accepted()) {
                 <subscription-card
                   [publicKey]="selected.publicKey"
                   [amount]="selected.monthlyClp"
@@ -507,7 +605,7 @@ import {
             @if (!selected.publicKey || selected.hosted) {
               <button
                 class="button"
-                [disabled]="!consent() || busy()"
+                [disabled]="!accepted() || busy()"
                 (click)="startBilling(selected)"
               >
                 Continuar al pago
@@ -526,6 +624,7 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
   readonly client = inject(AutoClient);
   private readonly destroyRef = inject(DestroyRef);
   readonly data = input.required<{
+    store?: { verified?: boolean };
     sellerPlan?: SellerPlanUsage;
     subscription?: {
       planId: string;
@@ -536,6 +635,7 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
       nextPayment?: string;
       settlementPending?: boolean;
       reviewRequired?: boolean;
+      agreement?: { copy: string[] };
     } | null;
   }>();
   readonly editable = input.required<boolean>();
@@ -556,7 +656,8 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
     return !!this.client
       .config()
       ?.sellerPlans?.some(
-        (plan: SellerPlan) => plan.id === id && plan.available && (!plan.publicKey || plan.hosted),
+        (plan: SellerPlan) =>
+          plan.id === id && plan.available && (!plan.publicKey || plan.hosted),
       );
   }
   subscriptionStatus(status: string) {
@@ -578,9 +679,30 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
     if (element) queueMicrotask(() => element.nativeElement.focus());
   }
   selection = signal<SellerPlan | null>(null);
+  readonly earlyPayment = earlyPayment;
+  readonly operator = operator;
+  readonly version = legalVersion;
+  earlyConsent = signal(false);
   consent = signal(false);
+  accepted() {
+    return (
+      this.consent() &&
+      (this.data().store?.verified === true || this.earlyConsent())
+    );
+  }
+  download(copy: string[]) {
+    const url = URL.createObjectURL(
+      new Blob([copy.join('\n\n')], { type: 'text/plain;charset=utf-8' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'condiciones-trovio.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   selectBilling(plan: SellerPlan) {
     if (this.data()?.subscription?.settlementPending) return;
+    this.earlyConsent.set(false);
     this.consent.set(false);
     this.selection.set(plan);
   }
@@ -591,11 +713,13 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
     if (
       !this.canEdit() ||
       this.data()?.subscription?.settlementPending ||
-      !this.consent() ||
+      !this.accepted() ||
       this.selection() !== plan
     )
       return;
+    const early = this.earlyConsent();
     this.selection.set(null);
+    this.earlyConsent.set(false);
     this.consent.set(false);
     await this.task(async () => {
       let result: any;
@@ -607,6 +731,8 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
             planId: plan.id,
             monthlyClp: plan.monthlyClp,
             recurringConsent: true,
+            termsVersion: legalVersion,
+            ...(early ? { beforeVerification: true } : {}),
             ...card,
           },
           true,

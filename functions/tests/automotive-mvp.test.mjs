@@ -2998,7 +2998,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           body: JSON.stringify({
             planId: "crecimiento",
             monthlyClp: 9990,
-            recurringConsent: true,
+            recurringConsent: true, termsVersion:"2026-12-23.1",
             ...body,
           }),
         },
@@ -3007,6 +3007,8 @@ test("unmatched event retries after the remote subscription becomes visible; che
   for (const patch of [
     { monthlyClp: 1 },
     { recurringConsent: false },
+    { termsVersion: "old" },
+    { beforeVerification: "true" },
     { payerEmail: "different@example.test" },
     { amount: 0 },
     { cardNumber: "invalid" },
@@ -3717,7 +3719,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        recurringConsent: true,
+        recurringConsent: true, termsVersion:"2026-12-23.1",
         ...fields,
       },
       who + ".yes",
@@ -4847,4 +4849,49 @@ test("correction requests are disabled, rejection emails the owner, and obsolete
   const rows=(await query("SELECT email,payload FROM findi.auto_outbox WHERE state='pendiente'")).rows;
   assert.deepEqual(rows.filter(r=>r.email===a.email).map(r=>r.payload.event),["rechazado"]);
   assert.equal(rows.filter(r=>r.email===actors.admin.email && r.payload.event==="solicitud").length,1);
+});
+
+test("Early subscription requires explicit consent without bypassing publication review", async t=>{
+  const {service,actors,query}=await fixture(t);
+  const a=actors.vendor;
+  const mp=provider(service);
+  const old=process.env.TROVIO_RESEND_ENABLED;
+  process.env.TROVIO_RESEND_ENABLED="true";
+  t.after(()=>{if(old===undefined) delete process.env.TROVIO_RESEND_ENABLED;else process.env.TROVIO_RESEND_ENABLED=old;});
+  await query("UPDATE findi.stores SET auto_verified_at=NULL WHERE id='store'");
+  assert.equal((await service.inventory(a)).sellerPlan.id,"gratis");
+  await service.saveParts(a,[piece({state:"borrador"})]);
+  await assert.rejects(service.startSubscription(a,"crecimiento"),{code:"VERIFICATION_CONSENT_REQUIRED"});
+  assert.equal(mp.posts,0);
+  const start=await service.startSubscription(a,"crecimiento",undefined,a.email,true);
+  assert.equal(start.subscription.agreement.beforeVerification,true);
+  assert.match(start.subscription.agreement.copy.join(" "),/no garantiza la aprobación/);
+  await assert.rejects(service.startSubscription(a,"crecimiento"),{code:"VERIFICATION_CONSENT_REQUIRED"});
+  assert.equal(mp.posts,1);
+  mp.remote.status="authorized";
+  mp.add(1,1);
+  await service.refreshSubscription(a);
+  await service.refreshSubscription(a);
+  const inventory=await service.inventory(a);
+  assert.equal(inventory.sellerPlan.id,"crecimiento");
+  assert.equal(inventory.store.verified,false);
+  await assert.rejects(service.saveParts(a,[piece()]),{code:"VERIFICATION_REQUIRED"});
+  const mails=(await query("SELECT email,payload FROM findi.auto_outbox WHERE payload->>'kind'='contract'")).rows;
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].email,a.email);
+  assert.deepEqual(mails[0].payload.copy,start.subscription.agreement.copy);
+  const {sendContract}=await import("../lib/automotive/resend.js");
+  const secret=process.env.TROVIO_RESEND_API_KEY;
+  t.after(()=>{if(secret===undefined) delete process.env.TROVIO_RESEND_API_KEY; else process.env.TROVIO_RESEND_API_KEY=secret;});
+  process.env.TROVIO_RESEND_API_KEY="test-only";
+  await sendContract({...mails[0],id:randomUUID(),subject:"Confirmación"},async(_,req)=>{
+    const body=JSON.parse(req.body);
+    assert.deepEqual(body.to,[a.email]);
+    for(const message of [body.html,body.text]){
+      assert.match(message,/Retracto, devoluciones y reclamos/);
+      assert.match(message,/Elijo contratar antes/);
+      assert.match(message,/9.990/);
+    }
+    return Response.json({id:"fixture"});
+  });
 });

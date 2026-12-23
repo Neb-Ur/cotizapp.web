@@ -1,3 +1,4 @@
+import { terms } from '../../../functions/src/automotive/terms';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -25,105 +26,103 @@ import { AsyncPage } from './shared';
     @if (mode === 'terms') {
       <article class="prose">
         <p>
-          Versión de cuenta auto-2026-12-04 · Registro de negocios actualizado
-          el 5 de diciembre de 2026.
+          Versión {{ identity.termsVersion }} · {{ identity.termsLastUpdated }}
         </p>
-        <h2>Quién opera Trovio</h2>
+        <button type="button" class="text-link" (click)="print()">
+          Imprimir o guardar como PDF
+        </button>
+        @for (section of terms; track section[0]) {
+          <h2>{{ section[0] }}</h2>
+          <p>{{ section[1] }}</p>
+        }
         <p>
-          Trovio es operado por {{ identity.legalName }}. Puedes contactarnos
-          mediante el <a routerLink="/contacto">formulario de soporte</a> y el
-          canal comercial publicado allí.
-        </p>
-        <h2>Buscar y consultar repuestos</h2>
-        <p>
-          La plataforma conecta personas con desarmadurías y tiendas de
-          repuestos de Chile. Puedes explorar y contactar públicamente sin
-          cuenta. Trovio no procesa pagos, confirma pedidos, reserva stock ni
-          organiza transporte. El precio, condición, aplicación, plazo, retiro y
-          demás condiciones se confirman con el negocio vendedor.
-        </p>
-        <h2>Información de las piezas</h2>
-        <p>
-          El vehículo de origen se distingue de la aplicación declarada. El
-          vendedor debe informar condición y defectos conocidos, cantidad,
-          disponibilidad y precio final cuando esté informado. Una pieza para
-          reparar se identificará expresamente. No se debe atribuir a una unidad
-          una foto de otra pieza ni presentar imágenes generadas como fotos
-          reales.
-        </p>
-        <h2>Registro y responsabilidad de los negocios</h2>
-        <p>
-          Las desarmadurías y tiendas se registran directamente con nombre y RUT
-          del responsable, nombre del negocio, dirección, comuna y teléfono. Un
-          sitio web o perfil es opcional. El correo debe verificarse antes de
-          administrar borradores. Para publicar se exige una revisión gratuita del local por Trovio, independiente del plan.
-        </p>
-        <p>
-          La confirmación del correo y del formato del RUT no certifica
-          identidad, existencia física, condición mecánica ni compatibilidad. El
-          responsable debe proporcionar datos verdaderos y mantener sus
-          publicaciones correctas. Administración puede bloquear y desbloquear
-          negocios; un bloqueo retira sus publicaciones y contacto e impide
-          nuevas publicaciones. Puede solicitar revisión por soporte.
-        </p>
-        <p>
-          Cada cuenta administra un negocio. Las credenciales son personales. El
-          registro es gratuito. Los planes pagados se contratan voluntariamente
-          mediante Mercado Pago y tienen renovación mensual hasta su
-          cancelación. El cupo pagado se activa después de confirmar el cobro.
-        </p>
-        <h2>Moderación y soporte</h2>
-        <p>
-          Podemos pausar o suspender publicaciones por información incorrecta,
-          suplantación, contenido no autorizado o uso abusivo. El responsable
-          podrá contactar a soporte para revisar el caso. Se reciben reportes
-          desde las fichas.
-        </p>
-        <p>
-          Estas condiciones describen la operación de Trovio y no sustituyen las
-          condiciones que corresponden a la compraventa directa ni los derechos
-          que sean aplicables a las personas.
+          <a routerLink="/contacto"
+            >Solicitar retracto, cancelar o presentar un reclamo</a
+          >
+          · <a routerLink="/privacidad">Política de privacidad</a> ·
+          <a href="https://www.sernac.cl/">SERNAC</a>
         </p>
       </article>
     } @else if (mode === 'privacy') {
       <article class="prose">
         <p>
-          Versión de cuenta auto-2026-12-04 · Registro de negocios actualizado
-          el 5 de diciembre de 2026.
+          Versión {{ identity.privacyPolicyVersion }} ·
+          {{ identity.privacyLastUpdated }}
         </p>
+        <button type="button" class="text-link" (click)="print()">
+          Imprimir o guardar como PDF
+        </button>
         <h2>Responsable y contacto</h2>
         <p>
           {{ identity.dataController }} es responsable del tratamiento de los
           datos en Trovio. Utiliza <a routerLink="/contacto">Contacto</a> para
-          consultas, corrección, acceso o eliminación, incluida información
-          histórica de la versión anterior.
+          ejercer gratuitamente tus derechos de acceso, rectificación, bloqueo o
+          eliminación cuando proceda, o revocar tu autorización para el futuro.
+          También puedes escribir al WhatsApp {{ identity.whatsappLabel }}.
+          Indica el correo vinculado y el alcance de tu solicitud. Podemos
+          comprobar tu identidad sin pedirte la contraseña. Desde Mi cuenta
+          puedes descargar tus datos o solicitar la eliminación de la cuenta.
         </p>
         <h2>Datos necesarios para operar</h2>
         <p>
-          Para verificar el local, el equipo revisa la evidencia enviada por WhatsApp. Trovio no almacena videos en su plataforma. El equipo debe borrar los videos y sus copias bajo su control dentro de 30 días tras el cierre. Evita mostrar documentos o terceros. Las fotos comerciales serán públicas una vez aprobado el negocio. Firebase gestiona identidad, correo, contraseña y recuperación. Trovio
-          conserva el identificador de la cuenta, el nombre o alias, las
-          aceptaciones y los datos que envías a soporte. No pedimos RUT,
-          dirección, patente, VIN ni ubicación del comprador.
+          Para verificar el local, el equipo revisa la evidencia enviada por
+          WhatsApp. Trovio no almacena videos en su plataforma. El equipo debe
+          borrar los videos y sus copias bajo su control dentro de 30 días tras
+          el cierre. Evita mostrar documentos o terceros. Las fotos comerciales
+          serán públicas una vez aprobado el negocio. Firebase gestiona
+          identidad, correo, contraseña y recuperación. Trovio conserva el
+          identificador de la cuenta, el nombre o alias, las aceptaciones y los
+          datos que envías a soporte. No pedimos RUT, dirección, patente, VIN ni
+          ubicación del comprador.
         </p>
         <p>
           Para registrar un negocio conservamos nombre y RUT del responsable de
           forma privada, accesibles al titular y administración para operar y
-          moderar el negocio. La ficha pública muestra nombre comercial, comuna,
-          teléfono, enlace opcional y dirección solo si el responsable elige
-          publicarla. La contraseña se gestiona en Firebase; no se guarda en la
-          base comercial.
+          moderar el negocio. La ficha pública muestra nombre comercial, región,
+          ciudad, comuna, teléfono, enlace opcional y dirección solo si el
+          responsable elige publicarla. La contraseña se gestiona en Firebase;
+          no se guarda en la base comercial.
+        </p>
+        <h2>Finalidad y opciones</h2>
+        <p>
+          Usamos los datos que autorizas al registrarte para gestionar la
+          cuenta, el inventario, la revisión del local y la publicación. Sin los
+          datos obligatorios no podemos completar el registro o la revisión. El
+          enlace y la publicación de la dirección y coordenadas son opcionales.
+          Para verificar el negocio se exige la dirección y un punto GPS del
+          local. Solo se captura cuando lo solicitas. No seguimos tus
+          desplazamientos. Quienes integren un equipo acceden a las funciones de
+          sus sucursales según su rol. Gestionamos solicitudes de soporte,
+          prevenimos abusos y conservamos las evidencias necesarias para atender
+          reclamos y cumplir obligaciones legales.
+        </p>
+        <h2>Suscripciones</h2>
+        <p>
+          Si contratas, registramos plan, monto, fecha y versión de las
+          condiciones, decisiones de aceptación, referencias de pago y estado de
+          los cobros. Mercado Pago procesa el medio de pago y puede recibir
+          correo, datos técnicos del dispositivo y datos de la operación para
+          autorizarla y prevenir fraude. Trovio no guarda el número completo de
+          tarjeta ni su código de seguridad.
         </p>
         <h2>Servicios utilizados</h2>
         <p>
           Firebase presta autenticación y alojamiento de la API y aplicación;
-          PostgreSQL en Neon conserva los registros y R2 almacena las
-          fotografías públicas del inventario.
+          PostgreSQL en Neon conserva los registros y R2 almacena las imágenes
+          del inventario y del negocio. Resend entrega correos de servicio. Al
+          abrir WhatsApp se aplican también las condiciones de ese proveedor. Al
+          contactar a un vendedor, este recibe los datos que le comuniques y es
+          responsable del uso que haga de ellos. Algunos proveedores pueden
+          procesar datos fuera de Chile. Los registros técnicos de seguridad de
+          los proveedores pueden incluir la IP.
         </p>
         <h2>Conservación y eliminación</h2>
         <p>
           Las cuentas y los registros de soporte se conservan mientras sean
           necesarios para operar el servicio; su eliminación puede gestionarse
-          desde la cuenta o por soporte.
+          desde la cuenta o por soporte. Podemos conservar antecedentes de
+          contratación, pagos y auditoría durante los plazos legales aplicables
+          o mientras sean necesarios para resolver controversias.
         </p>
         <p>
           Las consultas históricas cerradas y sus adjuntos se conservan noventa
@@ -132,31 +131,32 @@ import { AsyncPage } from './shared';
         <h2>Preferencias y seguridad</h2>
         <p>
           El almacenamiento de sesión, borradores y controles de seguridad es
-          necesario para la operación. La analítica de visitas, búsquedas, fichas y
-          contactos es opcional. Puedes retirar tu permiso en Preferencias de
-          analítica al pie de la página o desde tu cuenta.
+          necesario para la operación. La analítica de visitas, búsquedas,
+          fichas y contactos es opcional. Puedes retirar tu permiso en
+          Preferencias de analítica al pie de la página o desde tu cuenta.
         </p>
         <p>
-          Con tu permiso, Trovio cuenta las páginas públicas vistas y los repuestos
-          más consultados. Para estimar visitantes únicos, el servidor transforma
-          la dirección IP en identificadores separados por día, semana y mes.
-          Se eliminan en la limpieza posterior al cierre de cada período.
-          La base de analítica de visitas no guarda la IP original ni vincula
-          esos identificadores a páginas o cuentas. Solo administración consulta
-          los resultados agregados, que se conservan durante 90 días.
+          Con tu permiso, Trovio cuenta las páginas públicas vistas y los
+          repuestos más consultados. Para estimar visitantes únicos, el servidor
+          transforma la dirección IP en identificadores separados por día,
+          semana y mes. Se eliminan en la limpieza posterior al cierre de cada
+          período. La base de analítica de visitas no guarda la IP original ni
+          vincula esos identificadores a páginas o cuentas. Solo administración
+          consulta los resultados agregados, que se conservan durante 90 días.
         </p>
         <p>
-          Los
-          negocios ven recuentos agregados de visitas y clics en sus piezas
-          durante un máximo de 90 días, sin identificar a los visitantes. No
-          usamos tu selección de negocios como autorización de campañas. Cerrar
-          sesión retira los datos privados de la cuenta del dispositivo.
+          Los eventos opcionales de búsqueda, visitas y contacto se conservan
+          hasta 90 días. Los negocios ven estadísticas agregadas, sin la IP de
+          visitantes. Los totales diarios por sucursal se conservan hasta 365
+          días. La analítica no autoriza campañas publicitarias.
         </p>
       </article>
     } @else if (mode === 'contact') {
       <p>
-        Ayudamos con acceso, incorporación de negocios, publicaciones y datos
-        históricos.
+        Puedes solicitar cancelación, retracto, devolución, ayuda con la
+        verificación o ejercer tus derechos sobre datos personales. Identifica
+        el plan y la fecha si consultas por un cobro. Nunca envíes claves ni
+        datos de tarjeta. Te responderemos al correo indicado.
       </p>
       <div class="contact-panel">
         <p>
@@ -169,7 +169,7 @@ import { AsyncPage } from './shared';
           [href]="identity.whatsappUrl"
           target="_blank"
           rel="noopener"
-          >WhatsApp de Trovio</a
+          >WhatsApp de Trovio · {{ identity.whatsappLabel }}</a
         >
       </div>
       @if (error()) {
@@ -201,8 +201,21 @@ import { AsyncPage } from './shared';
               minlength="10"
               maxlength="1200"
               [(ngModel)]="value.message"
-            ></textarea></label
-          ><button class="button" [disabled]="busy() || form.invalid">
+            ></textarea>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              name="supportConsent"
+              required
+              [(ngModel)]="supportConsent"
+            />
+            Autorizo el uso de estos datos para responder mi solicitud según la
+            <a routerLink="/privacidad" target="_blank" rel="noopener"
+              >política de privacidad</a
+            >.
+          </label>
+          <button class="button" [disabled]="busy() || form.invalid">
             Enviar a soporte
           </button>
         </fieldset>
@@ -223,9 +236,18 @@ import { AsyncPage } from './shared';
         <h2>¿Cómo creo mi negocio?</h2>
         <p>
           <a routerLink="/publicar-mi-negocio">Crea tu negocio</a> con los datos
-          del responsable y del local. Confirma tu correo, completa el perfil y solicita la verificación gratuita antes de publicar.
-          Administración puede bloquear o desbloquear la tienda ante problemas.
-          El RUT del responsable no es público.
+          del responsable y del local. Confirma tu correo, completa el perfil y
+          solicita la verificación gratuita antes de publicar. Administración
+          puede bloquear o desbloquear la tienda ante problemas. El RUT del
+          responsable no es público.
+        </p>
+        <h2>¿Necesito pagar para verificarme?</h2>
+        <p>
+          No. Empiezas con Gratis y puedes preparar borradores. Si eliges pagar
+          antes, el período corre desde el cobro y la renovación sigue activa
+          aunque la verificación esté pendiente o se rechace. Puedes cancelarla
+          en Mi negocio, Suscripción. Revisa los
+          <a routerLink="/terminos-condiciones">términos y el retracto</a>.
         </p>
         <h2>¿Cómo cargo un auto rápido?</h2>
         <p>
@@ -256,7 +278,8 @@ import { AsyncPage } from './shared';
         <h2>¿Trovio vende o reserva?</h2>
         <p>
           La compra, disponibilidad final, retiro y cualquier despacho se
-          coordinan directamente con el negocio. Trovio no recibe pagos ni
+          coordinan directamente con el negocio. Trovio solo cobra las
+          suscripciones de la plataforma. No recibe pagos por repuestos ni
           reserva unidades.
         </p>
         <h2>¿Qué ocurrió con ferreterías y maestros?</h2>
@@ -274,13 +297,23 @@ export class InfoPage extends AsyncPage implements OnInit {
   route = inject(ActivatedRoute);
   mode = 'help';
   identity = LEGAL_IDENTITY;
+  terms = terms;
+  supportConsent = false;
+  print() {
+    window.print();
+  }
   value = { id: uid(), name: '', email: '', message: '' };
   ngOnInit() {
     this.mode = this.route.snapshot.data['mode'] || 'help';
   }
   async contact() {
+    if (!this.supportConsent) return;
     await this.task(async () => {
-      const result = await this.client.request('/support', 'POST', this.value);
+      const result = await this.client.request('/support', 'POST', {
+        ...this.value,
+        consentVersion: this.identity.privacyPolicyVersion,
+      });
+      this.supportConsent = false;
       this.notice.set('Solicitud recibida. Referencia ' + result.reference);
       this.value = { id: uid(), name: '', email: '', message: '' };
     });

@@ -166,7 +166,7 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
           return ok({
             store: {
               id: 'store',
-              name: 'Desarmaduría de prueba', verified:true,
+              name: 'Desarmaduría de prueba', verified:mode==='both',
               type: 'desarmaduria',
               profile: {},
               private: {},
@@ -342,11 +342,22 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
       await expect(page.getByLabel('Correo del pagador')).toHaveCount(0);
       await expect(consent).toBeEnabled();
       if (account) await capture('checkout');
+      const early = page.getByRole('checkbox', {name:/Elijo contratar antes/});
       await consent.check();
+      if(mode==='both') await expect(early).toHaveCount(0);
+      else {
+        await expect(early).not.toBeChecked();
+        await expect(page.getByRole('link',{name:'Verificar primero sin pagar'})).toHaveAttribute('href',/tab=profile/);
+        if (!embedded) await expect(page.getByRole('button',{name:'Continuar al pago'})).toBeDisabled();
+        else await expect(page.locator('subscription-card')).toHaveCount(0);
+        await early.check();
+      }
       if (embedded) {
         await page.getByRole('button', { name: 'Volver', exact: true }).click();
         await openPlan();
         await page.locator('article.seller-plan-card').filter({hasText: 'Crecimiento'}).getByRole('button', { name: 'Contratar plan' }).click();
+        await expect(early).not.toBeChecked();
+        await early.check();
         await expect(consent).not.toBeChecked();
         await consent.check();
       }
@@ -383,7 +394,8 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
         {
           planId: 'crecimiento',
           monthlyClp: 1000,
-          recurringConsent: true,
+          recurringConsent: true, termsVersion:'2026-12-23.1',
+          ...(mode==='both'?{}:{beforeVerification:true}),
           ...(embedded ? { token: 'fixture-generated-token' } : {}),
         },
       ]);
@@ -514,3 +526,37 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
     },
   );
 }
+
+test('terms and privacy are accessible and support requires permission', async ({page,baseURL})=>{
+  const origin=new URL(baseURL!).origin;
+  expect(['127.0.0.1','localhost']).toContain(new URL(origin).hostname);
+  await page.addInitScript(()=>localStorage.setItem('trovio.analytics','no'));
+  let sent=0;
+  await page.route('**/*', async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin) return route.abort();
+    if(url.pathname==='/api/auto/support'){
+      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-23.1');
+      sent++;
+      return route.fulfill({json:{ok:true,data:{reference:'SOPORTE1'}}});
+    }
+    if(url.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,data:{}}});
+    return route.continue();
+  });
+  await page.goto('/terminos-condiciones');
+  await expect(page.getByRole('heading',{name:'Suscripción y cobro anticipado'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Imprimir o guardar como PDF'})).toBeVisible();
+  await page.getByRole('link',{name:'Solicitar retracto, cancelar o presentar un reclamo'}).click();
+  await page.getByLabel('Tu nombre').fill('Prueba local');
+  await page.getByLabel('Correo para responderte').fill('local@example.test');
+  await page.getByLabel(/En qué te ayudamos/).fill('Quiero solicitar el retracto');
+  const send=page.getByRole('button',{name:'Enviar a soporte'});
+  await expect(send).toBeDisabled();
+  await page.getByRole('checkbox',{name:/Autorizo el uso/}).check();
+  await send.click();
+  await expect(page.getByText(/Referencia SOPORTE1/)).toBeVisible();
+  expect(sent).toBe(1);
+  await page.goto('/privacidad');
+  await expect(page.getByText(/Mercado Pago procesa/)).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});

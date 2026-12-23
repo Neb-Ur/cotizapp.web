@@ -1,3 +1,4 @@
+import { legalVersion } from '../../../functions/src/automotive/terms';
 import { analyticsVersion, publicPage } from './traffic-pages';
 import { Injectable, inject, signal } from '@angular/core';
 import { RequestActivity } from './request-activity';
@@ -262,7 +263,7 @@ export class AutoClient {
     const result = await this.request(
       '/account/register',
       'POST',
-      { name, accepted: true },
+      { name, accepted: true, legalVersion },
       true,
     );
     this.profileVersion++;

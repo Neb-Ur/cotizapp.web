@@ -101,3 +101,20 @@ export async function deliver(
   if (!data.id) throw Error('MAIL_INVALID_RESPONSE');
   return data.id;
 }
+
+export async function sendContract(
+  item: { id: string; email: string; subject: string; payload: { copy: string[] } },
+  request = fetch,
+) {
+  return deliver(item, renderTrovioEmail({
+    subject: item.subject,
+    title: 'Confirmación de suscripción',
+    introduction: [
+      'Conserva esta copia. Consulta los cobros, la vigencia y la cancelación en Mi negocio, Suscripción. La publicación requiere que Trovio apruebe el negocio.',
+      ...item.payload.copy,
+    ],
+    actionLabel: 'Gestionar suscripción',
+    actionUrl: EMAIL_SITE_URL + '/mi-negocio?tab=subscription',
+    securityNote: 'No envíes claves ni datos de tarjeta por correo.',
+  }),request);
+}

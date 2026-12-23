@@ -1,0 +1,109 @@
+// Shared by the public page, the checkout and the copy sent to the subscriber.
+export const legalVersion = '2026-12-23.1';
+// Publish these fields only once the operator confirms the invoicing identity.
+export const providerIdentity = {
+  name: 'Rubén Benavides',
+  rut: '',
+  address: '',
+  representative: '',
+};
+export const operator = [
+  providerIdentity.name,
+  providerIdentity.rut && 'RUT ' + providerIdentity.rut,
+  providerIdentity.address && 'domicilio legal en ' + providerIdentity.address,
+  providerIdentity.representative &&
+    'representado por ' + providerIdentity.representative,
+]
+  .filter(Boolean)
+  .join(', ');
+export const contact = 'WhatsApp +56 9 9103 6780 y https://trovio.cl/contacto';
+export const earlyPayment =
+  'Elijo contratar antes de verificar mi negocio. Entiendo que el cobro y las renovaciones mensuales pueden comenzar aunque aún no pueda publicar. Pagar no garantiza la aprobación.';
+export const terms = [
+  [
+    'Quién presta el servicio',
+    'Trovio es operado por ' +
+      operator +
+      ' en Chile. Puedes escribirnos por ' +
+      contact +
+      '. Respondemos al correo que indiques o por el canal que uses. La atención es de lunes a viernes de 09:00 a 18:00, excepto festivos, hora de Santiago.',
+  ],
+  [
+    'Qué ofrece Trovio',
+    'Puedes buscar repuestos y contactar negocios sin registrarte. Trovio ofrece un catálogo y herramientas digitales para vendedores. Cada negocio vende sus propias piezas y debe identificarse ante el comprador. Trovio no recibe el pago de los repuestos ni gestiona reservas, entregas o garantías de esas ventas. Sí cobra por las suscripciones de la plataforma y responde por su propio servicio.',
+  ],
+  [
+    'Antes de comprar un repuesto',
+    'Confirma con el vendedor la identidad del proveedor, la compatibilidad, la procedencia, el precio final, el stock, el costo y plazo de entrega y las garantías. El vehículo de origen no asegura compatibilidad. Conserva el comprobante. Si la pieza es nueva y se cumplen los requisitos de garantía legal, puedes elegir reparación, cambio o devolución del dinero durante seis meses desde la recepción. En piezas usadas, refaccionadas o con defectos informados expresamente antes de la compra, esa garantía puede no aplicar. Se respetan las garantías ofrecidas y los demás derechos legales.',
+  ],
+  [
+    'Responsabilidades del negocio',
+    'Regístrate solo si tienes facultades para representar al negocio. Cada cuenta titular administra un negocio. Protege tus credenciales y usa los permisos de equipo cuando estén disponibles. Mantén actualizados tus datos, cantidades y condiciones. Publica solo piezas de origen lícito e imágenes reales que puedas utilizar. Informa antes de la venta si la pieza es usada, reparada o presenta defectos. Indica el precio final con impuestos y detalla gastos de despacho u otros cargos antes de acordar la venta. Entrega el documento tributario que corresponda.',
+  ],
+  [
+    'Registro y verificación gratuita',
+    'Empiezas con Gratis, sin tarjeta. Confirma tu correo para administrar el inventario y guardar borradores. Para publicar necesitas la aprobación de Trovio, incluso con un plan pagado. Completa el perfil con dirección y punto GPS del local y solicita la revisión en Mi negocio, Perfil. Según el método elegido, coordinamos un video por WhatsApp, una videollamada o una visita. La revisión comprueba antecedentes del establecimiento y del contacto. No certifica la calidad de las piezas ni garantiza una venta. Puedes volver a solicitarla si se rechaza. Cambios de identidad pueden exigir otra revisión.',
+  ],
+  [
+    'Suscripción y cobro anticipado',
+    'El plan de pago es opcional. Puedes esperar la aprobación en Gratis. Si decides contratar antes, debes aceptarlo por separado. El período pagado empieza con el cobro confirmado y transcurre aunque la verificación esté pendiente o sea rechazada. El pago no acelera la revisión ni habilita la publicación. La espera o el rechazo no detienen por sí solos los cobros. Puedes cancelar la renovación y solicitar una revisión del cobro por soporte.',
+  ],
+  [
+    'Precio, cupos y renovación',
+    'Antes de confirmar puedes revisar el plan, sus prestaciones y el total mensual en pesos chilenos, con impuestos aplicables, o volver y corregir tu elección. Mercado Pago procesa el pago y la renovación automática mensual hasta que la canceles. La autorización del medio de pago por sí sola no amplía el cupo. Al confirmar el cobro se activan en línea las prestaciones contratadas, sujetas a la verificación para publicar. Cada pieza publicada y disponible ocupa un cupo, sin importar la cantidad de unidades. No se garantizan contactos ni ventas.',
+  ],
+  [
+    'Cómo terminar o cambiar de plan',
+    'En Mi negocio, Suscripción, elige Cancelar renovación o, si el pago sigue pendiente, Cancelar solicitud. También puedes pedir ayuda por soporte si no puedes ingresar. No hay penalidad por cancelar. Una vez confirmada la cancelación no se generan nuevas renovaciones. Un cargo ya iniciado puede seguir en conciliación. Conservas el período pagado vigente. Al vencer vuelves a Gratis y las publicaciones sobre su límite pueden ocultarse sin borrar el inventario. Para cambiar de plan espera el fin de ese período y la resolución de los cobros pendientes.',
+  ],
+  [
+    'Retracto, devoluciones y reclamos',
+    'Cuando corresponda según la ley chilena, puedes retractarte de un servicio contratado a distancia dentro de los 10 días corridos desde la contratación y antes de su prestación. Si falta la confirmación escrita exigible con copia del contrato, el plazo se extiende a 90 días. Usa el formulario de contacto o WhatsApp con el correo de tu cuenta, fecha y plan. No envíes claves ni datos de tarjeta. Si procede el retracto se devolverán las sumas que correspondan sin retenciones indebidas, a la brevedad y dentro del plazo legal de 45 días desde la comunicación. Puedes reclamar por incumplimientos o cobros erróneos aunque hayas cancelado o aceptado contratar antes de verificar.',
+  ],
+  [
+    'Contenidos y moderación',
+    'Conservas los derechos sobre tus contenidos y autorizas a Trovio a alojarlos, adaptar su formato y mostrarlos para operar el catálogo. No publiques información privada de terceros, material engañoso o contenido sin autorización. Podemos retirar fichas o suspender el acceso por fraude, suplantación, riesgos de seguridad o incumplimiento. Puedes conocer el motivo y pedir revisión por soporte. Reporta publicaciones desde su ficha o por contacto.',
+  ],
+  [
+    'Derechos y cambios',
+    'Rige la legislación chilena. Estas condiciones no limitan derechos irrenunciables, incluidos los de consumidores y empresas de menor tamaño cuando sean aplicables. Puedes recurrir al SERNAC y a los tribunales competentes. Las modificaciones se informarán antes de aplicarse y se solicitará aceptación cuando corresponda. Una versión nueva no cambia de forma retroactiva lo contratado.',
+  ],
+] as const;
+
+export function contractCopy(
+  plan: {
+    name: string;
+    monthlyClp: number;
+    activeLimit: number;
+    photoLimit: number;
+    featuredLimit: number;
+    statsDays: number;
+    homepage: boolean;
+    advancedStats: boolean;
+  },
+  at: string,
+  early: boolean,
+) {
+  return [
+    'Trovio · Condiciones ' + legalVersion + ' · Aceptación ' + at,
+    'Plan ' +
+      plan.name +
+      ' · Total CLP ' +
+      plan.monthlyClp.toLocaleString('es-CL') +
+      ' al mes, con renovación automática autorizada.',
+    'Hasta ' +
+      plan.activeLimit +
+      ' piezas activas, ' +
+      plan.photoLimit +
+      ' foto(s) por pieza, ' +
+      plan.featuredLimit +
+      ' destacados y ' +
+      plan.statsDays +
+      ' días de estadísticas ' +
+      (plan.advancedStats ? 'por pieza' : 'generales') +
+      '.' +
+      (plan.homepage ? ' Incluye rotación en portada.' : ''),
+    ...(early ? [earlyPayment] : []),
+    ...terms.flatMap(([title, paragraph]) => [title, paragraph]),
+  ];
+}

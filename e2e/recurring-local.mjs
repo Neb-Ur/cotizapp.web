@@ -542,6 +542,11 @@ async function run(mobile, scenario) {
         : "Token " + prices[key];
       if (!hosted) await expect(btn(name)).toHaveCount(0);
       await consent.check();
+      const early = page.getByRole("checkbox",{name:/Elijo contratar antes/});
+      await expect(early).not.toBeChecked();
+      if(hosted) await expect(btn(name)).toBeDisabled();
+      else await expect(btn(name)).toHaveCount(0);
+      await early.check();
       const before = mp.posts,
         n = requests.length;
       mp.reject = reject;
@@ -575,7 +580,7 @@ async function run(mobile, scenario) {
     const body = {
       planId: first,
       monthlyClp: prices[first],
-      recurringConsent: true,
+      recurringConsent: true, termsVersion:"2026-12-23.1",beforeVerification:true,
     };
     if (scenario === "territories") {
       await page.goto(origin+"/buscar?q=farozzz");
@@ -634,6 +639,11 @@ async function run(mobile, scenario) {
       await page.getByRole("combobox",{name:"Región",exact:true}).selectOption("La Araucanía");
       await page.getByRole("combobox",{name:"Comuna",exact:true}).selectOption("Temuco");
       await page.getByLabel("Ciudad",{exact:true}).fill("Labranza");
+      await page.evaluate(()=>Object.defineProperty(navigator, "geolocation", {
+        value: {getCurrentPosition: ok=>ok({coords:{latitude:-38.74,longitude:-72.73}})}
+      }));
+      await btn("Usar mi ubicación GPS").click();
+      await expect(page.getByText("Punto GPS seleccionado para el negocio.")).toBeVisible();
       await page.locator('input[name="profileAddress"]').fill("Calle de prueba 123");
       await page.locator('input[name="responsibleName"]').fill("Nombre Ejemplo");
       await page.locator('input[name="responsibleRut"]').fill("12.345.678-5");
@@ -674,6 +684,10 @@ async function run(mobile, scenario) {
       return;
     }
     if (scenario === "business") {
+      await query("UPDATE findi.stores SET auto_profile=auto_profile || jsonb_build_object('verificationMethod','video') WHERE id='store'");
+      await query(`INSERT INTO findi.store_reviews(id,store_id,method,code_hash,expires_at,status,reviewed_at,reviewed_by,used_at)
+        SELECT gen_random_uuid(),id,'video',id,now(),'verificado',auto_verified_at,'admin',auto_verified_at
+        FROM findi.stores WHERE id='store'`);
       await query(
         "UPDATE findi.stores SET commune='Maipú',city='Santiago',auto_private=$1 WHERE id='store'",
         [{ subscription: { planId: "business", paidUntil: "2099-01-01" } }],
@@ -780,6 +794,7 @@ async function run(mobile, scenario) {
     await plan("gratis");
     await post({ ...body, monthlyClp: 1 }, 400);
     await post({ ...body, recurringConsent: false }, 400);
+    await post({ ...body, beforeVerification: false }, 409);
     assert(!(await sub()));
     assert.equal(mp.posts, 0);
     console.log("PASS consent and price 400");
@@ -1030,7 +1045,7 @@ async function run(mobile, scenario) {
     );
     assert.deepEqual(
       requests,
-      [400, 400, 200, 422, 409, 200, 409, 200, 409, 200],
+      [400, 400, 409, 200, 422, 409, 200, 409, 200, 409, 200],
     );
     assert.equal(mp.posts, 5);
     assert.equal(mp.contracts.size, 4);

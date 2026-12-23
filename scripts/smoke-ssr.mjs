@@ -93,6 +93,12 @@ try {
       html.includes(`href="https://trovio.cl${path}"`),
       `${path}: canonical`,
     );
+    if (path === "/terminos-condiciones") {
+      assert.match(html, /Suscripción y cobro anticipado/);
+      assert.match(html, /Retracto, devoluciones y reclamos/);
+    }
+    if (path === "/privacidad") assert.match(html, /Mercado Pago/);
+    if (path === "/contacto") assert.match(html, /name="supportConsent"/);
     console.log(`PASS SSR ${path}: canonical matches its page`);
   }
   for (const [path, expected] of [

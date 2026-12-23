@@ -1,3 +1,4 @@
+import { terms, legalVersion } from './terms.js';
 import { readFileSync } from 'node:fs';
 import { Router } from 'express';
 import { AutoService } from './service.js';
@@ -190,6 +191,10 @@ export function publicPages(service: AutoService) {
             } as any
           )[req.path] || 'Ayuda y condiciones de Trovio';
         body = `<h1>${escape(title)}</h1><p>${escape(description)}</p>`;
+        if (req.path === '/terminos-condiciones')
+          body = `<h1>Términos de Trovio</h1><p>Versión ${escape(legalVersion)}</p>` +
+            terms.map(([heading, copy]) => `<h2>${escape(heading)}</h2><p>${escape(copy)}</p>`).join('') +
+            '<a href="/contacto">Contacto y retracto</a>';
       } else if (
         /^\/(mi-lista|mis-solicitudes|mi-negocio\/cotizaciones|admin\/solicitudes)(\/|$)/.test(
           req.path,

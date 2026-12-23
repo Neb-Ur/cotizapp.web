@@ -16,6 +16,7 @@ export type Subscription = {
   paymentState?: string;
   template?: string;
   consentAt?: string;
+  agreement?: { version: string; acceptedAt: string; beforeVerification: boolean; copy: string[] };
   deliveries?: string[];
   version?: number;
   dispatchState?: 'prepared' | 'claimed' | 'abandoned';
@@ -56,6 +57,7 @@ export function publicSubscription(subscription?: Subscription) {
     paidUntil,
     checkedAt,
     amount: subscription.amount,
+    agreement: subscription.agreement,
     expiredAt: subscription.expiredAt,
     payerEmail:
       subscription.status === 'pending' ? subscription.payerEmail : undefined,

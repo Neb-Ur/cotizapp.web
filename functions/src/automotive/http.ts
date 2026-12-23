@@ -1,5 +1,6 @@
 import { accountMail } from './account-mail.js';
 import { photo, reviews, requestReview, decide } from './verification.js';
+import { legalVersion } from './terms.js';
 import express, {
   type Request,
   type Response,
@@ -292,7 +293,11 @@ export function createAutoApp(
   router.post(
     '/support',
     limited('support', 8),
-    run((req) => service.support(req.body)),
+    run((req) => {
+      if (req.body?.kind !== 'part')
+        requireFields(req.body?.consentVersion === legalVersion, 'Autoriza el uso de los datos para responder tu solicitud.');
+      return service.support(req.body);
+    }),
   );
   router.get(
     '/account',
@@ -313,7 +318,10 @@ export function createAutoApp(
   router.post(
     '/account/register',
     auth(false),
-    run((req, res) => service.register(actor(res), req.body)),
+    run((req, res) => {
+      requireFields(req.body?.legalVersion === legalVersion, 'Actualiza la página para aceptar los términos vigentes.');
+      return service.register(actor(res), req.body);
+    }),
   );
   router.get(
     '/account/export',
@@ -341,7 +349,10 @@ export function createAutoApp(
     '/business/register',
     auth(),
     limited('business-register', 12),
-    run((req, res) => service.registerBusiness(actor(res), req.body)),
+    run((req, res) => {
+      requireFields(req.body?.legalVersion === legalVersion, 'Actualiza la página para aceptar los términos vigentes.');
+      return service.registerBusiness(actor(res), req.body);
+    }),
   );
   router.all(
     [
@@ -409,12 +420,16 @@ export function createAutoApp(
     limited('billing', 12),
     run((req, res) => {
       const body = req.body;
+      requireFields(body?.termsVersion === legalVersion, 'Actualiza la página y revisa las condiciones vigentes del plan.');
       requireFields(
+        (body.beforeVerification === undefined || typeof body.beforeVerification === 'boolean') &&
         body?.recurringConsent === true &&
           Object.keys(body).every((k) =>
             [
               'planId',
               'recurringConsent',
+              'termsVersion',
+              'beforeVerification',
               'monthlyClp',
               'token',
               'device',
@@ -431,6 +446,8 @@ export function createAutoApp(
         body.token === undefined
           ? undefined
           : { token: body.token, device: body.device },
+        actor(res).email,
+        body.beforeVerification === true,
       );
     }),
   );

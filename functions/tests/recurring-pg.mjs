@@ -62,16 +62,16 @@ async function setup() {
     const migrations = [
       ...HISTORICAL_MIGRATIONS,
       ...(await readdir("../sql/findi"))
-        .filter((x) => /^(02[5-9]|03[0-9]|04[01])-/.test(x))
+        .filter((x) => /^(02[5-9]|03[0-9]|04[012])-/.test(x))
         .sort(),
     ];
-    assert.equal(migrations.length, 40);
+    assert.equal(migrations.length, 41);
     await applySchemaMigrations(c, { migrations });
     assert.equal(
       (await applySchemaMigrations(c, { migrations })).skipped.length,
-      40,
+      41,
     );
-    console.log("40 migration checksums verified");
+    console.log("41 migration checksums verified");
   } finally {
     c.release();
   }
@@ -678,6 +678,10 @@ try {
     "INSERT INTO findi.stores(id,owner_id,business_name,business_type,commune,public_phone,auto_status,auto_verified_at,auto_agreement_version) VALUES('other','other','other','desarmaduria','Santiago','56912345679','activo',now(),$1)",
     [TERMS_VERSION],
   );
+  await sql(`UPDATE findi.stores SET auto_profile=auto_profile || '{"verificationMethod":"video"}'::jsonb WHERE id IN ('store','other')`);
+  await sql(`INSERT INTO findi.store_reviews(id,store_id,method,code_hash,expires_at,status,reviewed_at,reviewed_by,used_at)
+    SELECT gen_random_uuid(),id,'video',id,now(),'verificado',auto_verified_at,'operator',auto_verified_at
+    FROM findi.stores WHERE id IN ('store','other')`);
   const {branches} = await import("./lib/automotive/branches.js");
   const sellers=[left,right].map(pool=>new AutoService(pool));
   await sql(`UPDATE findi.stores SET auto_private='{"subscription":{"planId":"business","paidUntil":"2099-01-01"}}' WHERE id='store'`);

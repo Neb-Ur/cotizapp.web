@@ -233,7 +233,8 @@ export class AccessPage extends AsyncPage implements OnInit {
             type="checkbox"
             required
             [(ngModel)]="accepted"
-          />Acepto los <a routerLink="/terminos-condiciones">términos</a> y la
+          />Autorizo el tratamiento de mis datos para gestionar mi cuenta.
+          Acepto los <a routerLink="/terminos-condiciones">términos</a> y la
           <a routerLink="/privacidad">política de privacidad</a>
           vigentes.</label
         ><button class="button" [disabled]="busy() || termsForm.invalid">

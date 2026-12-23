@@ -1,4 +1,4 @@
-import { sendVerification } from './resend.js';
+import { sendContract, sendVerification } from './resend.js';
 import { pruneTraffic } from './traffic.js';
 import { AutoService } from './service.js';
 import { cleanupObjects } from './media.js';
@@ -29,7 +29,7 @@ export async function dispatchOutbox(
   for (let i = 0; i < 30; i++) {
     const item = await service.tx(async (c) => {
       const row = await service.one(
-        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND ((NOT $2::boolean AND payload->>'kind' IN ('cleanup','billing')) OR ($1::boolean AND payload->>'kind'='verification' AND payload->>'event' IN ('solicitud','verificado','rechazado','suspendido') AND created_at>now()-interval '23 hours')) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+        "SELECT * FROM findi.auto_outbox WHERE (state IN ('pendiente','fallido') OR (state='enviando' AND available_at<now())) AND available_at<=now() AND attempts<12 AND ((NOT $2::boolean AND payload->>'kind' IN ('cleanup','billing')) OR ($1::boolean AND (payload->>'kind'='contract' OR (payload->>'kind'='verification' AND payload->>'event' IN ('solicitud','verificado','rechazado','suspendido') AND created_at>now()-interval '23 hours')))) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1",
         [
           !!process.env.TROVIO_RESEND_API_KEY && mailStatus().configured,
           verificationOnly === true,
@@ -46,7 +46,9 @@ export async function dispatchOutbox(
     if (!item) break;
     try {
       let providerId: string | null = null;
-      if (item.payload.kind === 'verification') {
+      if (item.payload.kind === 'contract') {
+        providerId = await sendContract(item);
+      } else if (item.payload.kind === 'verification') {
         providerId = await sendVerification(item);
       } else if (item.payload.kind === 'billing')
         await service.billingEvent(item.payload);
