@@ -211,7 +211,7 @@ test('admin dashboard filters and moderates businesses', async ({
   await page.getByLabel('Buscar mensajes').press('Enter');
   await page.getByRole('button',{name:'Marcar resuelto'}).click();
   await expect(page.getByRole('button',{name:'Soporte (0)'})).toBeVisible();
-  await page.getByLabel('Estado',{exact:true}).selectOption('resuelto');
+  await page.getByRole('combobox',{name:'Estado'}).selectOption('resuelto');
   await page.getByRole('button',{name:'Reabrir'}).click();
   await expect(page.getByRole('button',{name:'Soporte (1)'})).toBeVisible();
   await page.getByRole('button', { name: 'Reportes' }).click();
