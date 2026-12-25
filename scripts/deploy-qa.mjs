@@ -110,6 +110,11 @@ try {
   );
   write(".firebaserc", JSON.stringify({ projects: { default: project } }));
   const firebase = JSON.parse(read("firebase.json"));
+  patch(
+    "functions/scripts/migrate-auto-catalog.mjs",
+    'projectId !== "cotizapp-d71c8"',
+    'projectId !== "trovio-qa-d71c8"',
+  );
   delete firebase.hosting.predeploy;
   firebase.hosting.headers.push({
     source: "**",
