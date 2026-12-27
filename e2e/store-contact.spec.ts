@@ -196,3 +196,26 @@ for (const verified of [true, false]) {
     },
   );
 }
+
+test('store social and website WhatsApp links use the same warning', async ({
+  page,
+}) => {
+  const store = structuredClone(fixture.data.store);
+  store.profile.social = 'https://api.whatsapp.com/send?phone=56912345678';
+  store.profile.link = 'https://wa.me/56912345678';
+  store.inventory = { items: [] };
+  await page.route('**/api/auto/stores/' + store.id, (route) =>
+    route.fulfill({ json: { ok: true, data: store } }),
+  );
+  await page.goto('/negocios/' + store.id + '/detalle');
+  for (const label of ['WhatsApp del perfil', 'WhatsApp del negocio']) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Antes de ir a WhatsApp' });
+    await expect(dialog).toContainText('Sin verificar');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(
+    page.locator('a[href*="whatsapp.com"],a[href*="wa.me"]'),
+  ).toHaveCount(0);
+});

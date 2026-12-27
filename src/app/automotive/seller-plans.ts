@@ -255,7 +255,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
             </summary>
             <ul class="benefits">
               @if (unverified && plan.id !== 'gratis') {
-                <li><strong>Necesitas verificar tu negocio para publicar, incluso si pagas ahora.</strong></li>
+                <li><strong>La verificación es gratuita y opcional. Contratar un plan no otorga el sello.</strong></li>
               }
               @if (plan.photoLimit) {
                 <li>

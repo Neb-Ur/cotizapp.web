@@ -327,7 +327,10 @@ import { A11yModule } from '@angular/cdk/a11y';
           @if (value.profile.shipping) {
             <span class="pill">Envíos a regiones</span>
           }
-          @if (value.profile.social) {
+          @if (value.profile.social && isWhatsapp(value.profile.social)) {
+            <whatsapp-notice #socialNotice [business]="value" (accepted)="client.event('contact', value.id)" />
+            <button type="button" class="text-link" (click)="socialNotice.open(value.profile.social)">WhatsApp del perfil</button>
+          } @else if (value.profile.social) {
             <a
               [href]="value.profile.social"
               rel="noopener noreferrer"
