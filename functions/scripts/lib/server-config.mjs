@@ -20,7 +20,12 @@ const preservedKeys = new Set([
 ]);
 const secretKey =
   /(?:PASSWORD|SECRET|TOKEN|PRIVATE_KEY|CREDENTIAL|DATABASE_URL|CONNECTION_STRING|DSN)/i;
-export function preserveServerConfig(existing, project, requestedSql) {
+export function preserveServerConfig(existing, project, requestedSql, requestedPrivateAccess) {
+  const privateAccess = project === "trovio-qa-d71c8"
+    ? "true"
+    : requestedPrivateAccess ?? existing.TROVIO_PRIVATE_ACCESS ?? "true";
+  if (!["true", "false"].includes(privateAccess))
+    throw new Error("TROVIO_PRIVATE_ACCESS must be true or false");
   const selected = requestedSql || existing.USE_SQL_DATABASE || "false";
   if (!["true", "false"].includes(selected))
     throw new Error("USE_SQL_DATABASE must be true or false");
@@ -39,6 +44,7 @@ export function preserveServerConfig(existing, project, requestedSql) {
   );
   const config = {
     ...preserved,
+    TROVIO_PRIVATE_ACCESS: privateAccess,
     USE_SQL_DATABASE: selected,
     SQL_PROVIDER: provider,
   };

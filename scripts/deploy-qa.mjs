@@ -74,7 +74,7 @@ try {
   )
     throw Error("QA database mismatch");
   const gate = JSON.parse(await secretValue(auth, "TROVIO_PILOT_GATE"));
-  if (!gate.code || gate.enabled === false) throw Error("QA gate required");
+  if (!gate.code || !gate.signingKey) throw Error("QA gate required");
   let existing = {};
   try {
     existing = (

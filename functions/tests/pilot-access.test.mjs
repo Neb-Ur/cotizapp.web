@@ -74,3 +74,64 @@ test("pilot access protects pages and APIs and issues a signed expiring cookie",
   for (let i = 0; i < 5; i++) assert.equal((await enter("123456")).status, 403);
   assert.equal((await enter("012345")).status, 429);
 });
+
+test("only false opens pages and catalog, leaving account authorization in place", async (t) => {
+  const secret = JSON.stringify({
+    enabled: false,
+    code: "012345",
+    signingKey: randomBytes(32).toString("hex"),
+  });
+  for (const mode of ["false", "true", "", "0", "FALSE"]) {
+    const app = express();
+    app.use(pilotAccess(secret, mode));
+    app.get("/api/auto/admin", (_req, res) => res.sendStatus(401));
+    app.get("*", (_req, res) => res.send("catalog"));
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const base = "http://127.0.0.1:" + server.address().port;
+    for (const path of ["/", "/buscar", "/api/auto/catalog"]) {
+      const response = await fetch(base + path);
+      assert.equal(response.status, mode === "false" ? 200 : 403);
+      if (mode === "false") assert.equal(await response.text(), "catalog");
+    }
+    assert.equal(
+      (await fetch(base + "/api/auto/admin")).status,
+      mode === "false" ? 401 : 403,
+    );
+  }
+});
+
+test("public mode exposes the real catalog route but keeps admin and inventory protected", async (t) => {
+  const { createAutoApp } = await import("../lib/automotive/http.js");
+  const previous = process.env.TROVIO_PRIVATE_ACCESS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TROVIO_PRIVATE_ACCESS;
+    else process.env.TROVIO_PRIVATE_ACCESS = previous;
+  });
+  const secret = JSON.stringify({
+    code: "012345",
+    signingKey: randomBytes(32).toString("hex"),
+  });
+  for (const mode of ["false", "true"]) {
+    process.env.TROVIO_PRIVATE_ACCESS = mode;
+    const app = createAutoApp(
+      { catalog: async () => ({ items: [] }) },
+      async () => assert.fail(),
+      secret,
+    );
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const base = "http://127.0.0.1:" + server.address().port + "/api/auto/";
+    const result = await fetch(base + "catalog");
+    assert.equal(result.status, mode === "false" ? 200 : 403);
+    if (mode === "false")
+      assert.deepEqual((await result.json()).data.items, []);
+    for (const route of ["admin", "inventory"])
+      assert.equal(
+        (await fetch(base + route)).status,
+        mode === "false" ? 401 : 403,
+      );
+  }
+});

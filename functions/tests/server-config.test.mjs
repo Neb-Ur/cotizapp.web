@@ -111,3 +111,15 @@ test("subscription selectors survive config preservation without credentials", (
   assert.ok(!("TROVIO_MP_WEBHOOK_SECRET" in preserved));
   assert.ok(!("TROVIO_MERCADOPAGO_TOKEN" in preserved));
 });
+
+test("production access defaults to private, persists changes and keeps QA private", () => {
+  const project = "cotizapp-d71c8";
+  const config = preserveServerConfig({}, project);
+  assert.equal(config.TROVIO_PRIVATE_ACCESS, "true");
+  const open = preserveServerConfig(config, project, undefined, "false");
+  assert.equal(preserveServerConfig(open, project).TROVIO_PRIVATE_ACCESS, "false");
+  assert.equal(preserveServerConfig(open, project, undefined, "true").TROVIO_PRIVATE_ACCESS, "true");
+  assert.equal(preserveServerConfig(open, "trovio-qa-d71c8").TROVIO_PRIVATE_ACCESS, "true");
+  for (const invalid of ["", "0", "FALSE", "off"])
+    assert.throws(() => preserveServerConfig(open, project, undefined, invalid), /TROVIO_PRIVATE_ACCESS/);
+});

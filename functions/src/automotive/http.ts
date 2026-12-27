@@ -72,7 +72,8 @@ export function createAutoApp(
       }
     },
   );
-  if (pilotConfig !== undefined) app.use(pilotAccess(pilotConfig));
+  if (pilotConfig !== undefined)
+    app.use(pilotAccess(pilotConfig, process.env['TROVIO_PRIVATE_ACCESS']));
   app.use(
     cors({
       origin(origin, cb) {

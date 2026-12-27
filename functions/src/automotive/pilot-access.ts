@@ -40,9 +40,10 @@ function accessPage(
     <form method="post" action="/api/pilot-access"><input type="hidden" name="next" value="${escape(destination)}"><label for="code">Código de acceso</label><input id="code" name="code" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required autofocus>${message ? `<p class="error" role="alert">${escape(message)}</p>` : ''}<button type="submit">Ingresar</button></form><p><a href="/terminos-condiciones">Términos</a> · <a href="/privacidad">Privacidad</a> · <a href="/contacto">Contacto</a></p></main></body></html>`);
 }
 
-export function pilotAccess(raw: string) {
+export function pilotAccess(raw: string, privateAccess = 'true') {
+  // Only an explicit false opens the site. The secret stores credentials only.
+  if (privateAccess === 'false') return express.Router();
   const config = JSON.parse(raw);
-  if (config.enabled === false) return express.Router();
   if (
     !/^\d{6}$/.test(config.code) ||
     typeof config.signingKey !== 'string' ||

@@ -6,7 +6,8 @@ const project=process.env.FIREBASE_PROJECT_ID||'cotizapp-d71c8';
 const auth=await cloudAuth();
 const result=await auth.request({url:`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/southamerica-west1/functions/api`});
 const existing=result.data.serviceConfig?.environmentVariables||{};
-const config=preserveServerConfig(existing,project,process.env.REQUESTED_USE_SQL_DATABASE);
+const config=preserveServerConfig(existing,project,process.env.REQUESTED_USE_SQL_DATABASE,
+  process.env.TROVIO_LOCAL_DEPLOY === '1' ? process.env.TROVIO_PRIVATE_ACCESS : undefined);
 if(process.env.TROVIO_LOCAL_DEPLOY === '1')
   initializeMerchant(config, process.env.REQUESTED_MP_COLLECTOR, process.env.REQUESTED_MP_APPLICATION);
 if(process.env.TROVIO_LOCAL_DEPLOY === '1' && process.env.REQUESTED_MP_WEBHOOK === 'true') {

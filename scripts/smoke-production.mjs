@@ -1,3 +1,5 @@
+import { readFileSync, existsSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import assert from "node:assert/strict";
 const canonical = "https://trovio.cl";
 const base = process.env.PRODUCTION_URL || canonical;
@@ -23,16 +25,27 @@ if (
   process.env.TROVIO_PILOT_CODE ||
   process.env.TROVIO_LOCAL_DEPLOY === "1"
 ) {
-  const config = process.env.TROVIO_PILOT_CODE
-    ? { enabled: true, code: process.env.TROVIO_PILOT_CODE }
-    : await (async () => {
-        const { cloudAuth, secretValue } =
-          await import("../functions/scripts/lib/sql-cloud.mjs");
-        return JSON.parse(
-          await secretValue(await cloudAuth(), "TROVIO_PILOT_GATE"),
-        );
-      })();
-  if (config.enabled !== false) {
+  const file = new URL('../functions/.env', import.meta.url);
+  const mode = existsSync(file)
+    ? parseEnv(readFileSync(file, 'utf8')).TROVIO_PRIVATE_ACCESS
+    : process.env.TROVIO_PRIVATE_ACCESS;
+  if (mode === 'false') {
+    for (const path of ['/', '/buscar', '/api/auto/catalog']) {
+      const response = await get(path);
+      assert.equal(response.status, 200, path + ' public');
+      assert.doesNotMatch(response.body, /PILOT_ACCESS_REQUIRED|Acceso privado/);
+    }
+    console.log('Production public access verified without a cookie.');
+  } else {
+    const config = process.env.TROVIO_PILOT_CODE
+      ? { code: process.env.TROVIO_PILOT_CODE }
+      : await (async () => {
+          const { cloudAuth, secretValue } =
+            await import("../functions/scripts/lib/sql-cloud.mjs");
+          return JSON.parse(
+            await secretValue(await cloudAuth(), "TROVIO_PILOT_GATE"),
+          );
+        })();
     for (const path of [
       "/",
       "/index.html",
@@ -89,6 +102,7 @@ for (const path of [
     assert.doesNotMatch(r.body, /<seller-plans|Planes para vendedores/);
   assert.ok(r.body.includes(`href="${canonical}${path}"`), path + " canonical");
 }
+assert.equal((await get('/api/auto/admin')).status, 401, 'Admin still requires login');
 const plansSeen = await fetch(base + "/api/auto/business/plans-seen", {
   method: "POST",
   headers: cookie ? { Cookie: cookie } : {},
