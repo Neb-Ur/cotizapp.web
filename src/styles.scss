@@ -3427,8 +3427,22 @@ app-root {
 app-root > main {flex:1; min-width:0}
 app-root > main:has(page-placeholder) + .site-footer {display:none}
 
-.password-field {position:relative;display:grid;min-width:0}
-.password-field input {padding-right:54px}
+.password-field {
+  --password-height: max(48px, 3.25rem);
+  align-self: end;
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.password-field > label { margin: 0; }
+form > .password-field, .auth-width .password-field { margin-bottom: 16px; }
+.auth-width .check { flex-wrap: nowrap; }
+.auth-width .panel > a, .auth-width .panel > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.password-field input { height: var(--password-height); padding-right: 54px; }
 .publish-cta{display:inline-flex;align-items:center;gap:12px;border-radius:24px;padding:10px 18px;margin-top:12px;background:#a3f1d6;color:#103e36;font-weight:750}
 .publish-cta:hover {background:white;color:#065743}
 .popular-parts,.trust-row,.trust-code {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}

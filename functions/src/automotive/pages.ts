@@ -129,7 +129,7 @@ export function publicPages(service: AutoService) {
           noindex = p.store.demo || placeholderLabel(p.store.name) || placeholderLabel(p.name);
           title = p.name;
           canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
-          description = `${p.name}. ${p.condition.replaceAll('_', ' ')}. ${p.store.name}, ${p.store.commune}, ${p.store.city}, ${p.store.region}. Confirma la aplicación con el negocio.`;
+          description = `${p.name}. ${p.details.usage && p.condition !== 'nuevo' ? p.details.usage + '. ' : ''}${p.condition.replaceAll('_', ' ')}. ${p.store.name}, ${p.store.commune}, ${p.store.city}, ${p.store.region}. Confirma la aplicación con el negocio.`;
           body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><p>${p.fromPrice?'Desde ':''}${p.price ? `$${p.price.toLocaleString('es-CL')}` : 'Consultar precio'}</p><p>${escape(p.details.description)}</p><a href="/negocios/${escape(p.store.id)}/${slug(p.store.name)}">${escape(p.store.name)}</a>`;
           if (p.availability !== 'disponible') {
             noindex = true;

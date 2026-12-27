@@ -436,6 +436,7 @@ export class AutoService {
       confirmedAt: p.confirmed_at,
       details: {
         description: p.details.description || p.description,
+        usage: p.condition === 'nuevo' ? 'Nueva' : p.details.usage || '',
         vin: p.details.vin,
       },
       vehicle: {

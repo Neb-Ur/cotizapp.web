@@ -1,3 +1,4 @@
+import { PieceUsage } from './piece-usage';
 import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
 import {
@@ -33,7 +34,7 @@ import {
 @Component({
   selector: 'app-loose-parts-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, A11yModule, InventorySelect, UpcomingAction],
+  imports: [PieceUsage, CommonModule, FormsModule, A11yModule, InventorySelect, UpcomingAction],
   template: `<div class="editor-overlay">
     <section
       class="editor-dialog loose-editor"
@@ -360,6 +361,9 @@ import {
                           /></button></span
                     ></label>
                   </div>
+                  @if (row.condition !== 'nuevo') {
+                    <piece-usage [(usage)]="row.usage" [disabled]="busy()" />
+                  }
                   <label
                     >Condición<app-inventory-select
                       [label]="'Condición de la pieza ' + (index + 1)"
@@ -752,6 +756,7 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
       price: row.price,
       stock: row.stock,
       condition: row.condition,
+      usage: row.usage || '',
       availability: row.availability,
       description: row.description,
       donorId: null,

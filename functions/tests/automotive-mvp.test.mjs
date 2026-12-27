@@ -140,7 +140,13 @@ test('free launch disables checkout and plan welcome even when billing is config
   assert.equal((await service.account(actors.vendor)).showPlanWelcome, false);
   assert.deepEqual(service.sellerPlans().map(plan=>plan.id), ['gratis']);
   await assert.rejects(service.startSubscription(actors.vendor,'crecimiento'),{code:'BILLING_DISABLED'});
-  await service.registerBusiness(actors.buyer,business());
+  const location = { latitude: -33.45, longitude: -70.66 };
+  const {storeId} = await service.registerBusiness(actors.buyer, business({
+    address: "Local de muestra 123", location, publicAddress: true,
+  }));
+  const published = await service.store(storeId);
+  assert.equal(published.profile.address, "Local de muestra 123");
+  assert.deepEqual(published.profile.location, location);
   assert.equal((await service.account(actors.buyer)).showPlanWelcome,false);
   const {sellerPlan,subscription} = await service.inventory(actors.buyer);
   assert.ok(!subscription);
@@ -1060,7 +1066,7 @@ test("selected sellers cannot read competitors response photos and account expor
 test("simple listings stay independent across sellers and filters use one exact vehicle, condition, location and priced ranges", async (t) => {
   const { service, actors, query } = await fixture(t);
   await query("UPDATE findi.stores SET commune='Maipú' WHERE id='store2'");
-  const good = piece({ name: "Portalón", price: 120000 });
+  const good = piece({ name: "Portalón", price: 120000, usage: "Refaccionada" });
   const damaged = piece({
     name: "Portalón",
     condition: "con_detalles",
@@ -1075,6 +1081,9 @@ test("simple listings stay independent across sellers and filters use one exact 
   });
   await service.saveParts(actors.vendor, [good, repair]);
   await service.saveParts(actors.other, [damaged]);
+  assert.equal((await service.part(good.id)).details.usage, "Refaccionada");
+  assert.equal((await service.part(damaged.id)).details.usage, "");
+  assert.throws(() => partInput(piece({usage:"unknown"})), {code:"FIELDS_REQUIRED"});
   assert.equal(
     (
       await service.catalog({
@@ -1959,6 +1968,9 @@ test("demo pages stay out of the sitemap and commercial markup while real listin
   await new Promise((r) => server.once("listening", r));
   t.after(() => new Promise((r) => server.close(r)));
   const base = "http://127.0.0.1:" + server.address().port;
+  const termsPage = await (await fetch(base + "/terminos-condiciones")).text();
+  assert.match(termsPage, /El catálogo de repuestos automotrices es público/);
+  assert.doesNotMatch(termsPage, /piloto privado/);
   const sitemap = await (await fetch(base + "/sitemap.xml")).text();
   assert.ok(!sitemap.includes(demo.id));
   assert.ok(sitemap.includes(real.id));
@@ -2309,7 +2321,26 @@ test("business GPS coordinates persist privately, publish only with consent, and
   assert.deepEqual(own.private.location, rounded);
   const publicStore = await service.store(created.storeId);
   assert.equal(publicStore.profile.location, null);
-  assert.ok(!JSON.stringify(publicStore).includes("-33.510123"));
+  const listing = piece({name: "Alternador", usage: "Usada"});
+  await service.saveParts(actors.buyer, [listing]);
+  const app = createAutoApp(service, async () => { throw Error("Anonymous"); });
+  const { publicPages } = await import("../lib/automotive/pages.js");
+  app.use(publicPages(service));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  for (const path of [
+    "/api/auto/stores", "/api/auto/stores/" + created.storeId,
+    "/api/auto/parts/" + listing.id, "/api/auto/catalog",
+    "/negocios/" + created.storeId + "/negocio", "/piezas/" + listing.id + "/alternador",
+  ]) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200, path);
+    const body = await response.text();
+    assert.doesNotMatch(body, /Calle local 123|-33[.]51012|-70[.]75098/, path);
+    if (path.startsWith("/piezas/")) assert.match(body, /Usada/);
+  }
   await service.saveProfile(actors.buyer, {
     ...input,
     address: "Dirección manual 123",
@@ -3059,7 +3090,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           body: JSON.stringify({
             planId: "crecimiento",
             monthlyClp: 9990,
-            recurringConsent: true, termsVersion:"2026-12-27.2",
+            recurringConsent: true, termsVersion:"2026-12-27.3",
             ...body,
           }),
         },
@@ -3780,7 +3811,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        recurringConsent: true, termsVersion:"2026-12-27.2",
+        recurringConsent: true, termsVersion:"2026-12-27.3",
         ...fields,
       },
       who + ".yes",

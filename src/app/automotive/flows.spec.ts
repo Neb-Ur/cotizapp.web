@@ -106,7 +106,7 @@ it('loads models on brand selection and clears the previous model when switching
   expect(model.disabled).toBe(true);
 });
 
-it('keeps a saved business registration and offers email verification when sending verification fails', async () => {
+it.each([false, true])('submits publicAddress=%s and keeps registration when email fails', async (publicAddress) => {
   const { BusinessRegistrationPage } = await import('./business-registration');
   const api: any = client();
   api.user.set(null);
@@ -138,7 +138,7 @@ it('keeps a saved business registration and offers email verification when sendi
   fixture.componentInstance.password = 'long-password';
   fixture.componentInstance.value = {
     name: 'Negocio',
-    publicAddress: false,
+    publicAddress: null,
     responsibleName: 'Responsable',
     responsibleRut: '12345678-5',
     phone: '+56 9 1234 5678',
@@ -151,10 +151,17 @@ it('keeps a saved business registration and offers email verification when sendi
   expect(fixture.componentInstance.error()).toContain('teléfono');
   fixture.componentInstance.value.phone = '+56 9 1234 5678';
   await fixture.componentInstance.submit();
+  expect(api.createBusinessAccount).not.toHaveBeenCalled();
+  expect(api.request).not.toHaveBeenCalled();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.nativeElement.querySelectorAll('input[name=publicAddress]')[Number(publicAddress)].click();
+  expect(fixture.componentInstance.value.publicAddress).toBe(publicAddress);
+  await fixture.componentInstance.submit();
   expect(api.request).toHaveBeenCalledWith(
     '/business/register',
     'POST',
-    expect.objectContaining({ responsibleRut: '12345678-5' }),
+    expect.objectContaining({ responsibleRut: '12345678-5', publicAddress }),
     true,
   );
   expect(navigate).toHaveBeenCalledWith(['/verificar-correo'], {
@@ -207,6 +214,18 @@ it('loads the directory and distinguishes pending, failed and empty results', as
     'Estamos incorporando negocios',
   );
   expect(fixture.nativeElement.textContent).not.toContain('Cargando negocios');
+  expect(fixture.nativeElement.querySelector('.directory-tools')).toBeNull();
+  const page = fixture.componentInstance;
+  page.stores.set([{ id: 'demo', name: 'Taller', type: 'otros', verified: true }]);
+  page.type.set('repuestera');
+  page.term.set('motor');
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('Sin negocios para esos filtros');
+  fixture.nativeElement.querySelector('.empty button').click();
+  fixture.detectChanges();
+  expect(page.visible()).toHaveLength(1);
+  expect(fixture.nativeElement.textContent).toContain('Trovio no garantiza la pieza ni la compra');
+
 });
 
 it('signs out directly from the home page even when navigation to the same URL would be skipped', async () => {
@@ -348,4 +367,17 @@ it('flags simple condition contradictions without inferring stock or interpretin
   expect(conditionConflict({condition:'buen_estado', description:'Nueva.'})).toBe(true);
   expect(conditionConflict({condition:'buen_estado', description:'Incluye una correa nueva'})).toBe(false);
   expect(availabilityLabel('')).toBe('Consultar disponibilidad');
+});
+
+it('keeps usage unspecified until selected and lets a seller clear it', async () => {
+  const { PieceUsage } = await import('./piece-usage');
+  const fixture = TestBed.createComponent(PieceUsage);
+  fixture.detectChanges();
+  const select = fixture.nativeElement.querySelector('select');
+  expect(select.value).toBe('');
+  for (const usage of ['Usada', 'Refaccionada', 'Nueva', '']) {
+    select.value = usage;
+    select.dispatchEvent(new Event('change'));
+    expect(fixture.componentInstance.usage()).toBe(usage);
+  }
 });

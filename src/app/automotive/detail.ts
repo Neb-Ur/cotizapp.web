@@ -108,6 +108,9 @@ import { A11yModule } from '@angular/cdk/a11y';
             <span class="piece-condition">{{
               condition(value.condition)
             }}</span>
+            @if (value.condition !== 'nuevo') {
+              <span class="pill">{{ value.details.usage || 'Uso sin informar' }}</span>
+            }
             <h1>{{ value.name }}</h1>
             <store-seal [verified]="value.store?.verified" [date]="value.store?.verifiedAt" [criteria]="true" />
             <p class="detail-price">

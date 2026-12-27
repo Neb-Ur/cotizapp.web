@@ -394,7 +394,7 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
         {
           planId: 'crecimiento',
           monthlyClp: 1000,
-          recurringConsent: true, termsVersion:'2026-12-27.2',
+          recurringConsent: true, termsVersion:'2026-12-27.3',
           ...(mode==='both'?{}:{beforeVerification:true}),
           ...(embedded ? { token: 'fixture-generated-token' } : {}),
         },
@@ -537,7 +537,7 @@ test('terms and privacy are accessible and support requires permission', async (
     const url=new URL(route.request().url());
     if(url.origin!==origin) return route.abort();
     if(url.pathname==='/api/auto/support'){
-      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-27.2');
+      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-27.3');
       expect(route.request().postDataJSON().topic).toBe('Privacidad y datos personales');
       sent++;
       return route.fulfill({json:{ok:true,data:{reference:'SOPORTE1'}}});
@@ -547,6 +547,7 @@ test('terms and privacy are accessible and support requires permission', async (
   });
   await page.goto('/terminos-condiciones');
   await expect(page.getByRole('heading',{name:'Marcha blanca gratuita'})).toBeVisible();
+  await expect(page.getByText(/El catálogo de repuestos automotrices es público/)).toBeVisible();
   await expect(page.getByRole('button',{name:'Imprimir o guardar como PDF'})).toBeVisible();
   await page.getByRole('link',{name:'Solicitar ayuda o presentar un reclamo'}).click();
   await page.getByLabel('Motivo de la consulta').selectOption('Privacidad y datos personales');
@@ -554,8 +555,13 @@ test('terms and privacy are accessible and support requires permission', async (
   await page.getByLabel('Correo para responderte').fill('local@example.test');
   await page.getByLabel(/En qué te ayudamos/).fill('Quiero solicitar mis datos');
   const send=page.getByRole('button',{name:'Enviar a soporte'});
-  await expect(send).toBeDisabled();
-  await page.getByRole('checkbox',{name:/Autorizo el uso/}).check();
+  const consent = page.getByRole('checkbox',{name:/Autorizo el uso/});
+  await expect(consent).not.toBeChecked();
+  await send.click();
+  await expect(consent).toBeFocused();
+  expect(await consent.evaluate(input => (input as HTMLInputElement).validity.valueMissing)).toBe(true);
+  expect(sent).toBe(0);
+  await consent.check();
   await send.click();
   await expect(page.getByText(/Referencia SOPORTE1/)).toBeVisible();
   expect(sent).toBe(1);

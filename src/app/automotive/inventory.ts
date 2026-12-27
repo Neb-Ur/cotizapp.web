@@ -1,3 +1,4 @@
+import { PieceUsage } from './piece-usage';
 import { CustomerRatings } from './customer-ratings';
 import {StoreVerification} from './verification';
 import { PagePlaceholder } from './page-placeholder';
@@ -39,6 +40,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
 @Component({
   standalone: true,
   imports: [
+    PieceUsage,
     CustomerRatings,
     TerritoryFields,
     CommonModule,
@@ -1297,6 +1299,9 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                     auto donante.
                   </p>
                 }
+                @if (p.condition !== 'nuevo') {
+                  <piece-usage [(usage)]="p.usage" [disabled]="busy()" />
+                }
                 <label
                   >Condición<select name="condition" [(ngModel)]="p.condition">
                     <option value="nuevo">Nuevo</option>
@@ -1524,6 +1529,9 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                           max="2000000000"
                           placeholder="$ 0"
                       /></label>
+                      @if (row.condition !== 'nuevo') {
+                        <piece-usage [(usage)]="row.usage" [disabled]="busy()" />
+                      }
                       <label
                         >Estado<app-inventory-select
                           [label]="'Estado de ' + row.name"

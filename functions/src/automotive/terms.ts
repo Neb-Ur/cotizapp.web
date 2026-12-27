@@ -1,5 +1,5 @@
 // Shared by the public page, the checkout and the copy sent to the subscriber.
-export const legalVersion = '2026-12-27.2';
+export const legalVersion = '2026-12-27.3';
 // Publish these fields only once the operator confirms the invoicing identity.
 export const providerIdentity = {
   name: 'Rubén Benavides',
@@ -79,7 +79,7 @@ export const terms = [
   archivedTerms[0],
   [
     'Marcha blanca gratuita',
-    'Durante el piloto privado puedes buscar repuestos y contactar negocios con el código de acceso, sin crear una cuenta. El registro y la publicación son gratuitos. No pedimos tarjeta ni cobramos comisiones. Los servicios futuros de pago requerirán una elección expresa y no habrá cambios automáticos a un servicio de pago.',
+    'El catálogo de repuestos automotrices es público. Puedes buscar piezas y contactar negocios sin código de acceso ni cuenta. El registro y la publicación son gratuitos. No pedimos tarjeta ni cobramos comisiones. Los servicios futuros de pago requerirán una elección expresa y no habrá cambios automáticos a un servicio de pago.',
   ],
   [
     'Quién vende los repuestos',

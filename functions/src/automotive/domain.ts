@@ -210,6 +210,9 @@ export function partInput(input: any) {
     'Selecciona la condición de esta pieza.',
   );
   const condition = input.condition as string;
+  const usage = condition === 'nuevo' ? '' : input.usage ?? '';
+  requireFields(['', 'Nueva', 'Usada', 'Refaccionada'].includes(usage),
+    'Selecciona un historial de uso válido.');
   const price =
     input.price == null || input.price === '' ? null : Number(input.price);
   requireFields(
@@ -227,6 +230,7 @@ export function partInput(input: any) {
     'Indica una cantidad entera entre 1 y 99999.',
   );
   const details = {
+    ...(input.usage !== undefined || condition === 'nuevo' ? { usage } : {}),
     ...(input.vehicle?.engine !== undefined
       ? { vehicleEngine: text(input.vehicle.engine, 80) }
       : {}),

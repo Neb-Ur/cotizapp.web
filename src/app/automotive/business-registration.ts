@@ -158,6 +158,7 @@ import { BusinessLocationInput } from './business-location';
               [value]="false" [(ngModel)]="value.publicAddress" />Solo mi negocio y la administración de Trovio</label>
             <label class="check"><input type="radio" name="publicAddress" required
               [value]="true" [(ngModel)]="value.publicAddress" />Cualquier visitante de la ficha pública</label>
+            <p>La comuna y la ciudad son públicas. Puedes cambiar esta elección en el perfil de tu negocio.</p>
           </fieldset>
           <label class="site-field"
             >Sitio web o perfil del negocio <small>Opcional</small

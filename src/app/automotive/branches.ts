@@ -1,3 +1,4 @@
+import { PieceUsage } from './piece-usage';
 import { TerritoryFields } from './territory-fields';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -5,7 +6,7 @@ import { AutoClient } from './client';
 
 @Component({
   standalone: true,
-  imports: [TerritoryFields, FormsModule],
+  imports: [PieceUsage, TerritoryFields, FormsModule],
   changeDetection: ChangeDetectionStrategy.Default,
   styles: [
     `
@@ -296,6 +297,9 @@ import { AutoClient } from './client';
                 <label
                   >Año<input type="number" [(ngModel)]="draft.vehicle.year"
                 /></label>
+                @if (draft.condition !== 'nuevo') {
+                  <piece-usage [(usage)]="draft.usage" />
+                }
                 <label
                   >Condición<select [(ngModel)]="draft.condition">
                     <option value="buen_estado">Buen estado</option>

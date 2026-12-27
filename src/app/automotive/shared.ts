@@ -40,6 +40,9 @@ import { errorText, slug } from './client';
       @if (part.store?.demo) {
         <span class="pill demo-label">DEMO · Pieza de ejemplo</span>
       }
+      @if (part.condition !== 'nuevo' && part.details?.usage) {
+        <span class="pill">{{ part.details.usage }}</span>
+      }
       <h3>
         <a
           class="part-title-link"

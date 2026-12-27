@@ -224,6 +224,7 @@ import { AsyncPage, PartCard } from './shared';
                 <p>Si necesitas una pieza, puedes enviar a Trovio la marca, el modelo y el año de tu auto por WhatsApp.</p>
               }
             </div>
+            <p>Al enviar el mensaje por WhatsApp compartes tu número con el equipo de Trovio. La consulta no reserva una pieza.</p>
             <div class="actions">
               <a
                 class="button"
@@ -261,11 +262,9 @@ import { AsyncPage, PartCard } from './shared';
               ¿Cómo se ordenan los resultados?
             </summary>
             <p>
-              Primero buscamos códigos exactos y coincidencias en los datos de
-              la pieza. Entre resultados similares rotamos los negocios según su
-              plan y exposición reciente. Hasta cuatro de las primeras veinte
-              piezas pueden ser patrocinadas. Ordena por precio para quitar esa
-              prioridad.
+              Damos prioridad a los negocios verificados. Dentro de cada grupo
+              consideramos el código, los datos de la pieza y la variedad de
+              negocios. Si ordenas por precio, prevalece ese orden.
               <a routerLink="/terminos-condiciones">Ver condiciones</a>
             </p>
           </details>

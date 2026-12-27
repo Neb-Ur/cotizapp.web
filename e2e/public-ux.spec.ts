@@ -19,7 +19,7 @@ test('keyboard search identifies empty catalog, results and removable filters', 
   await expect(page.locator('.hero-kicker')).toContainText('Repuestos automotrices');
   await expect(page.locator('.catalog-empty')).toContainText('Aún no hay repuestos publicados');
   await expect(page.locator('.pagination')).toHaveCount(0);
-  const input = page.getByRole('searchbox');
+  const input = page.getByRole('combobox', {name: '¿Qué repuesto buscas?'});
   await input.focus();
   await page.keyboard.press('Tab');
   const submit = page.getByRole('button', {name:'Buscar repuestos',exact:true});
@@ -58,4 +58,39 @@ test('support validates input, preserves it on failure and confirms a retry', as
   await expect(page.getByText(/Referencia LOCAL/)).toBeVisible();
   await expect(form.locator('textarea')).toHaveValue('');
   expect(requests).toBe(2);
+});
+
+test('catalog failure stays distinct from no matches and supports retry', async ({ page }) => {
+  await page.route('**/api/auto/catalog**', route => route.fulfill({
+    status: 503, json: {ok: false, message: 'Servicio temporalmente interrumpido'},
+  }), {times: 1});
+  await page.goto('/buscar?q=motor');
+  await expect(page.locator('.catalog-results [role=alert]')).toBeVisible();
+  await expect(page.locator('.catalog-empty')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Reintentar'}).click();
+  await expect(page.locator('.catalog-empty')).toContainText('Sin coincidencias');
+  await expect(page.locator('input[name=q]')).toHaveValue('motor');
+});
+
+test('password control stays centered and keyboard operable', async ({page}) => {
+  for (const path of ['/login', '/publicar-mi-negocio']) {
+    await page.goto(path);
+    const input = page.locator('.password-field input');
+    const toggle = page.getByRole('button', {name: 'Mostrar contraseña'});
+    await expect(toggle).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const center = async (element: typeof input) => {
+      const rect = (await element.boundingBox())!;
+      return rect.y + rect.height / 2;
+    };
+    expect(Math.abs(await center(input) - await center(toggle))).toBeLessThanOrEqual(1);
+    await input.focus();
+    await page.keyboard.press('Tab');
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(input).toHaveAttribute('type', 'text');
+    await expect(page.getByRole('button', {name: 'Ocultar contraseña'})).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Enter');
+    await expect(input).toHaveAttribute('type', 'password');
+  }
 });

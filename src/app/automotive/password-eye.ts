@@ -26,10 +26,15 @@ import { Component, Input } from '@angular/core';
   </button>`,
   styles: [
     `
-      button {
+      :host {
         position: absolute;
-        bottom: 2px;
+        bottom: 0;
+        height: var(--password-height);
+        display: grid;
+        align-items: center;
         right: 4px;
+      }
+      button {
         display: grid;
         place-items: center;
         width: 44px;

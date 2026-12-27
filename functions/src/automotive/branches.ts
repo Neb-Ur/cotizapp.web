@@ -368,7 +368,7 @@ export async function branches(
           p.partNumber,
           p.details.description,
           p.condition,
-          { description: p.details.description },
+          { description: p.details.description, usage: p.details.usage ?? current.details.usage ?? '' },
           p.vehicle.make,
           p.vehicle.model,
           p.vehicle.year,
@@ -380,7 +380,7 @@ export async function branches(
     if (action === 'stock') {
       if (role === 'analista' || (!owner && !branch)) return denied();
       return rows(
-        `SELECT p.id,p.name,p.part_number,p.revision,p.price,p.featured_at,p.condition,p.description,p.origin_branch,p.globally_blocked,
+        `SELECT p.id,p.name,p.part_number,p.revision,p.price,p.featured_at,p.condition,p.description,p.details->>'usage' AS usage,p.origin_branch,p.globally_blocked,
  jsonb_build_object('make',p.vehicle_make,'model',p.vehicle_model,'year',p.vehicle_year) vehicle,
  (SELECT jsonb_agg(jsonb_build_object('id',m.id,'url',m.thumbnail_url)) FROM findi.auto_media m WHERE m.store_id=p.store_id AND m.target_id=p.id AND m.target_type='pieza' AND NOT m.private) photos,
  jsonb_agg(to_jsonb(o)-'updated_by' ORDER BY o.branch_id) FILTER(WHERE o.branch_id IS NOT NULL) offers FROM findi.auto_parts p LEFT JOIN findi.auto_part_offers o ON o.part_id=p.id AND ($2::uuid IS NULL OR o.branch_id=$2) WHERE p.store_id=$1 AND ($2::uuid IS NULL OR (o.branch_id IS NOT NULL AND (p.origin_branch IS NULL OR p.origin_branch=$2))) AND (p.name ILIKE $3 OR p.part_number ILIKE $3) AND ($4::uuid IS NULL OR p.id>$4)
