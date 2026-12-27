@@ -1,3 +1,4 @@
+import { descriptions } from '../../functions/src/automotive/public-meta';
 import { analyticsVersion } from './automotive/traffic-pages';
 import { PagePlaceholder } from './automotive/page-placeholder';
 import { Component, inject, signal, effect, HostListener } from '@angular/core';
@@ -377,7 +378,12 @@ export class AppComponent {
           ),
         );
         const path = event.urlAfterRedirects.split(/[?#]/)[0];
+        const canonicalPath = path === '/preguntas-frecuentes' ? '/ayuda' : path;
+        const firstDocument = !this.lastPage && this.document.querySelector('meta[name="robots"]')?.getAttribute('content') === 'noindex,follow';
         if (this.lastPage !== path) {
+          const schema = this.document.querySelector('script[type="application/ld+json"]');
+          if (this.lastPage || schema?.getAttribute('data-page') !== path)
+            schema?.remove();
           this.lastPage = path;
           this.client.pageView(path);
         }
@@ -393,7 +399,7 @@ export class AppComponent {
         this.meta.updateTag({
           name: 'robots',
           content:
-            privatePage ||
+            firstDocument || privatePage ||
             ['/buscar', '/repuestos'].includes(path) ||
             this.router.routerState.snapshot.root.firstChild?.routeConfig
               ?.path === '**'
@@ -404,9 +410,9 @@ export class AppComponent {
           this.document,
           this.meta,
           this.title,
-          path,
-          ROUTE_TITLES[path] || 'Trovio, repuestos para tu auto',
-          'Encuentra piezas y autos donantes de negocios de Chile.',
+          canonicalPath,
+          ROUTE_TITLES[canonicalPath] || 'Trovio, repuestos para tu auto',
+          descriptions[canonicalPath] || 'Encuentra piezas y autos donantes de negocios de Chile.',
         );
       }
     });

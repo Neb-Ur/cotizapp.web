@@ -35,6 +35,8 @@ if (
       assert.equal(response.status, 200, path + ' public');
       assert.doesNotMatch(response.body, /PILOT_ACCESS_REQUIRED|Acceso privado/);
     }
+    const { checkPublicSeo } = await import('./check-public-seo.mjs');
+    assert.equal((await checkPublicSeo(base)).splash, false, 'Public HTML visible before Angular');
     console.log('Production public access verified without a cookie.');
   } else {
     const config = process.env.TROVIO_PILOT_CODE
@@ -207,7 +209,8 @@ if (items[0]) {
     .replace(/^-|-$/g, "");
   const page = await get(`/piezas/${p.id}/${slug}`);
   assert.equal(page.status, 200);
-  if (p.store.demo) {
+  const { placeholderLabel } = await import('../functions/lib/automotive/public-meta.js');
+  if (p.store.demo || placeholderLabel(p.store.name) || placeholderLabel(p.name) || p.availability !== 'disponible') {
     assert.match(page.headers.get("x-robots-tag") || "", /noindex/);
     assert.ok(!sitemap.body.includes(`/piezas/${p.id}/`));
   } else {

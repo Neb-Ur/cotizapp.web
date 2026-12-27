@@ -135,3 +135,28 @@ test("public mode exposes the real catalog route but keeps admin and inventory p
       );
   }
 });
+
+test("public HTML never advertises an uncertain price or unavailable stock as a fixed offer", async (t) => {
+  const { publicPages } = await import("../lib/automotive/pages.js");
+  const app = express();
+  const part = {
+    id: "p", name: "Foco $& <delantero>", condition: "buen_estado",
+    price: 32000, fromPrice: true, stock: 2, availability: "disponible",
+    details: {}, store: { id: "s", name: "Tienda", demo: false },
+  };
+  app.use(publicPages({ part: async () => part }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const url = "http://127.0.0.1:" + server.address().port + "/piezas/p/antiguo?ref=test";
+  const html = await (await fetch(url)).text();
+  assert.match(html, /Foco \$&amp; &lt;delantero&gt;/);
+  assert.match(html, /rel="canonical" href="https:\/\/trovio.cl\/piezas\/p\/foco-delantero"/);
+  assert.doesNotMatch(html, /"offers"|InStock/);
+  part.fromPrice = false;
+  part.availability = "vendida";
+  part.stock = 0;
+  const sold = await fetch(url);
+  assert.match(sold.headers.get("x-robots-tag"), /noindex/);
+  assert.doesNotMatch(await sold.text(), /application\/ld\+json/);
+});
