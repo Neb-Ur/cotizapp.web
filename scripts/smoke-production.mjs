@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import assert from "node:assert/strict";
+import { placeholderLabel } from "../functions/lib/automotive/public-meta.js";
 const canonical = "https://trovio.cl";
 const base = process.env.PRODUCTION_URL || canonical;
 let cookie = "";
@@ -209,7 +210,12 @@ if (items[0]) {
     .replace(/^-|-$/g, "");
   const page = await get(`/piezas/${p.id}/${slug}`);
   assert.equal(page.status, 200);
-  if (p.store.demo) {
+  if (
+    p.store.demo ||
+    placeholderLabel(p.store.name) ||
+    placeholderLabel(p.name) ||
+    p.availability !== "disponible"
+  ) {
     assert.match(page.headers.get("x-robots-tag") || "", /noindex/);
     assert.ok(!sitemap.body.includes(`/piezas/${p.id}/`));
   } else {
