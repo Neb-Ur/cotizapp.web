@@ -1,3 +1,4 @@
+import { StoreSeal } from './store-trust';
 import { RequestActivity } from './request-activity';
 import { conditionLabel, availabilityLabel } from './piece-fields';
 import { Component, Input, inject, signal } from '@angular/core';
@@ -8,7 +9,7 @@ import { errorText, slug } from './client';
 @Component({
   selector: 'auto-part-card',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [StoreSeal, CommonModule, RouterLink],
   template: ` <article class="part-card" [class.compact-part]="compact">
     <a
       class="part-image"
@@ -69,9 +70,8 @@ import { errorText, slug } from './client';
       <p class="availability">
         {{ availability(part.availability) }}
       </p>
-      @if(part.store?.verified && part.store?.profile?.verificationMethod){
-        <span class="verified-seal">@if(part.store.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}✓ Trovio Verificado</span>
-      }
+      @if(part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
+      <store-seal [verified]="part.store?.verified" />
       @if (!compact) {
         <a
           class="store-link"

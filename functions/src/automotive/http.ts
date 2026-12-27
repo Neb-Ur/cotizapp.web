@@ -241,7 +241,7 @@ export function createAutoApp(
     return (await service.pool.query("SELECT id,kind,encode(image,'base64') AS preview FROM findi.store_images WHERE store_id=$1",[req.params.store])).rows;
   }));
   router.get('/store-images/:id',run(async(req,res)=>{
-    const img=await service.one(`SELECT m.image FROM findi.store_images m JOIN findi.stores s ON s.id=m.store_id WHERE m.id=$1 AND ${service.eligible()}`,[req.params.id]);
+    const img=await service.one(`SELECT m.image FROM findi.store_images m JOIN findi.stores s ON s.id=m.store_id WHERE m.id=$1 AND m.kind IN ('logo','portada','adicional') AND ${service.eligible()} AND ${service.approved()}`,[req.params.id]);
     if(!img)return problem('NOT_FOUND','Imagen no disponible.',404);
     res.set('Cache-Control','private, no-store').type('image/webp').send(Buffer.from(img.image));
   }));

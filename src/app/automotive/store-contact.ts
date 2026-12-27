@@ -1,3 +1,4 @@
+import { StoreSeal, WhatsappNotice } from './store-trust';
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { mapsUrl } from './business-location';
@@ -6,8 +7,9 @@ import { slug } from './client';
 @Component({
   selector: 'store-contact',
   standalone: true,
-  imports: [RouterLink],
+  imports: [StoreSeal, WhatsappNotice, RouterLink],
   template: `
+    <whatsapp-notice #warning [business]="business" (accepted)="contact.emit('whatsapp')" />
     <aside class="store-contact-card" aria-label="Contacto del negocio">
       <div class="store-contact-heading">
         <span class="store-icon"
@@ -23,31 +25,18 @@ import { slug } from './client';
           @if (business.branchName && business.branchName !== business.name) {
             <p>{{ business.branchName }}</p>
           }
-          @if (business.verified && business.profile?.verificationMethod) {
-            <p class="store-verified">
-              <img
-                src="/assets/icons/check-circle.svg"
-                alt=""
-                class="contact-icon"
-              />Trovio Verificado
-            </p>
-          }
+          <store-seal [verified]="business.verified" />
         </div>
       </div>
       <div class="store-contact-actions">
         @if (business.phone) {
           @if (business.profile?.whatsapp) {
-            <a
-              class="button store-whatsapp"
-              [href]="whatsapp()"
-              target="_blank"
-              rel="noopener noreferrer"
-              (click)="contact.emit('whatsapp')"
+            <button type="button" class="button store-whatsapp" (click)="warning.open(whatsapp())"
               ><img
                 src="/assets/icons/whatsapp-logo.svg"
                 alt=""
                 class="contact-icon"
-              />Contactar por WhatsApp</a
+              />Contactar por WhatsApp</button
             >
           }
           <a
@@ -102,17 +91,12 @@ import { slug } from './client';
     @if (sticky && business.phone) {
       <nav class="mobile-contact-bar" aria-label="Contactar al negocio">
         @if (business.profile?.whatsapp) {
-          <a
-            class="button store-whatsapp"
-            [href]="whatsapp()"
-            target="_blank"
-            rel="noopener noreferrer"
-            (click)="contact.emit('whatsapp')"
+          <button type="button" class="button store-whatsapp" (click)="warning.open(whatsapp())"
             ><img
               src="/assets/icons/whatsapp-logo.svg"
               alt=""
               class="contact-icon"
-            />WhatsApp</a
+            />WhatsApp</button
           >
         }
         <a

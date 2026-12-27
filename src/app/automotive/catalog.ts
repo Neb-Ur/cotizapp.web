@@ -1,3 +1,4 @@
+import { StoreSeal } from './store-trust';
 import { analyticsVersion } from './traffic-pages';
 import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
 import { TerritoryFields } from './territory-fields';
@@ -11,7 +12,7 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: `
     <section class="hero catalog-hero">
       <div class="container hero-grid">
@@ -19,7 +20,7 @@ import { AsyncPage, PartCard } from './shared';
           <span class="pill">Repuestos · Chile</span>
           <h1>La pieza que buscas,<br /><em>en un solo lugar.</em></h1>
           <p>
-            Compara repuestos y contacta directamente a tiendas y desarmadurías.
+            Compara repuestos y contacta directamente a tiendas y desarmadurías. Te recomendamos preferir negocios verificados por Trovio.
           </p>
           <a class="publish-cta" routerLink="/publicar-mi-negocio"
             >Publica tu negocio <span aria-hidden="true">→</span></a
@@ -336,9 +337,7 @@ import { AsyncPage, PartCard } from './shared';
                 />
               }
               <span class="pill muted">Auto donante</span>
-              @if (auto.verified) {
-                <span class="verified-seal">✓ Trovio Verificado</span>
-              }
+              <store-seal [verified]="auto.verified" />
               <h3>{{ auto.make }} {{ auto.model }}</h3>
               <strong
                 >{{ auto.year }}

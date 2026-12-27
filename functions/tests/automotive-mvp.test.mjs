@@ -1356,7 +1356,7 @@ async function approve(service,actors,owner=actors.buyer) {
   await assert.rejects(decide(service,actors.admin,received));
   assert.ok(!JSON.stringify(await reviews(service,owner)).includes('private123'));
 }
-test("a timestamp without an approved review cannot grant directory or publishing access", async t => {
+test("a timestamp without an approved review cannot grant the badge or substitute email confirmation", async t => {
   const {service, actors, query} = await fixture(t);
   const part = piece();
   await service.saveParts(actors.vendor, [part]);
@@ -1364,7 +1364,18 @@ test("a timestamp without an approved review cannot grant directory or publishin
   assert.equal((await service.inventory(actors.vendor)).store.verified, false);
   assert.ok(!(await service.stores()).some(s => s.id === 'store'));
   await assert.rejects(service.part(part.id), {code:'PART_NOT_FOUND'});
-  await assert.rejects(service.saveParts(actors.vendor,[piece()]), {code:'VERIFICATION_REQUIRED'});
+  await query("UPDATE findi.stores SET auto_email_verified_at=now() WHERE id='store'");
+  const other = piece({price: 9990});
+  await service.saveParts(actors.other, [other]);
+  const pending = piece({price: 1000});
+  await service.saveParts(actors.vendor,[pending]);
+  const seller = (await service.part(part.id)).store;
+  assert.equal(seller.verified, false);
+  assert.equal(seller.verifiedAt, null);
+  assert.equal(seller.profile.verificationMethod, undefined);
+  assert.deepEqual((await service.stores()).map(s => s.verified), [true, false]);
+  assert.deepEqual((await service.catalog({})).items.map(p=>p.store.verified),[true,false,false]);
+  assert.equal((await service.catalog({sort:'price'})).items[0].id,pending.id);
   await service.saveParts(actors.vendor,[piece({state:'borrador'})]);
 });
 
@@ -1410,7 +1421,10 @@ test("manual verification covers other businesses, expiry, refusal and identity 
  await photo(service,a,'avatar',randomUUID(),data,'image/png');
  assert.ok((await service.account(a)).avatar);
  assert.equal((await service.inventory(a)).store.profile.gallery.length,3);
- await assert.rejects(service.saveDonor(a,{id:randomUUID(),state:'publicado',make:'Toyota',model:'Yaris',year:2018}),{code:'VERIFICATION_REQUIRED'});
+ assert.equal((await service.store(storeId)).profile.gallery, undefined);
+ const donorId=randomUUID();
+ await service.saveDonor(a,{id:donorId,state:'publicado',make:'Toyota',model:'Yaris',year:2018});
+ assert.equal((await service.donor(donorId)).store.verified,false);
  const initial=await requestReview(service,a,{method:'visita'});
  await query("UPDATE findi.store_reviews SET expires_at=now()-interval '1 second' WHERE id=$1",[initial.id]);
  assert.equal((await reviews(service,a)).items[0].status,'expirado');
@@ -1423,7 +1437,7 @@ test("manual verification covers other businesses, expiry, refusal and identity 
    await query("UPDATE findi.store_reviews SET expires_at=now()-interval '1 second' WHERE id=$1",[r.id]);
    await assert.rejects(decide(service,actors.admin,{id:r.id,action}));
    await decide(service,actors.admin,{id:r.id,action,reason:'Revisar fachada'});
-   await assert.rejects(service.store(storeId));
+   assert.equal((await service.store(storeId)).verified,false);
  }
  await approve(service,actors);
  assert.equal((await service.store(storeId)).type,'otros');
@@ -1438,7 +1452,7 @@ test("manual verification covers other businesses, expiry, refusal and identity 
  const next=(await service.inventory(a)).store;
  assert.equal(next.name,old.name);
  assert.equal(next.private.pendingIdentity.name,'Cambio solicitado');
- await assert.rejects(service.store(storeId));
+ assert.equal((await service.store(storeId)).verified,false);
  await approve(service,actors);
  assert.equal((await service.store(storeId)).name,'Cambio solicitado');
 });
@@ -1468,10 +1482,13 @@ test("self-service registration activates only verified email, protects personal
   assert.equal((await service.account(actors.buyer)).showPlanWelcome, true);
   await service.acknowledgePlans(actors.buyer);
   assert.equal((await service.account(actors.buyer)).showPlanWelcome, false);
-  await assert.rejects(service.store(created.storeId),{code:'STORE_NOT_FOUND'});
-  await assert.rejects(service.saveParts(actors.buyer,[piece()]),{code:'VERIFICATION_REQUIRED'});
+  assert.equal((await service.store(created.storeId)).verified,false);
+  const first = piece();
+  await service.saveParts(actors.buyer,[first]);
+  assert.equal((await service.part(first.id)).store.verified,false);
   await service.saveParts(actors.buyer,[piece({state:'borrador'})]);
   await approve(service,actors);
+  assert.equal((await service.part(first.id)).store.verified,true);
   const publicStore = await service.store(created.storeId);
   assert.equal(publicStore.emailVerified, true);
   assert.equal(
@@ -1520,7 +1537,7 @@ test("self-service registration activates only verified email, protects personal
     state: "activo",
     reason: "Problema resuelto",
   });
-  await assert.rejects(service.part(part.id),{code:'PART_NOT_FOUND'});
+  assert.equal((await service.part(part.id)).store.verified,false);
   await approve(service,actors);
   assert.equal((await service.part(part.id)).store.id, created.storeId);
   assert.equal(
@@ -1602,7 +1619,7 @@ test("an owner can finish a legacy pending store without losing inventory or obt
   const upgraded = await service.registerBusiness(actors.vendor, business());
   assert.equal(upgraded.storeId, "store");
   assert.equal(upgraded.status, "activo");
-  await assert.rejects(service.part(original.id),{code:'PART_NOT_FOUND'});
+  assert.equal((await service.part(original.id)).store.verified,false);
   await approve(service,actors,actors.vendor);
   assert.equal((await service.part(original.id)).store.id, "store");
   assert.equal(
@@ -2297,7 +2314,7 @@ test("business GPS coordinates persist privately, publish only with consent, and
     location: null,
     publicAddress: true,
   });
-  await assert.rejects(service.store(created.storeId));
+  assert.equal((await service.store(created.storeId)).verified,false);
   assert.equal((await reviews(service, actors.buyer)).ready, false);
   await assert.rejects(requestReview(service, actors.buyer,{method:'video'}));
 });
@@ -3039,7 +3056,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           body: JSON.stringify({
             planId: "crecimiento",
             monthlyClp: 9990,
-            recurringConsent: true, termsVersion:"2026-12-27.1",
+            recurringConsent: true, termsVersion:"2026-12-27.2",
             ...body,
           }),
         },
@@ -3760,7 +3777,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        recurringConsent: true, termsVersion:"2026-12-27.1",
+        recurringConsent: true, termsVersion:"2026-12-27.2",
         ...fields,
       },
       who + ".yes",
@@ -4892,7 +4909,7 @@ test("correction requests are disabled, rejection emails the owner, and obsolete
   assert.equal(rows.filter(r=>r.email===actors.admin.email && r.payload.event==="solicitud").length,1);
 });
 
-test("Early subscription requires explicit consent without bypassing publication review", async t=>{
+test("Early subscription requires consent and does not confer a badge", async t=>{
   const {service,actors,query}=await fixture(t);
   const a=actors.vendor;
   const mp=provider(service);
@@ -4916,7 +4933,7 @@ test("Early subscription requires explicit consent without bypassing publication
   const inventory=await service.inventory(a);
   assert.equal(inventory.sellerPlan.id,"crecimiento");
   assert.equal(inventory.store.verified,false);
-  await assert.rejects(service.saveParts(a,[piece()]),{code:"VERIFICATION_REQUIRED"});
+  await service.saveParts(a,[piece()]);
   const mails=(await query("SELECT email,payload FROM findi.auto_outbox WHERE payload->>'kind'='contract'")).rows;
   assert.equal(mails.length,1);
   assert.equal(mails[0].email,a.email);

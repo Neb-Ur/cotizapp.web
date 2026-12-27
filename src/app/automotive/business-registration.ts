@@ -190,8 +190,8 @@ import { BusinessLocationInput } from './business-location';
             >.</label
           >
           <p class="muted">
-            Al verificar tu correo podrás preparar borradores. Para publicar,
-            completa la verificación gratuita de tu local desde Mi negocio.
+            Al confirmar tu correo podrás publicar. Tus productos dirán «Sin verificar»
+            hasta que Trovio revise tu negocio. Solicita el sello gratis desde Mi negocio.
           </p>
           <button class="button full" [disabled]="busy() || form.invalid">
             {{ busy() ? 'Creando negocio…' : 'Crear mi negocio gratis' }}

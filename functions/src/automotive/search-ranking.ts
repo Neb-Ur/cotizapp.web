@@ -22,7 +22,8 @@ export function rankSearch(rows: Candidate[], seed: string, limit: number) {
   const ids: string[] = [];
   const sponsored = new Set<string>();
   const used = new Map<string, number>();
-  for (const tier of [0, 1, 2]) {
+  // Verified businesses first, then the same three relevance levels for other matches.
+  for (const tier of [0, 1, 2, 3, 4, 5]) {
     const groups = new Map<string, Candidate[]>();
     for (const row of rows) {
       if (row.tier !== tier) continue;

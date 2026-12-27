@@ -17,7 +17,7 @@ test('product gallery, contact links and Maps work without mobile overflow', asy
     r.fulfill({ json: fixture }),
   );
   await page.goto('/piezas/' + fixture.data.id + '/detalle');
-  await expect(page.locator('store-contact h2')).toHaveText(
+  await expect(page.locator('.store-contact-heading h2')).toHaveText(
     fixture.data.store.name,
   );
   const card = page.locator('.store-contact-card');
@@ -25,10 +25,8 @@ test('product gallery, contact links and Maps work without mobile overflow', asy
     'href',
     'tel:+56912345678',
   );
-  await expect(card.locator('a[href^="https://wa.me/"]')).toHaveAttribute(
-    'href',
-    /https:\/\/wa.me\/56912345678\?text=.*Referencia/,
-  );
+  await expect(card.locator('button.store-whatsapp')).toBeVisible();
+  await expect(card.getByText('Sin verificar')).toBeVisible();
   await expect(
     card.getByRole('link', { name: 'Ver ubicación' }),
   ).toHaveAttribute(
@@ -140,3 +138,61 @@ test('denied GPS keeps manual registration possible', async ({ page }) => {
     'Dirección manual de prueba 123',
   );
 });
+
+for (const verified of [true, false]) {
+  test(
+    'WhatsApp requires explicit acceptance every time, verified=' + verified,
+    async ({ page }, info) => {
+      const data = structuredClone(fixture);
+      data.data.store.verified = verified;
+      await page.route('**/api/auto/parts/' + data.data.id, (r) =>
+        r.fulfill({ json: data }),
+      );
+      const opened: string[] = [];
+      await page.exposeFunction('observeOpen', (url: string) =>
+        opened.push(url),
+      );
+      await page.addInitScript(() => {
+        window.open = (url) => {
+          (window as any).observeOpen(url);
+          return null;
+        };
+      });
+      await page.goto('/piezas/' + data.data.id + '/detalle');
+      const trigger = page.locator(
+        (info.project.name === 'mobile'
+          ? '.mobile-contact-bar'
+          : '.store-contact-card') + ' button.store-whatsapp',
+      );
+      const dialog = page.getByRole('dialog', {
+        name: 'Antes de ir a WhatsApp',
+      });
+      await expect(page.locator('a[href^="https://wa.me/"]')).toHaveCount(0);
+      await trigger.click();
+      await expect(dialog).toContainText(
+        verified ? 'Verificado por Trovio' : 'Sin verificar',
+      );
+      await expect(dialog).toContainText('conservas tus derechos');
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+      await dialog.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(dialog).toHaveCount(0);
+      await trigger.click();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      expect(opened).toEqual([]);
+      await trigger.click();
+      await dialog
+        .getByRole('button', { name: 'Acepto e ir a WhatsApp' })
+        .click();
+      await expect.poll(() => opened.length).toBe(1);
+      expect(opened[0]).toMatch(
+        /^https:\/\/wa\.me\/56912345678\?text=.*Referencia/,
+      );
+      await trigger.click();
+      await expect(dialog).toBeVisible();
+      expect(opened.length).toBe(1);
+    },
+  );
+}

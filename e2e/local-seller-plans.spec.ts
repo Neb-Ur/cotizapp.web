@@ -74,7 +74,7 @@ test('registration defers plan selection until email verification', async ({
 }) => {
   await page.goto('/registro');
   await expect(page.locator('seller-plans')).toHaveCount(0);
-  await expect(page.getByText(/Empezarás con el plan Gratis/)).toBeVisible();
+  await expect(page.getByText(/Al confirmar tu correo podrás publicar/)).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Crear mi negocio gratis' }),
   ).toBeVisible();
@@ -121,6 +121,7 @@ test('search card title opens no-photo detail and its placeholder stays inside i
   const card = page
     .locator('.catalog-grid .part-card')
     .filter({ hasText: part.name });
+  await expect(card.getByText('Sin verificar')).toBeVisible();
   await card.getByRole('link', { name: part.name, exact: true }).click();
   await expect(
     page.getByRole('heading', { level: 1, name: part.name }),
@@ -129,8 +130,8 @@ test('search card title opens no-photo detail and its placeholder stays inside i
     page.locator('.store-contact-card a[href^="tel:"]'),
   ).toHaveAttribute('href', 'tel:+56912345678');
   await expect(
-    page.locator('.store-contact-card a[href^="https://wa.me/"]'),
-  ).toHaveAttribute('href', /wa\.me\/56912345678/);
+    page.locator('.store-contact-card button.store-whatsapp'),
+  ).toBeVisible();
   const placeholder = page.locator('.product-gallery .image-placeholder');
   await expect(placeholder).toBeVisible();
   const photoBox = (await placeholder.boundingBox())!;

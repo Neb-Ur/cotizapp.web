@@ -4,7 +4,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/': 'Repuestos y desarmadurías en Chile',
   '/buscar': 'Busca repuestos para tu auto',
   '/repuestos': 'Busca repuestos para tu auto',
-  '/negocios': 'Negocios de repuestos verificados por Trovio',
+  '/negocios': 'Tiendas de repuestos y desarmadurías en Chile',
   '/publicar-mi-negocio': 'Publica tu desarmaduría o tienda de repuestos',
   '/contacto': 'Contacto y soporte',
   '/ayuda': 'Cómo encontrar repuestos',

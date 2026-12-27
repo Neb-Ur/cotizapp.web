@@ -299,10 +299,9 @@ import {
           }
           @if (!d.store?.verified) {
             <div class="verification-choice">
-              <strong>Para publicar, verifica tu negocio</strong>
+              <strong>Verifica tu negocio para obtener el sello</strong>
               <p>
-                Puedes guardar borradores. La verificación es gratuita y se
-                exige en todos los planes.
+                Puedes publicar sin sello. La verificación comercial es gratuita y opcional.
               </p>
               @if (d.subscription && d.subscription.status !== 'cancelled') {
                 <p>
@@ -462,7 +461,7 @@ import {
                     >
                   } @else {
                     @if (!d.store?.verified) {
-                      <p>Para publicar debes verificar tu negocio.</p>
+                      <p>Puedes publicar sin sello.</p>
                     }
                     <p>La contratación en línea aún no está disponible.</p>
                     <a class="button small" routerLink="/contacto"
@@ -534,8 +533,7 @@ import {
               <div class="verification-choice">
                 <strong>¿Quieres verificar antes de pagar?</strong>
                 <p>
-                  Puedes continuar con Gratis y guardar borradores. Solo podrás
-                  publicar cuando Trovio apruebe tu negocio. Si pagas ahora, el
+                  Puedes publicar con Gratis sin verificar tu negocio. Si pagas ahora, el
                   período pagado corre desde el cobro, incluso si la solicitud
                   se rechaza.
                 </p>

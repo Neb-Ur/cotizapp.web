@@ -313,28 +313,29 @@ export class AutoService {
     ))`;
   }
   eligible(alias = 's') {
-    return `${alias}.business_type IN ('desarmaduria','repuestera','otros') AND ${alias}.auto_status='activo' AND ${this.approved(alias)} AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
+    return `${alias}.business_type IN ('desarmaduria','repuestera','otros') AND ${alias}.auto_status='activo' AND (${alias}.auto_email_verified_at IS NOT NULL OR ${this.approved(alias)}) AND ${alias}.auto_agreement_version='${TERMS_VERSION}' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=${alias}.owner_id AND u.account_status='activo' AND NOT u.processing_blocked)`;
   }
   private ratingSummary = `(SELECT json_build_object('total',count(*)::int,'average',round(avg(cr.stars),1))
     FROM findi.customer_reviews cr WHERE cr.store_id=s.id AND cr.state='publicada') AS rating`;
-  publicStore(s: any) {
+  publicStore(s: any, owner = false) {
+    const showGallery = owner || s.approved === true;
     return {
       id: s.id,
       rating: s.rating,
       name: s.business_name,
-      logo:s.auto_profile?.gallery?.find((item:any)=>item.kind==='logo')?.url,
+      logo: showGallery ? s.auto_profile?.gallery?.find((item:any)=>item.kind==='logo')?.url : undefined,
       demo: s.auto_profile?.demo === true,
       type: s.business_type,
       region: s.region,
       commune: s.commune,
       city: s.city || s.commune,
       phone: s.public_phone,
-      verified: !!s.auto_verified_at,
-      verifiedAt:s.auto_verified_at,
-      emailVerified: !!(s.auto_email_verified_at || s.auto_verified_at),
+      verified: s.approved === true,
+      verifiedAt: s.approved ? s.auto_verified_at : null,
+      emailVerified: !!(s.auto_email_verified_at || s.approved),
       profile: Object.fromEntries(
         Object.entries(s.auto_profile || {}).filter(
-          ([key]) => !['brands'].includes(key),
+          ([key]) => key !== 'brands' && (key !== 'gallery' || showGallery) && (key !== 'verificationMethod' || s.approved),
         ),
       ),
       revision: s.auto_revision,
@@ -343,7 +344,7 @@ export class AutoService {
   async stores(query: any = {}) {
     const rows = (
       await this.pool.query(
-        `SELECT s.*,${this.ratingSummary} FROM findi.stores s WHERE ${this.eligible()} ORDER BY business_name,id`,
+        `SELECT s.*,${this.approved()} AS approved,${this.ratingSummary} FROM findi.stores s WHERE ${this.eligible()} ORDER BY approved DESC,business_name,id`,
       )
     ).rows;
     return rows
@@ -499,7 +500,7 @@ export class AutoService {
         : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
       ${this.ratingSummary},
       (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) AS promoted,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at`);
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at,${this.approved()} AS approved`);
     return `SELECT ${fields} FROM findi.auto_parts p
       LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id
       JOIN findi.stores s ON s.id=p.store_id
@@ -637,7 +638,7 @@ export class AutoService {
           false,
           filter,
           `p.id,p.store_id,b.plan_id plan,
-        CASE WHEN ${exact} THEN 0 WHEN ${direct} THEN 1 ELSE 2 END tier,
+        (CASE WHEN ${this.approved()} THEN 0 ELSE 3 END + CASE WHEN ${exact} THEN 0 WHEN ${direct} THEN 1 ELSE 2 END) tier,
         (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) promoted`,
         ) + conditions;
       const day = bind(new Date(Number(rotation.split('-')[0])));
@@ -729,12 +730,12 @@ export class AutoService {
     const rows = (
       await this.pool.query(
         `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.region,s.city,s.commune,
-        (s.auto_verified_at IS NOT NULL AND s.auto_profile->>'verificationMethod' IS NOT NULL) AS verified,
+        ${this.approved()} AS verified,
         (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
         coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
         JOIN findi.stores s ON s.id=d.store_id
         LEFT JOIN (SELECT donor_id, count(*)::int total FROM (${this.partSelect(true)} AND loc.locations IS NOT NULL AND p.donor_id IS NOT NULL) visible GROUP BY donor_id) counts ON counts.donor_id=d.id
-        WHERE d.state='publicado' AND ${this.eligible()} ORDER BY d.updated_at DESC,d.id LIMIT 500`,
+        WHERE d.state='publicado' AND ${this.eligible()} ORDER BY verified DESC,d.updated_at DESC,d.id LIMIT 500`,
       )
     ).rows;
     const terms = normalize(q.q).split(' ').filter(Boolean);
@@ -763,7 +764,7 @@ export class AutoService {
   }
   async donor(donorId: string) {
     const d = await this.one(
-      `SELECT d.*,s.* ,d.id AS donor_id FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.id=$1 AND d.state='publicado' AND ${this.eligible()}`,
+      `SELECT d.*,s.*,${this.approved()} AS approved,d.id AS donor_id FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.id=$1 AND d.state='publicado' AND ${this.eligible()}`,
       [id(donorId)],
     );
     if (!d) problem('DONOR_NOT_FOUND', 'El auto no está publicado.', 404);
@@ -783,7 +784,7 @@ export class AutoService {
   }
   async store(storeId: string) {
     const s = await this.one(
-      `SELECT * FROM findi.stores s WHERE id=$1 AND ${this.eligible()}`,
+      `SELECT s.*,${this.approved()} AS approved FROM findi.stores s WHERE id=$1 AND ${this.eligible()}`,
       [text(storeId, 160)],
     );
     if (!s) problem('STORE_NOT_FOUND', 'El negocio no está publicado.', 404);
@@ -1700,7 +1701,7 @@ export class AutoService {
         .map(({ id, url, thumbnail_url }) => ({ id, url, thumbnail_url }));
     return {
       store: {
-        ...this.publicStore(s),
+        ...this.publicStore(s, true),
         verificationNotice: (await this.one("SELECT CASE WHEN status='expirado' OR (status IN ('esperando','avisado') AND expires_at<=now()) THEN 'Código expirado' WHEN status='esperando' THEN 'Esperando evidencia' WHEN status='avisado' THEN 'Envío informado' WHEN status='revision' THEN 'En revisión' WHEN status='corregir' THEN 'Correcciones solicitadas · '||reason WHEN status='rechazado' THEN 'Solicitud rechazada · '||reason END AS label FROM findi.store_reviews WHERE store_id=$1 ORDER BY created_at DESC LIMIT 1",[s.id]))?.label,
         status: s.auto_status,
         verified: !!s.auto_verified_at,
@@ -1765,7 +1766,6 @@ export class AutoService {
       requireFields(car.year, 'Indica el año del auto donante.');
     return this.tx(async (c) => {
       const s = await this.owner(a, undefined, true, c);
-      if((state==='publicado')&&!s.auto_verified_at) problem('VERIFICATION_REQUIRED','Guarda un borrador. Trovio debe verificar el negocio antes de publicar.',403);
       requireFields(
         s.auto_status !== 'pendiente_activacion',
         'Completa la activación del negocio.',
@@ -1843,7 +1843,6 @@ export class AutoService {
     });
     return this.tx(async (c) => {
       const s = await this.owner(a, undefined, true, c);
-      if((parts.some(p=>p.state==='publicado'))&&!s.auto_verified_at) problem('VERIFICATION_REQUIRED','Guarda un borrador. Trovio debe verificar el negocio antes de publicar.',403);
       requireFields(
         s.auto_status !== 'pendiente_activacion',
         'Completa la activación del negocio.',

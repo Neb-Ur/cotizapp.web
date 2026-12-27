@@ -580,7 +580,7 @@ async function run(mobile, scenario) {
     const body = {
       planId: first,
       monthlyClp: prices[first],
-      recurringConsent: true, termsVersion:"2026-12-27.1",beforeVerification:true,
+      recurringConsent: true, termsVersion:"2026-12-27.2",beforeVerification:true,
     };
     if (scenario === "territories") {
       await page.goto(origin+"/buscar?q=farozzz");
@@ -746,8 +746,12 @@ async function run(mobile, scenario) {
         "tel:+56911112222",
       );
       await expect(
-        page.locator('a[href^="https://wa.me/"]').first(),
-      ).toHaveAttribute("href", /56933334444.*Quilicura/);
+        page.locator('.store-contact-card button.store-whatsapp'),
+      ).toBeVisible();
+      await page.evaluate(() => { window.open = url => {window.qaUrl = url; return null;} });
+      await page.locator('.store-contact-card button.store-whatsapp').click();
+      await page.getByRole('button',{name:'Acepto e ir a WhatsApp'}).click();
+      assert.match(await page.evaluate(() => window.qaUrl), /56933334444.*Quilicura/);
       await page.goto(origin + "/sucursales");
       const open = async () => {
         const summary = page.locator("summary").filter({ hasText: "Alternador" });

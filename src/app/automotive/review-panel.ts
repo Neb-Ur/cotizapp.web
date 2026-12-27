@@ -141,6 +141,7 @@ import { roles, methods, states } from './verification';
           </button>
         } @else {
           <h3>{{ completed() }} de 7 comprobaciones</h3>
+          <p>Al aprobar, el negocio y sus productos publicados recibirán el sello «Verificado por Trovio» y prioridad en las recomendaciones. Rechazar la verificación mantiene el negocio sin sello. Para detener sus publicaciones debes suspenderlo.</p>
           @for (item of labels; track item) {
             <label class="check"
               ><input type="checkbox" [(ngModel)]="checks[$index]" />{{

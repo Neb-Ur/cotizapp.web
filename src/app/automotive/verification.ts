@@ -185,12 +185,12 @@ export class ProfileImages extends AsyncPage implements OnInit {
     </div>
     @if (store.verified) {
       <p role="status">
-        ✓ Tu negocio ha sido verificado. Ya puedes publicar repuestos.
+        ✓ Tu negocio ha sido verificado. Tus publicaciones muestran el sello de Trovio.
       </p>
     } @else {
       <p>
-        Solo podrás publicar cuando Trovio apruebe tu negocio. Mientras tanto,
-        guarda borradores.
+        Con el correo confirmado y el negocio activo puedes publicar sin sello.
+        La verificación es opcional y da prioridad a tus productos en las recomendaciones.
       </p>
     }
     @if (store.private.pendingIdentity) {

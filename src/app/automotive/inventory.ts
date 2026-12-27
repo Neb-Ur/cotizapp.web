@@ -63,7 +63,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
         @if (data()) {
           <span class="pill">{{
             data().store.status === 'activo'
-              ? data().store.verified ? 'Trovio Verificado' : 'Sin verificar'
+              ? data().store.verified ? 'Verificado por Trovio' : 'Sin verificar'
               : statusLabel(data().store.status)
           }}</span>
         }
@@ -232,8 +232,8 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           publicaciones están suspendidas. {{d.store.private.suspensionNotice}}
         </p>
       }
-      @if(!d.store.verified && d.store.status!=='suspendido' && tab!=='profile'){
-        <div class="trust-notice"><span>Solo borradores · {{d.store.verificationNotice || 'Verificación pendiente'}}</span><a routerLink="/mi-negocio" [queryParams]="{tab:'profile'}">Verificar negocio →</a></div>
+      @if(!d.store.verified && d.store.status==='activo' && tab!=='profile'){
+        <div class="trust-notice"><span>Puedes publicar sin sello. {{d.store.verificationNotice || 'Verifica tu negocio gratis para aparecer primero en las recomendaciones.'}}</span><a routerLink="/mi-negocio" [queryParams]="{tab:'profile'}">Verificar negocio →</a></div>
       }
       @if (tab === 'statistics') {
         <seller-statistics />
@@ -672,7 +672,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                     <dd>
                       {{
                         d.store.status === 'activo'
-                          ? (d.store.verified ? 'Activa' : 'Solo borradores')
+                          ? 'Activa'
                           : statusLabel(d.store.status)
                       }}
                     </dd>
@@ -1001,7 +1001,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           }
           <button
             class="button secondary"
-            [disabled]="!canEdit()||(!data()?.store?.verified && action.row.state!=='publicado')"
+            [disabled]="!canEdit()"
             (click)="
               actionsDialog.close();
               quick(
@@ -1128,7 +1128,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                     [(ngModel)]="auto.state"
                   >
                     <option value="borrador">Guardar borrador</option>
-                    <option value="publicado" [disabled]="!data()?.store?.verified">
+                    <option value="publicado">
                       Publicar: piezas por consultar
                     </option>
                     <option value="archivado">Archivar auto</option>
@@ -1188,7 +1188,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
     }
     @if (looseOpen) {
       <app-loose-parts-editor
-        [approved]="!!data()?.store?.verified" [catalog]="data()?.catalog || []"
+        [approved]="canEdit()" [catalog]="data()?.catalog || []"
         [sellerPlan]="data()?.sellerPlan"
         (cancelled)="looseOpen = false"
         (saved)="looseSaved($event)"
@@ -1342,7 +1342,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                     [(ngModel)]="p.state"
                   >
                     <option value="borrador">Borrador</option>
-                    <option value="publicado" [disabled]="!data()?.store?.verified">Publicada</option>
+                    <option value="publicado">Publicada</option>
                     <option value="pausado">Pausada</option>
                     <option value="archivado">Archivada</option>
                   </select></label
@@ -1578,7 +1578,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                   }}
                 </p>
                 <div class="actions batch-save-actions">
-                  <button class="button" [disabled]="!data()?.store?.verified || busy() || !batch.length">
+                  <button class="button" [disabled]="!canEdit() || !batch.length">
                     {{
                       busy()
                         ? 'Guardando…'

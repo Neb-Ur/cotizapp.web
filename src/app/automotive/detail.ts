@@ -1,3 +1,4 @@
+import { StoreSeal, WhatsappNotice } from './store-trust';
 import { conditionLabel, availabilityLabel } from './piece-fields';
 import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
@@ -12,7 +13,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
+  imports: [StoreSeal, WhatsappNotice, CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
   template: `<section
     class="container section product-detail"
     [class.has-contact-bar]="kind === 'piezas' && store()?.phone"
@@ -95,6 +96,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               condition(value.condition)
             }}</span>
             <h1>{{ value.name }}</h1>
+            <store-seal [verified]="value.store?.verified" />
             <p class="detail-price">
               @if (value.fromPrice && value.price && !chosen()) {
                 Desde
@@ -241,6 +243,7 @@ import { A11yModule } from '@angular/cdk/a11y';
       } @else if (kind === 'autos') {
         <span class="eyebrow">Auto donante · Piezas por consultar</span>
         <h1>{{ value.make }} {{ value.model }} {{ value.year }}</h1>
+        <store-seal [verified]="value.store?.verified" />
         <p>
           {{ value.engine || 'Motor no informado' }} ·
           {{ value.details.transmission || 'Transmisión no informada' }}
@@ -285,7 +288,7 @@ import { A11yModule } from '@angular/cdk/a11y';
         }
         @if (value.verified && value.profile.verificationMethod) {
           <details>
-            <summary class="verified-seal">✓ Trovio Verificado</summary>
+            <summary><store-seal [verified]="true" /> ¿Qué significa?</summary>
             <p>
               Trovio comprobó el establecimiento, su ubicación, el contacto comercial y la relación del
               responsable con el negocio mediante
@@ -298,7 +301,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               garantiza el inventario ni las transacciones.
             </p>
           </details>
-        }
+        } @else { <store-seal [verified]="false" /> }
         <h1>{{ value.name }}</h1>
         <p>
           {{
@@ -348,7 +351,10 @@ import { A11yModule } from '@angular/cdk/a11y';
         @if (value.profile.address) {
           <p>{{ value.profile.address }}</p>
         }
-        @if (value.profile.link) {
+        @if (value.profile.link && isWhatsapp(value.profile.link)) {
+          <whatsapp-notice #warning [business]="value" (accepted)="client.event('contact', value.id)" />
+          <button type="button" class="text-link" (click)="warning.open(value.profile.link)">WhatsApp del negocio</button>
+        } @else if (value.profile.link) {
           <p>
             <a
               [href]="value.profile.link"
@@ -475,7 +481,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         `/${this.kind}/${value.id}/${slug(label)}`,
         label,
         this.kind === 'negocios'
-          ? `Negocio verificado en ${value.commune}, ${value.city}, ${value.region}.`
+          ? `Negocio de repuestos en ${value.commune}, ${value.city}, ${value.region}.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
       if (value.demo || value.store?.demo) {
@@ -508,8 +514,10 @@ export class DetailPage extends AsyncPage implements OnInit {
     const value = this.item();
     return `Hola, consulto por ${value.name || [value.make, value.model, value.year].filter(Boolean).join(' ')}${value.partNumber ? ' · Referencia ' + value.partNumber : ''}. ¿Me confirman precio, disponibilidad y aplicación? ${this.store()?.branchName || ''} ${location.origin}${location.pathname}${this.chosen() ? '?sede=' + this.chosen() : ''}`;
   }
-  whatsapp(s: any) {
-    return `https://wa.me/${s.phone}?text=${encodeURIComponent(this.message())}`;
+  isWhatsapp(link: string) {
+    try {
+      return /(^|\.)(wa\.me|whatsapp\.com|whatsapp\.net)\.?$/i.test(new URL(link).hostname);
+    } catch { return false; }
   }
   async copyContact(s: any) {
     await this.task(async () => {
@@ -541,11 +549,11 @@ export class DetailPage extends AsyncPage implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [StoreSeal, CommonModule, RouterLink],
   template: `<section class="container section">
     <span class="eyebrow">Chile</span>
     <h1>Negocios para encontrar tu repuesto</h1>
-    <p>Negocios verificados por Trovio, con contacto comercial directo.</p>
+    <p>Te recomendamos preferir negocios verificados por Trovio. El sello acredita la revisión del negocio, sin garantizar la compra.</p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
       <button class="button secondary" (click)="load()">Reintentar</button>
@@ -563,9 +571,7 @@ export class DetailPage extends AsyncPage implements OnInit {
                 loading="lazy"
               />
             }
-            @if (store.verified && store.profile?.verificationMethod) {
-              <span class="verified-seal">✓ Trovio Verificado</span>
-            }
+            <store-seal [verified]="store.verified" />
             <h2>
               <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
                 store.name
@@ -593,7 +599,7 @@ export class DetailPage extends AsyncPage implements OnInit {
           <div class="empty">
             <h2>Estamos incorporando negocios</h2>
             <p>
-              El catálogo se abrirá con negocios verificados e inventario real.
+              Aún no hay negocios disponibles.
             </p>
             <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
           </div>

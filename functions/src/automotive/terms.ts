@@ -1,5 +1,5 @@
 // Shared by the public page, the checkout and the copy sent to the subscriber.
-export const legalVersion = '2026-12-27.1';
+export const legalVersion = '2026-12-27.2';
 // Publish these fields only once the operator confirms the invoicing identity.
 export const providerIdentity = {
   name: 'Rubén Benavides',
@@ -89,11 +89,15 @@ export const terms = [
   archivedTerms[3],
   [
     'Registro y verificación gratuita',
-    'Confirma tu correo para administrar el inventario y guardar borradores. Para publicar, completa el perfil, la dirección y el punto GPS del local y solicita verificación. Coordinamos por WhatsApp un video, una videollamada o una visita. Revisamos antecedentes del local y su contacto. Esto no garantiza la calidad de las piezas ni las ventas. Puedes pedir revisión por soporte. Cambios de identidad pueden requerir otra verificación.',
+    'Una vez confirmado el correo, un negocio activo puede publicar sin verificación comercial. Su perfil y sus productos mostrarán «Sin verificar». La verificación es opcional y gratuita. Completa el perfil, dirección y punto GPS del local y coordina por WhatsApp la entrega de antecedentes. Solo administración puede otorgar el sello tras revisar el establecimiento, el contacto y la relación con el responsable. Cambios de identidad pueden exigir una nueva revisión.',
+  ],
+  [
+    'Contacto por WhatsApp y prevención de estafas',
+    'Recomendamos preferir negocios verificados por Trovio. El sello identifica al negocio y no certifica cada pieza, su procedencia, el stock, la entrega ni la honestidad del vendedor. Cada negocio responde por su conducta, anuncios y ventas. Trovio no representa al vendedor ni custodia fondos. Antes de abrir WhatsApp te pedimos aceptar este aviso de contacto externo. Al enviar un mensaje compartes tu número y los datos que decidas comunicar con el destinatario. Comprueba identidad y titular de la cuenta, inspecciona la pieza, exige comprobante y evita anticipos. Ante sospechas no transfieras, guarda evidencia y denuncia por Contacto. Esta aceptación no implica renunciar a derechos ni exime a Trovio de sus obligaciones legales.',
   ],
   [
     'Límites y búsqueda',
-    'Cada negocio dispone de hasta 50 piezas activas, una foto por pieza y estadísticas generales de siete días. Para liberar cupos puedes desactivar publicaciones sin borrar el inventario. La búsqueda considera filtros, coincidencias y variedad de negocios. No se garantiza una posición ni un número de visitas.',
+    'Cada negocio dispone de hasta 50 piezas activas, una foto por pieza y estadísticas generales de siete días. Para liberar cupos puedes desactivar publicaciones sin borrar el inventario. Aplicamos tus filtros y damos prioridad a los negocios verificados en las recomendaciones. Dentro de cada grupo consideramos coincidencias y variedad de negocios. Si eliges ordenar por precio, prevalece ese orden. No se garantiza una posición ni un número de visitas.',
   ],
   [
     'Reseñas, denuncias y soporte',

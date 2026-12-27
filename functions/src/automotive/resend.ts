@@ -8,7 +8,7 @@ const messages = {
   ],
   verificado: [
     'Tu negocio ha sido verificado',
-    'Ya puedes publicar repuestos. Revisa tus borradores y decide cuáles publicar.',
+    'Tus publicaciones ya muestran el sello de negocio verificado por Trovio.',
   ],
   rechazado: [
     'Tu negocio no fue verificado',

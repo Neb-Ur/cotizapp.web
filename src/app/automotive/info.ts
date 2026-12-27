@@ -262,16 +262,18 @@ import { AsyncPage } from './shared';
         <p>
           <a routerLink="/publicar-mi-negocio">Crea tu negocio</a> con los datos
           del responsable y del local. Confirma tu correo, completa el perfil y
-          solicita la verificación gratuita antes de publicar. Administración
+          publica con la etiqueta «Sin verificar». Para obtener el sello, solicita la revisión gratuita desde Mi negocio y envía los antecedentes por WhatsApp a Trovio. Administración
           puede bloquear o desbloquear la tienda ante problemas. El RUT del
           responsable no es público.
         </p>
         <h2>¿Necesito pagar para verificarme?</h2>
         <p>
           No. El registro y la verificación son gratuitos. Puedes preparar
-          borradores y, una vez verificado tu negocio, mantener hasta 50 piezas
+          borradores y mantener hasta 50 piezas
           activas con una foto por pieza y consultar estadísticas de los últimos 7 días.
         </p>
+        <h2>¿Cómo evito estafas?</h2>
+        <p>Prefiere negocios verificados por Trovio. El sello indica que revisamos al negocio, no la pieza ni la transacción. Evita anticipos, confirma la identidad del vendedor y pide un comprobante. Si sospechas fraude, guarda la evidencia y <a routerLink="/contacto">avísanos</a>.</p>
         <h2>¿Cómo cargo un auto rápido?</h2>
         <p>
           Ingresa marca, modelo y año. Guarda y selecciona las piezas reales

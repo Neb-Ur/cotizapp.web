@@ -222,7 +222,7 @@ export class AccessPage extends AsyncPage implements OnInit {
         <h2>Trovio ahora se enfoca en repuestos</h2>
         <p>
           Tu cuenta sigue siendo la misma. Revisa las condiciones para enviar
-          consultas a negocios verificados.
+          consultas a negocios. Prefiere los verificados por Trovio.
         </p>
         <label
           >Nombre o alias<input
