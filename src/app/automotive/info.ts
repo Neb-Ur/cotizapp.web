@@ -273,7 +273,7 @@ import { AsyncPage } from './shared';
           activas con una foto por pieza y consultar estadísticas de los últimos 7 días.
         </p>
         <h2>¿Cómo evito estafas?</h2>
-        <p>Prefiere negocios verificados por Trovio. El sello indica que revisamos al negocio, no la pieza ni la transacción. Evita anticipos, confirma la identidad del vendedor y pide un comprobante. Si sospechas fraude, guarda la evidencia y <a routerLink="/contacto">avísanos</a>.</p>
+        <p>Prefiere negocios verificados por Trovio. El sello indica que revisamos al negocio, no la pieza ni la transacción. Evita anticipos, confirma la identidad del vendedor y pide un comprobante. Si sospechas fraude, conserva la evidencia e ingresa a tu cuenta para denunciar desde la publicación o el perfil del negocio. Si ya no está disponible, <a routerLink="/contacto">avísanos por soporte</a>.</p>
         <h2>¿Cómo cargo un auto rápido?</h2>
         <p>
           Ingresa marca, modelo y año. Guarda y selecciona las piezas reales

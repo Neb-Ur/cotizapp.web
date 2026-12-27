@@ -5094,3 +5094,36 @@ test("pilot privacy requests restrict access atomically and preserve an existing
   await service.deletion(actors.other);
   assert.equal((await query("SELECT auto_status FROM findi.stores WHERE id='store2'")).rows[0].auto_status,"suspendido");
 });
+
+test("fraud reports bind public targets, keep images private and allow manual suspension", async t=>{
+  const {service,actors}=await fixture(t);
+  const server=createAutoApp(service,async uid=>({uid,email:uid+'@example.test',email_verified:true})).listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  await new Promise(resolve=>server.once('listening',resolve));
+  const call=(path,uid,body,method=body?'POST':'GET')=>fetch('http://127.0.0.1:'+server.address().port+'/api/auto'+path,{
+    method,headers:{Authorization:'Bearer '+uid,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const part=piece();
+  await service.saveParts(actors.vendor,[part]);
+  const photo='data:image/png;base64,'+(await sharp({create:{width:440,height:330,channels:3,background:'blue'}}).png().toBuffer()).toString('base64');
+  const body={kind:'fraud',target:'piezas',targetId:part.id,storeId:'store2',message:'Transferencia sospechosa',photos:[photo],consent:true};
+  for(const bad of [{photos:[photo,photo,photo,photo]},{photos:['data:image/png;base64,YQ==']},{consent:false},{targetId:randomUUID()}]){
+    const response=await call('/reports','buyer',{...body,...bad});
+    assert.ok([400,404,422].includes(response.status),String(response.status));
+  }
+  assert.equal((await call('/reports','buyer',body)).status,200);
+  assert.equal((await call('/reports','buyer',{...body,target:'negocios',targetId:'store',photos:[]})).status,200);
+  const reports=(await (await call('/admin','admin')).json()).data.reports;
+  assert.equal(reports.length,2);
+  const r=reports.find(x=>x.data.photoCount===1);
+  assert.equal(r.data.storeId,'store');
+  assert.equal(r.data.evidence,undefined);
+  const path='/admin/reports/'+r.id;
+  for(const user of ['vendor','buyer']) assert.equal((await call(path+'/evidence',user)).status,403);
+  const img=(await (await call(path+'/evidence','admin')).json()).data[0];
+  assert.equal((await sharp(Buffer.from(img,'base64')).metadata()).format,'webp');
+  assert.ok(await service.part(part.id));
+  assert.equal((await call('/admin/stores/store','admin',{state:'suspendido',reason:'Revisión de antecedentes'},'PUT')).status,200);
+  await assert.rejects(service.part(part.id),{code:'PART_NOT_FOUND'});
+  assert.equal((await call(path,'admin',{},'PATCH')).status,200);
+  assert.equal((await service.adminOverview(actors.admin)).reports.find(x=>x.id===r.id).state,'resuelto');
+});

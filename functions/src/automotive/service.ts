@@ -1,3 +1,4 @@
+import { prepareProductImage } from '../services/image-storage.service.js';
 import { supportTopics } from './support-topics.js';
 import { rankSearch } from './search-ranking.js';
 import { contractCopy, legalVersion } from './terms.js';
@@ -2591,7 +2592,10 @@ export class AutoService {
       }),
       reports: (
         await this.pool.query(
-          `SELECT * FROM findi.auto_reports WHERE NOT (${supportFilter}) ORDER BY created_at DESC LIMIT 100`,
+          `SELECT r.id,r.state,r.created_at,r.reporter_id,r.data - 'evidence' AS data,
+            s.auto_status AS store_status FROM findi.auto_reports r
+            LEFT JOIN findi.stores s ON s.id=r.data->>'storeId'
+            WHERE NOT (${supportFilter}) ORDER BY (r.state='resuelto'),r.created_at DESC LIMIT 100`,
         )
       ).rows,
     };
@@ -2663,6 +2667,30 @@ export class AutoService {
       text(input.message, 1200).length >= 10,
       'Describe el problema con al menos diez caracteres.',
     );
+    let details: Record<string,unknown> = {resource:text(input.resource,200)};
+    if(input.kind === 'fraud'){
+      const {target,targetId,photos=[]}=input;
+      requireFields(['piezas','autos','negocios'].includes(target) &&
+        typeof targetId==='string' && targetId.length<=160 && targetId.length &&
+        Array.isArray(photos) && photos.length<=3 && input.consent===true &&
+        typeof input.message==='string' && input.message.length<=1200,
+        'Revisa la denuncia y autoriza su revisión.');
+      const item:any=target==='piezas'?await this.part(targetId):
+        target==='autos'?await this.donor(targetId):await this.store(targetId);
+      const store=target==='negocios'?item:item.store;
+      const evidence:string[]=[];
+      for(const photo of photos){
+        requireFields(typeof photo==='string' && photo.length<=1250000 &&
+          /^data:image\/(jpeg|png|webp);base64,/.test(photo),'Adjunta imágenes válidas.');
+        const [header,encoded]=photo.split(',');
+        const image=await prepareProductImage(Buffer.from(encoded,'base64'),header.slice(5,-7));
+        requireFields(image.main.length<=900000,'Reduce el tamaño de la imagen.');
+        evidence.push(image.main.toString('base64'));
+      }
+      details={kind:'fraud',resource:'/'+target+'/'+encodeURIComponent(item.id)+'/detalle',
+        title:item.name || [item.make,item.model,item.year].join(' '),
+        storeId:store.id,storeName:store.name,photoCount:evidence.length,evidence,consent:true};
+    }
     const reportId = randomUUID();
     await this.pool.query(
       'INSERT INTO findi.auto_reports(id,reporter_id,data) VALUES($1,$2,$3)',
@@ -2670,7 +2698,7 @@ export class AutoService {
         reportId,
         a.uid,
         {
-          resource: text(input.resource, 200),
+          ...details,
           message: text(input.message, 1200),
           email: a.email,
         },

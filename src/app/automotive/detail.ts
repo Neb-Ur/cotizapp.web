@@ -1,10 +1,11 @@
+import { FraudReport } from './fraud-report';
 import { StoreSeal, WhatsappNotice } from './store-trust';
 import { conditionLabel, availabilityLabel } from './piece-fields';
 import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { setPageMeta } from './seo';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AutoClient, slug } from './client';
 import { AsyncPage, PartCard } from './shared';
 import { StoreContact } from './store-contact';
@@ -13,7 +14,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 
 @Component({
   standalone: true,
-  imports: [StoreSeal, WhatsappNotice, CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
+  imports: [FraudReport, StoreSeal, WhatsappNotice, CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
   template: `<section
     class="container section product-detail"
     [class.has-contact-bar]="kind === 'piezas' && store()?.phone"
@@ -382,6 +383,7 @@ import { A11yModule } from '@angular/cdk/a11y';
           }
         </div>
       }
+      <fraud-report [target]="kind" [targetId]="value.id" [title]="value.name || [value.make,value.model,value.year].join(' ')" />
       @if (store(); as business) {<customer-ratings [store]="business.id" />}
       @if (kind !== 'piezas' && store()) {
         <store-contact
@@ -393,10 +395,6 @@ import { A11yModule } from '@angular/cdk/a11y';
       @if (notice()) {
         <p role="status" class="alert success">{{ notice() }}</p>
       }
-      <button class="text-link" (click)="report()">
-        <img src="/assets/icons/flag.svg" alt="" class="contact-icon" />Reportar
-        un problema con esta publicación
-      </button>
     }
   </section>`,
 })
@@ -406,7 +404,6 @@ export class DetailPage extends AsyncPage implements OnInit {
   meta = inject(Meta);
   title = inject(Title);
   route = inject(ActivatedRoute);
-  router = inject(Router);
   chosen = signal<string | undefined>(undefined);
   choose(o: any, update = true) {
     const p = this.item(),
@@ -528,27 +525,7 @@ export class DetailPage extends AsyncPage implements OnInit {
       this.notice.set('Contacto y consulta copiados.');
     });
   }
-  async report() {
-    if (!this.client.user()) {
-      void this.router.navigate(['/login'], {
-        queryParams: { next: location.pathname },
-      });
-      return;
-    }
-    const message = window.prompt(
-      'Describe el problema para que Trovio lo revise:',
-    );
-    if (message)
-      await this.task(async () => {
-        await this.client.request(
-          '/reports',
-          'POST',
-          { resource: location.pathname, message },
-          true,
-        );
-        this.notice.set('Reporte recibido. Lo revisaremos.');
-      });
-  }
+
 }
 @Component({
   standalone: true,

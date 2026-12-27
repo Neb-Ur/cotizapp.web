@@ -93,6 +93,7 @@ export function createAutoApp(
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
+  app.use(['/api/auto/reports','/auto/reports'],express.json({limit:'4mb'}));
   app.use(express.json({ limit: '256kb' }));
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
@@ -608,7 +609,7 @@ export function createAutoApp(
   router.post(
     '/reports',
     auth(),
-    limited('reports', 20),
+    limited('reports', 6),
     run((req, res) => service.report(actor(res), req.body)),
   );
   router.get(
@@ -684,6 +685,12 @@ export function createAutoApp(
       service.adminStore(actor(res), req.params['id'], req.body),
     ),
   );
+  router.get('/admin/reports/:id/evidence', auth(), admin, run(async(req,res)=>{
+    const report = await service.one("SELECT data->'evidence' AS photos FROM findi.auto_reports WHERE id::text=$1 AND data->>'kind'='fraud'",[req.params.id]);
+    if (!report) return problem('NOT_FOUND','Denuncia no encontrada.',404);
+    await service.audit(actor(res),'view_report_evidence',req.params.id);
+    return report.photos;
+  }));
   router.patch(
     '/admin/reports/:id',
     auth(),

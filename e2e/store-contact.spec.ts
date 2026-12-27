@@ -5,7 +5,13 @@ import { readFileSync } from 'node:fs';
 const fixture = JSON.parse(
   readFileSync('e2e/fixtures/store-contact.json', 'utf8'),
 );
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page,baseURL }) => {
+  // Isolate the local fixtures from the private production API behind the dev proxy.
+  if(['localhost','127.0.0.1'].includes(new URL(baseURL!).hostname)){
+    await page.route('**/api/auto/config',r=>r.fulfill({json:{ok:true,data:{sellerPlans:[],makes:[],vehicles:[],communes:[],systems:[],suggestions:{}}}}));
+    await page.route('**/api/auto/ratings?*',r=>r.fulfill({json:{ok:true,data:{items:[],total:0}}}));
+    await page.route('**/api/auto/events',r=>r.fulfill({json:{ok:true,data:{}}}));
+  }
   await page.addInitScript(() =>
     localStorage.setItem('trovio.analytics', 'no'),
   );
@@ -103,7 +109,8 @@ test('registration GPS is opt-in, previews Maps, and allows removing the capture
     'href',
     'https://www.google.com/maps/search/?api=1&query=-33.51%2C-70.75',
   );
-  await expect(page.locator('input[name="address"]')).not.toHaveAttribute(
+  // A GPS point complements the street address required by registration.
+  await expect(page.locator('input[name="address"]')).toHaveAttribute(
     'required',
   );
   await page
@@ -129,7 +136,7 @@ test('denied GPS keeps manual registration possible', async ({ page }) => {
   await expect(gps).toBeEnabled();
   await gps.click();
   await expect(page.getByRole('alert')).toContainText(
-    'Puedes escribir la dirección del negocio',
+    'No diste permiso para usar GPS. Puedes escribir la dirección y habilitar el GPS antes de solicitar la verificación.',
   );
   await page
     .locator('input[name="address"]')
@@ -218,4 +225,13 @@ test('store social and website WhatsApp links use the same warning', async ({
   await expect(
     page.locator('a[href*="whatsapp.com"],a[href*="wa.me"]'),
   ).toHaveCount(0);
+});
+
+test('reporting a shop requires login and preserves the shop URL', async ({page})=>{
+  const store={...fixture.data.store,inventory:{items:[]}};
+  await page.route('**/api/auto/stores/'+store.id,route=>route.fulfill({json:{ok:true,data:store}}));
+  await page.goto('/negocios/'+store.id+'/detalle');
+  await page.getByRole('button',{name:'Denunciar negocio por posible estafa'}).click();
+  await expect(page).toHaveURL(/\/login\?next=/);
+  expect(new URL(page.url()).searchParams.get('next')).toContain('/negocios/'+store.id+'/');
 });

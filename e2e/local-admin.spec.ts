@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 test('admin dashboard filters and moderates businesses', async ({
@@ -34,6 +35,9 @@ test('admin dashboard filters and moderates businesses', async ({
     }) +
     '.';
   let state = 'activo';
+  const product=JSON.parse(readFileSync('e2e/fixtures/store-contact.json','utf8')).data;
+  let received:any;
+  let resolved=false;
   let ticketState='recibido';
   await page.addInitScript(() => {
     localStorage.setItem('trovio.analytics', 'no');
@@ -79,6 +83,15 @@ test('admin dashboard filters and moderates businesses', async ({
         accepted: true,
         status: 'activo',
       });
+    if(path==='/api/auto/ratings')return ok({items:[],total:0});
+    if(path==='/api/auto/events')return ok({});
+    if(path==='/api/auto/parts/'+product.id)return ok(product);
+    if(path==='/api/auto/reports'){
+      received=route.request().postDataJSON();
+      return ok({received:true});
+    }
+    if(path==='/api/auto/admin/reports/r/evidence')return ok([received.photos[0].split(',')[1]]);
+    if(path==='/api/auto/admin/reports/r'){resolved=true;return ok({saved:true});}
     if (path === '/api/auto/admin/stores/a') {
       state = route.request().postDataJSON().state;
       return ok({ saved: true });
@@ -118,7 +131,7 @@ test('admin dashboard filters and moderates businesses', async ({
     if (path === '/api/auto/admin')
       return ok({
         asOf: new Date().toISOString(),
-        reports: [],
+        reports: received?[{id:'r',state:resolved?'resuelto':'recibido',store_status:state,data:{kind:'fraud',title:product.name,storeName:'Local A',storeId:'a',photoCount:1,message:received.message}}]:[],
         support:{pending:1},
         series: Array.from({ length: 12 }, (_, i) => ({
           key: String(i),
@@ -262,6 +275,29 @@ test('admin dashboard filters and moderates businesses', async ({
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
   ).toBe(true);
+  await page.goto('/piezas/'+product.id+'/detalle');
+  await page.getByRole('button',{name:/Denunciar publicación/}).click();
+  const dialog=page.getByRole('dialog',{name:'Denunciar posible estafa'});
+  await dialog.getByRole('textbox').fill('Me pidieron un anticipo sospechoso');
+  await dialog.getByRole('checkbox').check();
+  const file={name:'captura.png',mimeType:'image/png',buffer:await page.screenshot()};
+  await dialog.locator('input[type=file]').setInputFiles([file,file,file,file]);
+  await dialog.getByText('Enviar denuncia').click();
+  await expect(dialog.getByRole('alert')).toContainText('hasta tres');
+  await dialog.locator('input[type=file]').setInputFiles(file);
+  await dialog.getByText('Enviar denuncia').click();
+  await expect(page.getByText(/Denuncia recibida/)).toBeVisible();
+  expect(received.targetId).toEqual(product.id);
+  expect(received.photos[0]).toMatch(/^data:image\/jpeg/);
+  await page.goto('/admin');
+  await page.getByRole('button',{name:'Reportes (1)'}).click();
+  await page.getByRole('button',{name:'Ver fotos (1)'}).click();
+  await expect(page.getByAltText('Evidencia 1')).toBeVisible();
+  await page.getByText('Cerrar fotos').click();
+  await page.getByRole('button',{name:'Suspender negocio'}).click();
+  await expect(page.getByText(/· suspendido/)).toBeVisible();
+  await page.getByRole('button',{name:'Marcar resuelto'}).click();
+  await expect(page.getByText('resuelto',{exact:true})).toBeVisible();
   expect(errors).toEqual([]);
 });
 

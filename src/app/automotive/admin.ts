@@ -57,8 +57,8 @@ type Month = { key: string; label: string; amount: number; count: number };
         </button>
         <button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
           Negocios ({{ d.stores.length }})</button
-        ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'">
-          Reportes
+        ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'; load()">
+          Reportes @if(pendingReports()){ ({{pendingReports()}}) }
         </button>
         <button [class.active]="tab === 'ratings'" [disabled]="busy()" (click)="tab='ratings'">Reseñas ({{data()?.pendingRatings || 0}})</button>
         <button [class.active]="tab === 'support'" [disabled]="busy()" (click)="openSupport()">
@@ -797,11 +797,28 @@ type Month = { key: string; label: string; amount: number; count: number };
         }
       }
       @if (tab === 'reports') {
+        <dialog #viewer aria-label="Evidencia privada" style="width:min(94vw,900px);max-height:90dvh;border:0;border-radius:16px" (close)="photos.set([])">
+          <button class="button secondary" style="position:sticky;top:0" (click)="viewer.close()">Cerrar fotos</button>
+          @for(photo of photos();track $index){
+            <img style="display:block;width:100%;margin-top:12px" [src]="'data:image/webp;base64,'+photo" [alt]="'Evidencia '+($index+1)" />
+          }
+        </dialog>
         @for (report of d.reports; track report.id) {
           <article class="panel">
             <span class="pill">{{ report.state }}</span>
-            <h3>{{ report.data.resource || 'Soporte' }}</h3>
-            <p>{{ report.data.name }} · {{ report.data.message }}</p>
+            @if(report.data.kind==='fraud'){
+              <h3>Posible estafa · {{report.data.storeName}}</h3>
+              <p><a [href]="report.data.resource" target="_blank" rel="noopener">{{report.data.title}} ↗</a> · {{report.store_status || 'Negocio no disponible'}}</p>
+              @if(report.data.photoCount){
+                <button class="button secondary" [disabled]="busy()" (click)="showEvidence(report.id,viewer)">Ver fotos ({{report.data.photoCount}})</button>
+              }
+              @if(report.state!=='resuelto' && report.store_status && report.store_status!=='suspendido'){
+                <button class="button" [disabled]="busy()" (click)="suspendReported(report)">Suspender negocio</button>
+              }
+            } @else {
+              <h3>{{ report.data.resource || 'Soporte' }}</h3>
+            }
+            <p>@if(report.data.name){ {{report.data.name}} · } {{report.data.message}}</p>
             <p>
               {{ report.data.email }} ·
               {{ report.created_at | date: 'dd/MM/yyyy HH:mm' }}
@@ -1146,7 +1163,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
         ' · ' +
         this.statusLabel(state) +
         (state === 'suspendido'
-          ? '\nSe retirará la verificación y se ocultarán las publicaciones.'
+          ? '\nSe retirará la verificación y se ocultarán las publicaciones. El negocio verá el motivo. Omite datos de quien denuncia.'
           : state === 'pendiente_activacion'
             ? '\nDeberá confirmar el correo y completar la verificación.'
             : '\nEl desbloqueo no concede la verificación.') +
@@ -1163,6 +1180,19 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
       await this.refresh();
       this.notice.set('Negocio actualizado y acción registrada.');
     });
+  }
+  photos=signal<string[]>([]);
+  pendingReports(){
+    return this.data()?.reports?.filter((r:any)=>r.state==='recibido').length || 0;
+  }
+  async showEvidence(id:string,viewer:HTMLDialogElement){
+    await this.task(async()=>{
+      this.photos.set(await this.client.request('/admin/reports/'+id+'/evidence','GET',undefined,true));
+      viewer.showModal();
+    });
+  }
+  suspendReported(report:any){
+    return this.changeStore({id:report.data.storeId,business_name:report.data.storeName},'suspendido');
   }
   async resolve(id: string) {
     await this.task(async () => {
