@@ -1,4 +1,3 @@
-import { placeholderLabel } from '../../../functions/src/automotive/public-meta';
 import { FraudReport } from './fraud-report';
 import { StoreSeal, WhatsappNotice } from './store-trust';
 import { conditionLabel, availabilityLabel } from './piece-fields';
@@ -151,7 +150,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                     [routerLink]="[
                       '/autos',
                       value.donor.id,
-                      slug(value.donor.make + ' ' + value.donor.model + ' ' + value.donor.year),
+                      slug(value.donor.make + ' ' + value.donor.model),
                     ]"
                     >{{ value.donor.make }} {{ value.donor.model }}
                     {{ value.donor.year }}</a
@@ -480,16 +479,12 @@ export class DetailPage extends AsyncPage implements OnInit {
         this.meta,
         this.title,
         `/${this.kind}/${value.id}/${slug(label)}`,
-        this.kind === 'autos' ? label + ' para repuestos' : label,
+        label,
         this.kind === 'negocios'
           ? `Negocio de repuestos en ${value.commune}, ${value.city}, ${value.region}.`
-          : this.kind === 'autos'
-            ? `Auto donante en ${value.store.name}. Consulta piezas publicadas y contacta al negocio.`
-            : `${label}. ${value.condition.replaceAll('_', ' ')}. ${value.store.name}, ${value.store.commune}, ${value.store.city}, ${value.store.region}. Confirma la aplicación con el negocio.`,
+          : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
-      if (value.demo || value.store?.demo || placeholderLabel(label) ||
-          (value.store && placeholderLabel(value.store.name)) ||
-          (this.kind === 'piezas' && value.availability !== 'disponible')) {
+      if (value.demo || value.store?.demo) {
         this.meta.updateTag({ name: 'robots', content: 'noindex,follow' });
       }
       this.store.set(this.kind === 'negocios' ? value : value.store);
