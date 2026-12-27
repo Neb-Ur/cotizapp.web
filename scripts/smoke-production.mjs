@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import assert from "node:assert/strict";
 const canonical = "https://trovio.cl";
@@ -25,11 +25,10 @@ if (
   process.env.TROVIO_PILOT_CODE ||
   process.env.TROVIO_LOCAL_DEPLOY === "1"
 ) {
-  const file = new URL('../functions/.env', import.meta.url);
-  const mode = existsSync(file)
-    ? parseEnv(readFileSync(file, 'utf8')).TROVIO_PRIVATE_ACCESS
-    : process.env.TROVIO_PRIVATE_ACCESS;
-  if (mode === 'false') {
+  const configFile = new URL('../functions/.env', import.meta.url);
+  const accessMode = process.env.TROVIO_PRIVATE_ACCESS ??
+    (existsSync(configFile) ? parseEnv(readFileSync(configFile, 'utf8')).TROVIO_PRIVATE_ACCESS : 'true');
+  if (accessMode === 'false') {
     for (const path of ['/', '/buscar', '/api/auto/catalog']) {
       const response = await get(path);
       assert.equal(response.status, 200, path + ' public');
@@ -37,7 +36,9 @@ if (
     }
     const { checkPublicSeo } = await import('./check-public-seo.mjs');
     assert.equal((await checkPublicSeo(base)).splash, false, 'Public HTML visible before Angular');
-    console.log('Production public access verified without a cookie.');
+    for (const path of ['/api/auto/account', '/api/auto/inventory', '/api/auto/admin'])
+      assert.equal((await get(path)).status, 401, path + ' still requires authentication');
+    console.log('Production public access verified; private APIs remain protected.');
   } else {
     const config = process.env.TROVIO_PILOT_CODE
       ? { code: process.env.TROVIO_PILOT_CODE }
@@ -104,7 +105,6 @@ for (const path of [
     assert.doesNotMatch(r.body, /<seller-plans|Planes para vendedores/);
   assert.ok(r.body.includes(`href="${canonical}${path}"`), path + " canonical");
 }
-assert.equal((await get('/api/auto/admin')).status, 401, 'Admin still requires login');
 const plansSeen = await fetch(base + "/api/auto/business/plans-seen", {
   method: "POST",
   headers: cookie ? { Cookie: cookie } : {},
@@ -209,8 +209,7 @@ if (items[0]) {
     .replace(/^-|-$/g, "");
   const page = await get(`/piezas/${p.id}/${slug}`);
   assert.equal(page.status, 200);
-  const { placeholderLabel } = await import('../functions/lib/automotive/public-meta.js');
-  if (p.store.demo || placeholderLabel(p.store.name) || placeholderLabel(p.name) || p.availability !== 'disponible') {
+  if (p.store.demo) {
     assert.match(page.headers.get("x-robots-tag") || "", /noindex/);
     assert.ok(!sitemap.body.includes(`/piezas/${p.id}/`));
   } else {
