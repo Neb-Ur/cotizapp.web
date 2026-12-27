@@ -1,7 +1,7 @@
 import { FraudReport } from './fraud-report';
 import { StoreSeal, WhatsappNotice } from './store-trust';
 import { conditionLabel, availabilityLabel } from './piece-fields';
-import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
+import { Component, computed, inject, signal, OnInit, HostListener } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { setPageMeta } from './seo';
@@ -19,7 +19,11 @@ import { A11yModule } from '@angular/cdk/a11y';
     class="container section product-detail"
     [class.has-contact-bar]="kind === 'piezas' && store()?.phone"
   >
-    <a class="back-link" routerLink="/buscar">← Volver a buscar</a>
+    @if (kind === 'negocios') {
+      <a class="back-link" routerLink="/negocios">← Volver al directorio</a>
+    } @else {
+      <a class="back-link" routerLink="/buscar">← Volver a buscar</a>
+    }
     @if (error()) {
       <div role="alert" class="alert error">
         {{ error() }} <button (click)="load()">Reintentar</button>
@@ -33,6 +37,13 @@ import { A11yModule } from '@angular/cdk/a11y';
       >
         <span class="loading-sr-only">Cargando publicación…</span>
         <div aria-hidden="true">
+          @if (kind === 'negocios') {
+            <div class="store-loading">
+              <div class="skeleton-block skeleton-line"></div>
+              <div class="skeleton-block skeleton-title"></div>
+              <div class="skeleton-block skeleton-line"></div>
+            </div>
+          } @else {
           <div class="detail-grid">
             <div class="detail-photo-skeleton skeleton-block"></div>
             <div class="detail-info-skeleton">
@@ -45,6 +56,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               <div class="skeleton-block detail-action-skeleton"></div>
             </div>
           </div>
+          }
           <div class="skeleton-block detail-contact-skeleton"></div>
         </div>
       </div>
@@ -97,7 +109,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               condition(value.condition)
             }}</span>
             <h1>{{ value.name }}</h1>
-            <store-seal [verified]="value.store?.verified" />
+            <store-seal [verified]="value.store?.verified" [date]="value.store?.verifiedAt" [criteria]="true" />
             <p class="detail-price">
               @if (value.fromPrice && value.price && !chosen()) {
                 Desde
@@ -135,13 +147,20 @@ import { A11yModule } from '@angular/cdk/a11y';
                   src="/assets/icons/tag.svg"
                   alt=""
                   class="contact-icon"
-                />Referencia: <strong>{{ value.partNumber }}</strong>
+                />Código de referencia: <strong>{{ value.partNumber }}</strong>
               </p>
             }
             @if (value.details.vin) {
               <p>VIN: {{ value.details.vin }}</p>
             }
-            <p>{{ value.details.description }}</p>
+            @if (value.details.description) { <p>{{ value.details.description }}</p> }
+            @if (value.store?.profile; as profile) {
+              <div class="trust-row">
+                @if (profile.pickup) { <span class="pill">Retiro en tienda</span> }
+                @if (profile.delivery) { <span class="pill">Despacho local</span> }
+                @if (profile.shipping) { <span class="pill">Envíos a regiones</span> }
+              </div>
+            }
             @if (value.donor) {
               <div class="info-block">
                 <strong>Vehículo de origen</strong>
@@ -244,7 +263,7 @@ import { A11yModule } from '@angular/cdk/a11y';
       } @else if (kind === 'autos') {
         <span class="eyebrow">Auto donante · Piezas por consultar</span>
         <h1>{{ value.make }} {{ value.model }} {{ value.year }}</h1>
-        <store-seal [verified]="value.store?.verified" />
+        <store-seal [verified]="value.store?.verified" [date]="value.store?.verifiedAt" [criteria]="true" />
         <p>
           {{ value.engine || 'Motor no informado' }} ·
           {{ value.details.transmission || 'Transmisión no informada' }}
@@ -298,7 +317,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                   ? 'video grabado'
                   : value.profile.verificationMethod
               }}
-              el {{ value.verifiedAt | date: 'dd/MM/yyyy' }}. El sello no
+              @if (value.verifiedAt) { el {{ value.verifiedAt | date: 'dd/MM/yyyy' }} }. El sello no
               garantiza el inventario ni las transacciones.
             </p>
           </details>
@@ -314,6 +333,8 @@ import { A11yModule } from '@angular/cdk/a11y';
           }}
           · {{ value.commune }}, {{ value.city }} · {{ value.region }}
         </p>
+        <store-contact [business]="value" [message]="message()"
+          (contact)="client.event('contact', value.id)" />
         <p>{{ value.profile.description }}</p>
         @if (value.profile.hours) {
           <p>Horario · {{ value.profile.hours }}</p>
@@ -385,7 +406,7 @@ import { A11yModule } from '@angular/cdk/a11y';
       }
       <fraud-report [target]="kind" [targetId]="value.id" [title]="value.name || [value.make,value.model,value.year].join(' ')" />
       @if (store(); as business) {<customer-ratings [store]="business.id" />}
-      @if (kind !== 'piezas' && store()) {
+      @if (kind === 'autos' && store()) {
         <store-contact
           [business]="store()"
           [message]="message()"
@@ -540,8 +561,19 @@ export class DetailPage extends AsyncPage implements OnInit {
     } @else if (loading()) {
       <p role="status">Cargando negocios…</p>
     } @else {
+      @if (stores().length) {
+        <div class="directory-tools">
+          <label>Nombre o ubicación<input type="search" [value]="term()" (input)="term.set($any($event.target).value)" placeholder="Negocio, comuna, ciudad o región" /></label>
+          <label>Tipo de negocio<select (change)="type.set($any($event.target).value)" [value]="type()">
+            <option value="">Todos</option><option value="repuestera">Tienda de repuestos</option>
+            <option value="desarmaduria">Desarmaduría</option><option value="otros">Otros</option>
+          </select></label>
+          <label>Ordenar<select (change)="alphabetical.set($any($event.target).value === 'az')"><option value="">Verificados primero</option><option value="az">Nombre A–Z</option></select></label>
+        </div>
+        <p role="status">{{ visible().length }} {{ visible().length === 1 ? 'negocio' : 'negocios' }}</p>
+      }
       <div class="card-grid space-top">
-        @for (store of stores(); track store.id) {
+        @for (store of visible(); track store.id) {
           <article class="donor-card">
             @if (store.logo) {
               <img
@@ -551,7 +583,7 @@ export class DetailPage extends AsyncPage implements OnInit {
                 loading="lazy"
               />
             }
-            <store-seal [verified]="store.verified" />
+            <store-seal [verified]="store.verified" [date]="store.verifiedAt" [criteria]="true" />
             <h2>
               <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
                 store.name
@@ -577,11 +609,16 @@ export class DetailPage extends AsyncPage implements OnInit {
           </article>
         } @empty {
           <div class="empty">
+            @if (stores().length) {
+              <h2>Sin negocios para esos filtros</h2>
+              <button type="button" class="button secondary" (click)="term.set(''); type.set('')">Limpiar filtros</button>
+            } @else {
             <h2>Estamos incorporando negocios</h2>
             <p>
               Aún no hay negocios disponibles.
             </p>
             <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
+            }
           </div>
         }
       </div>
@@ -591,6 +628,15 @@ export class DetailPage extends AsyncPage implements OnInit {
 export class DirectoryPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   stores = signal<any[]>([]);
+  term = signal('');
+  type = signal('');
+  alphabetical = signal(false);
+  visible = computed(() => {
+    const query = slug(this.term());
+    const result = this.stores().filter(s => (!this.type() || this.type() === s.type) &&
+      slug([s.name, s.commune, s.city, s.region].join(' ')).includes(query));
+    return this.alphabetical() ? result.sort((a,b) => a.name.localeCompare(b.name, 'es')) : result;
+  });
   slug = slug;
   loading = signal(true);
   ngOnInit() {

@@ -42,11 +42,14 @@ export function mapsUrl(
       {{ locating() ? 'Obteniendo ubicación…' : 'Usar mi ubicación GPS' }}
     </button>
     <p class="muted">
-      La ubicación GPS es obligatoria para verificar el negocio. Captúrala en el
-      local. Se guarda ese punto, sin seguimiento de tu ubicación.
+      Puedes registrarte sin GPS. Para solicitar el sello de negocio verificado,
+      captura el punto desde el local. Si estás fuera, hazlo después en Mi negocio → Perfil.
+      Solo se guarda el punto elegido.
     </p>
     @if (location) {
-      <p role="status">Punto GPS seleccionado para el negocio.</p>
+      <p role="status">Punto GPS seleccionado. @if (accuracy()) {
+        Precisión estimada de {{ accuracy() }} m. Revisa el mapa y repite la captura si el punto es incorrecto.
+      }</p>
       <div class="actions">
         <a [href]="preview()" target="_blank" rel="noopener noreferrer"
           >Revisar punto en Google Maps</a
@@ -64,6 +67,7 @@ export function mapsUrl(
 export class BusinessLocationInput {
   @Input() location: BusinessLocation | null = null;
   @Output() locationChange = new EventEmitter<BusinessLocation | null>();
+  accuracy = signal<number | null>(null);
   locating = signal(false);
   error = signal('');
   preview() {
@@ -98,6 +102,7 @@ export class BusinessLocationInput {
           );
           return;
         }
+        this.accuracy.set(Number.isFinite(p.coords.accuracy) ? Math.ceil(p.coords.accuracy) : null);
         this.location = {
           latitude: Math.round(p.coords.latitude * 1e6) / 1e6,
           longitude: Math.round(p.coords.longitude * 1e6) / 1e6,

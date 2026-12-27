@@ -292,6 +292,7 @@ export class AccessPage extends AsyncPage implements OnInit {
     </section>
     <section class="panel">
       <h2>Preferencia de analítica</h2>
+      <p role="status">En este navegador: {{ preference() === 'yes' ? 'analítica permitida' : preference() === 'no' ? 'solo lo necesario' : 'sin elección guardada' }}.</p>
       <p>
         Puedes permitir el conteo de visitas, búsquedas y contactos. Para
         estimar visitantes únicos usamos identificadores temporales derivados de
@@ -299,9 +300,9 @@ export class AccessPage extends AsyncPage implements OnInit {
         <a routerLink="/privacidad">Ver privacidad</a>
       </p>
       <div class="actions">
-        <button class="button secondary" (click)="analytics(true)">
+        <button class="button secondary" [attr.aria-pressed]="preference() === 'yes'" (click)="analytics(true)">
           Permitir analítica opcional</button
-        ><button class="button secondary" (click)="analytics(false)">
+        ><button class="button secondary" [attr.aria-pressed]="preference() === 'no'" (click)="analytics(false)">
           Solo lo necesario
         </button>
       </div>
@@ -373,8 +374,16 @@ export class AccountPage extends AsyncPage implements OnInit {
       await this.client.refreshProfile();
     });
   }
+  preference() {
+    try {
+      const choice = localStorage.getItem('trovio.analytics');
+      return choice === analyticsVersion ? 'yes' : choice === 'no' ? 'no' : '';
+    } catch { return ''; }
+  }
   analytics(yes: boolean) {
+    try {
     localStorage.setItem('trovio.analytics', yes ? analyticsVersion : 'no');
     this.notice.set('Preferencia guardada.');
+    } catch { this.error.set('No pudimos guardar tu elección en este navegador.'); }
   }
 }

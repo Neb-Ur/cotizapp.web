@@ -195,23 +195,26 @@ import { AsyncPage } from './shared';
       @if (notice()) {
         <p class="alert success" role="status">{{ notice() }}</p>
       }
-      <form class="panel" (ngSubmit)="contact()" #form="ngForm">
+      <form class="panel support-form" ngNativeValidate (ngSubmit)="contact()" #form="ngForm">
         <fieldset [disabled]="busy()">
+          <p>Todos los campos y la autorización son obligatorios.</p>
           <label
-            >Tu nombre<input
+            >Tu nombre<input autocomplete="name" #sender="ngModel" pattern=".*\\S.*"
               name="name"
               required
               maxlength="100"
-              [(ngModel)]="value.name" /></label
-          ><label
-            >Correo para responderte<input
+              [(ngModel)]="value.name" /></label>
+          @if (sender.touched && sender.invalid) { <p role="alert" class="field-error">Escribe tu nombre.</p> }
+          <label
+            >Correo para responderte<input autocomplete="email" #reply="ngModel"
               name="email"
               type="email"
               required
               email
               maxlength="160"
-              [(ngModel)]="value.email" /></label
-          ><label
+              [(ngModel)]="value.email" /></label>
+          @if (reply.touched && reply.invalid) { <p role="alert" class="field-error">Revisa el correo. Ejemplo: nombre@dominio.cl</p> }
+          <label
             >Motivo de la consulta
             <select name="topic" required [(ngModel)]="value.topic">
               @for (topic of topics; track topic) {
@@ -219,7 +222,7 @@ import { AsyncPage } from './shared';
               }
             </select>
           </label>
-          <label>¿En qué te ayudamos?<textarea
+          <label>¿En qué te ayudamos? (10 a 1200 caracteres)<textarea #message="ngModel"
               name="message"
               required
               minlength="10"
@@ -227,6 +230,9 @@ import { AsyncPage } from './shared';
               [(ngModel)]="value.message"
             ></textarea>
           </label>
+          @if (message.touched && value.message.trim().length < 10) {
+            <p class="field-error" role="alert">Escribe al menos 10 caracteres sin contar espacios al inicio o al final.</p>
+          }
           <label class="check">
             <input
               type="checkbox"
@@ -234,17 +240,19 @@ import { AsyncPage } from './shared';
               required
               [(ngModel)]="supportConsent"
             />
-            Autorizo el uso de estos datos para responder mi solicitud según la
+            <span>Autorizo el uso de estos datos para responder mi solicitud según la
             <a routerLink="/privacidad" target="_blank" rel="noopener"
               >política de privacidad</a
-            >.
+            >.</span>
           </label>
-          <button class="button" [disabled]="busy() || form.invalid">
-            Enviar a soporte
+          <button class="button" [disabled]="busy()">
+            {{ busy() ? "Enviando…" : "Enviar a soporte" }}
           </button>
         </fieldset>
       </form>
-      @if (!client.publicInfo) { <a routerLink="/publicar-mi-negocio">Crear mi negocio</a> }
+      @if (!client.publicInfo) {
+        <p><a href="/ayuda#verificacion">Verificación de negocios y prevención de estafas</a></p>
+      }
     } @else {
       <a class="button secondary" routerLink="/contacto">Escribir a soporte</a>
       <article class="prose">
@@ -272,6 +280,8 @@ import { AsyncPage } from './shared';
           borradores y mantener hasta 50 piezas
           activas con una foto por pieza y consultar estadísticas de los últimos 7 días.
         </p>
+        <h2 id="verificacion">¿Qué revisa Trovio?</h2>
+        <p>Para otorgar el sello comprobamos el establecimiento, su ubicación, el contacto y la relación del responsable con el negocio. Confirma el estado, la compatibilidad y la entrega directamente con el vendedor.</p>
         <h2>¿Cómo evito estafas?</h2>
         <p>Prefiere negocios verificados por Trovio. El sello indica que revisamos al negocio, no la pieza ni la transacción. Evita anticipos, confirma la identidad del vendedor y pide un comprobante. Si sospechas fraude, conserva la evidencia e ingresa a tu cuenta para denunciar desde la publicación o el perfil del negocio. Si ya no está disponible, <a routerLink="/contacto">avísanos por soporte</a>.</p>
         <h2>¿Cómo cargo un auto rápido?</h2>
@@ -335,7 +345,10 @@ export class InfoPage extends AsyncPage implements OnInit {
     this.mode = this.route.snapshot.data['mode'] || 'help';
   }
   async contact() {
-    if (!this.supportConsent) return;
+    if (!this.supportConsent || !this.value.name.trim() || this.value.message.trim().length < 10) {
+      this.error.set('Completa tu nombre, el mensaje de al menos 10 caracteres y la autorización.');
+      return;
+    }
     await this.task(async () => {
       const result = await this.client.request('/support', 'POST', {
         ...this.value,

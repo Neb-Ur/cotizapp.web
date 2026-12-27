@@ -23,6 +23,7 @@ import {
 import {
   CatalogEntry,
   conditionLabel,
+  conditionConflict,
   inventoryOptions,
   pieceSuggestions,
   vehicleMakes,
@@ -387,9 +388,12 @@ import {
                       placeholder="Describe el estado de esta pieza…"
                     ></textarea>
                   </label>
+                  @if (conditionConflict(row)) {
+                    <p class="field-error" role="status">Revisa la condición y la descripción. Indican estados distintos para la misma pieza.</p>
+                  }
                   <p class="muted">
                     {{
-                      needsDescription(row)
+                        needsDescription(row)
                         ? 'Describe los detalles o daños conocidos antes de publicar.'
                         : 'Si no indicas precio, se mostrará Consultar precio.'
                     }}
@@ -661,6 +665,7 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
               : Math.max(1, row.stock || this.defaults.stock || 1);
       }
   }
+  readonly conditionConflict = conditionConflict;
   needsDescription(row: any) {
     return !['nuevo', 'buen_estado'].includes(row.condition);
   }

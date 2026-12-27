@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 const fixture = JSON.parse(
   readFileSync('e2e/fixtures/store-contact.json', 'utf8'),
 );
+for (const photo of fixture.data.media) {
+  photo.url = photo.thumbnail_url = '/assets/demo-pieces/carroceria.svg';
+}
 test.beforeEach(async ({ page,baseURL }) => {
   // Isolate the local fixtures from the private production API behind the dev proxy.
   if(['localhost','127.0.0.1'].includes(new URL(baseURL!).hostname)){
@@ -97,11 +100,11 @@ test('registration GPS is opt-in, previews Maps, and allows removing the capture
   const gps = page.getByRole('button', { name: 'Usar mi ubicación GPS' });
   await expect(gps).toBeEnabled();
   await expect(
-    page.getByText('Punto GPS seleccionado para el negocio.'),
+    page.getByText('Punto GPS seleccionado.'),
   ).toHaveCount(0);
   await gps.click();
   await expect(
-    page.getByText('Punto GPS seleccionado para el negocio.'),
+    page.getByText('Punto GPS seleccionado.'),
   ).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'Revisar punto en Google Maps' }),
@@ -177,7 +180,7 @@ for (const verified of [true, false]) {
       await expect(page.locator('a[href^="https://wa.me/"]')).toHaveCount(0);
       await trigger.click();
       await expect(dialog).toContainText(
-        verified ? 'Verificado por Trovio' : 'Sin verificar',
+        verified ? 'Negocio verificado' : 'Sin verificar',
       );
       await expect(dialog).toContainText('conservas tus derechos');
       expect(

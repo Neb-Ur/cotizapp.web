@@ -63,7 +63,7 @@ try {
     });
     const html = await response.text();
     assert.equal(response.status, 200, `${path}: HTTP status`);
-    assert.match(html, /La pieza que buscas/);
+    assert.match(html, /Repuestos automotrices/);
     assert.match(html, /Buscar repuestos/);
     assert.ok(
       html.includes(`href="https://trovio.cl${path}"`),

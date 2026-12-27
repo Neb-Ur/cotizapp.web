@@ -1552,6 +1552,9 @@ test("self-service registration activates only verified email, protects personal
 });
 test("business validation rejects invalid RUT, unsafe links, changed registration and duplicate responsible identities", async (t) => {
   const { rut, businessInput } = await import("../lib/automotive/domain.js");
+  assert.equal(businessInput(business()).publicAddress, false);
+  assert.equal(businessInput(business({publicAddress: "true"})).publicAddress, false);
+  assert.equal(businessInput(business({publicAddress: true, location: null})).publicAddress, true);
   assert.equal(rut("12.345.678-5"), "12345678-5");
   assert.equal(rut("10.000.013-K"), "10000013-K");
   assert.throws(() => rut("12.345.678-9"), { code: "FIELDS_REQUIRED" });

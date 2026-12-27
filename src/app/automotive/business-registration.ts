@@ -18,17 +18,25 @@ import { BusinessLocationInput } from './business-location';
     RouterLink,
     BusinessLocationInput,
   ],
-  template: ` <section class="container section auth-width">
+  template: ` <section class="container section registration">
     <span class="eyebrow">Desarmadurías y tiendas de repuestos</span>
     <h1>Registra tu negocio</h1>
-    <p>
-      Crea tu cuenta gratuita y verifica tu correo. Puedes tener hasta 50 piezas
-      activas con una foto por pieza.
-    </p>
-    @if (error()) {
-      <p class="alert error" role="alert">{{ error() }}</p>
+    @if (checkingSession()) {
+      <p role="status">Revisando tu sesión…</p>
+    } @else if (!hasExistingBusiness()) {
+      <p role="status">
+        @if (!client.user()) {
+          Crea tu cuenta y confirma tu correo para publicar. Si ya tienes cuenta,
+          <a routerLink="/login" [queryParams]="{ next: '/publicar-mi-negocio' }">ingresa antes de completar el formulario</a>.
+        } @else if (client.profile()?.verified) {
+          Tu correo está verificado. Registra el negocio con tu cuenta actual.
+        } @else {
+          Usaremos tu cuenta actual. Después del registro deberás confirmar tu correo para publicar.
+        }
+      </p>
     }
-    @if (hasExistingBusiness()) {
+
+    @if (!checkingSession() && hasExistingBusiness()) {
       <div class="panel">
         <h2>Tu cuenta ya tiene un negocio</h2>
         <p>{{ client.profile().store.business_name }}</p>
@@ -43,10 +51,11 @@ import { BusinessLocationInput } from './business-location';
           <a class="button" routerLink="/mi-negocio">Ir a mi negocio</a>
         }
       </div>
-    } @else {
-      <form class="panel" (ngSubmit)="submit()" #form="ngForm">
+    } @else if (!checkingSession()) {
+      <form class="panel" ngNativeValidate (ngSubmit)="submit()" #form="ngForm">
         <fieldset [disabled]="busy()">
-          <h2>Datos del responsable</h2>
+          <p class="muted">Completa los campos obligatorios. El GPS y el enlace web son opcionales para el registro.</p>
+          <h2>1. Datos del responsable</h2>
           <label
             >Nombre completo del responsable<input
               name="responsibleName"
@@ -82,7 +91,7 @@ import { BusinessLocationInput } from './business-location';
             /></label>
             <div class="password-field">
               <label
-                >Contraseña<input
+                >Contraseña (mínimo 10 caracteres)<input
                   #pwd
                   name="password"
                   type="password"
@@ -92,20 +101,13 @@ import { BusinessLocationInput } from './business-location';
                   [(ngModel)]="password" /></label
               ><password-eye [field]="pwd" />
             </div>
-            <p>
-              ¿Ya tienes cuenta?
-              <a
-                routerLink="/login"
-                [queryParams]="{ next: '/publicar-mi-negocio' }"
-                >Ingresa con tu cuenta</a
-              >.
-            </p>
           } @else {
             <p>
               Correo de la cuenta: <strong>{{ client.user()?.email }}</strong>
             </p>
           }
-          <h2>Datos del negocio</h2>
+          <h2>2. Datos del negocio</h2>
+          <p>Se publicarán el nombre, tipo de negocio, teléfono, región, comuna, ciudad y el enlace que indiques.</p>
           <label
             >Nombre del negocio<input
               name="businessName"
@@ -131,7 +133,7 @@ import { BusinessLocationInput } from './business-location';
               placeholder="+56 9 1234 5678"
               [(ngModel)]="value.phone"
           /></label>
-          <label class="check"
+          <label class="check whatsapp-opt"
             ><input
               name="whatsapp"
               type="checkbox"
@@ -148,15 +150,16 @@ import { BusinessLocationInput } from './business-location';
               autocomplete="street-address"
               [(ngModel)]="value.address"
           /></label>
+          <h2>3. Ubicación y privacidad</h2>
           <business-location-input [(location)]="value.location" />
-          <label class="check"
-            ><input
-              name="publicAddress"
-              type="checkbox"
-              [(ngModel)]="value.publicAddress"
-            />Mostrar dirección y ubicación en la ficha pública</label
-          >
-          <label
+          <fieldset class="privacy-choice">
+            <legend>¿Quién podrá ver la dirección y el punto GPS si lo agregas? (Obligatorio)</legend>
+            <label class="check"><input type="radio" name="publicAddress" required
+              [value]="false" [(ngModel)]="value.publicAddress" />Solo mi negocio y la administración de Trovio</label>
+            <label class="check"><input type="radio" name="publicAddress" required
+              [value]="true" [(ngModel)]="value.publicAddress" />Cualquier visitante de la ficha pública</label>
+          </fieldset>
+          <label class="site-field"
             >Sitio web o perfil del negocio <small>Opcional</small
             ><input
               name="link"
@@ -164,14 +167,15 @@ import { BusinessLocationInput } from './business-location';
               placeholder="https://..."
               [(ngModel)]="value.link"
           /></label>
+          <h2>4. Autorizaciones</h2>
           <label class="check"
             ><input
               name="authority"
               type="checkbox"
               required
               [(ngModel)]="value.authority"
-            />Soy el responsable y tengo autorización para representar a este
-            negocio.</label
+            /><span>Soy el responsable y tengo autorización para representar a este
+            negocio.</span></label
           >
           <label class="check"
             ><input
@@ -179,7 +183,7 @@ import { BusinessLocationInput } from './business-location';
               type="checkbox"
               required
               [(ngModel)]="value.agreed"
-            />Autorizo el tratamiento de mis datos para gestionar mi negocio y
+            /><span>Autorizo el tratamiento de mis datos para gestionar mi negocio y
             su verificación. Acepto los
             <a routerLink="/terminos-condiciones" target="_blank"
               >términos de publicación</a
@@ -187,13 +191,14 @@ import { BusinessLocationInput } from './business-location';
             y la
             <a routerLink="/privacidad" target="_blank"
               >política de privacidad</a
-            >.</label
+            >.</span></label
           >
           <p class="muted">
-            Al confirmar tu correo podrás publicar. Tus productos dirán «Sin verificar»
+            El negocio aparecerá como «Sin verificar»
             hasta que Trovio revise tu negocio. Solicita el sello gratis desde Mi negocio.
           </p>
-          <button class="button full" [disabled]="busy() || form.invalid">
+          @if (error()) { <p class="alert error" role="alert">{{ error() }}</p> }
+          <button class="button full" [disabled]="busy()">
             {{ busy() ? 'Creando negocio…' : 'Crear mi negocio gratis' }}
           </button>
         </fieldset>
@@ -215,7 +220,7 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
     location: null,
     region: '',
     city: '',
-    publicAddress: true,
+    publicAddress: null,
     commune: '',
     phone: '',
     whatsapp: false,
@@ -229,6 +234,9 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
         await this.client.ready();
         await this.client.loadConfig();
       });
+  }
+  checkingSession() {
+    return this.client.initializing?.() ?? false;
   }
   hasExistingBusiness() {
     const s = this.client.profile()?.store;
@@ -246,6 +254,8 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
       const phone = this.value.phone.trim().replace(/[\s()+-]/g, '');
       if (!/^\d{8,15}$/.test(phone) || /^(56)?0+$/.test(phone))
         throw new ClientError('Revisa el teléfono en formato internacional.');
+      if (typeof this.value.publicAddress !== 'boolean')
+        throw new ClientError('Elige quién podrá ver la dirección y el punto GPS.');
       if (!this.client.user())
         await this.client.createBusinessAccount(
           this.email,

@@ -138,6 +138,7 @@ it('keeps a saved business registration and offers email verification when sendi
   fixture.componentInstance.password = 'long-password';
   fixture.componentInstance.value = {
     name: 'Negocio',
+    publicAddress: false,
     responsibleName: 'Responsable',
     responsibleRut: '12345678-5',
     phone: '+56 9 1234 5678',
@@ -313,4 +314,38 @@ it('opens WhatsApp with the proposed business identity and verification code', (
   const message = url.searchParams.get('text');
   expect(message).toContain('María Pérez, responsable de Autos & Más');
   expect(message).toContain('TRV-123456');
+});
+
+it('distinguishes registration sessions and does not preselect a public location', async () => {
+  const { BusinessRegistrationPage } = await import('./business-registration');
+  const api = client();
+  TestBed.configureTestingModule({
+    imports: [BusinessRegistrationPage],
+    providers: [provideRouter([]), { provide: AutoClient, useValue: api }],
+  });
+  const fixture = TestBed.createComponent(BusinessRegistrationPage);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('Tu correo está verificado');
+  expect(fixture.nativeElement.querySelector('input[name=publicAddress]:checked')).toBeNull();
+  api.profile.set({verified: false});
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('Usaremos tu cuenta actual');
+  api.user.set(null);
+  api.profile.set(null);
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('Crea tu cuenta');
+  const choices = fixture.nativeElement.querySelectorAll('input[name=publicAddress]');
+  choices[0].click();
+  expect(fixture.componentInstance.value.publicAddress).toBe(false);
+  choices[1].click();
+  expect(fixture.componentInstance.value.publicAddress).toBe(true);
+});
+
+it('flags simple condition contradictions without inferring stock or interpreting incidental words', async () => {
+  const { conditionConflict, availabilityLabel } = await import('./piece-fields');
+  expect(conditionConflict({condition:'buen_estado', description:'Nueva.'})).toBe(true);
+  expect(conditionConflict({condition:'buen_estado', description:'Incluye una correa nueva'})).toBe(false);
+  expect(availabilityLabel('')).toBe('Consultar disponibilidad');
 });

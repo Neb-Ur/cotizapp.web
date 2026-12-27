@@ -1,3 +1,4 @@
+import { catalogHero } from '../../../functions/src/automotive/public-meta';
 import { StoreSeal } from './store-trust';
 import { analyticsVersion } from './traffic-pages';
 import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
@@ -7,29 +8,15 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AutoClient, slug, errorText } from './client';
+import { AutoClient, ClientError, slug, errorText } from './client';
 import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
   imports: [StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
-  template: `
-    <section class="hero catalog-hero">
-      <div class="container hero-grid">
-        <div>
-          <span class="pill">Repuestos · Chile</span>
-          <h1>La pieza que buscas,<br /><em>en un solo lugar.</em></h1>
-          <p>
-            Compara repuestos y contacta directamente a tiendas y desarmadurías. Te recomendamos preferir negocios verificados por Trovio.
-          </p>
-          <a class="publish-cta" routerLink="/publicar-mi-negocio"
-            >Publica tu negocio <span aria-hidden="true">→</span></a
-          >
-        </div>
-      </div>
-    </section>
+  template: catalogHero + `
     <section class="container search-wrap">
-      <form class="search-panel catalog-search" (ngSubmit)="search(1)">
+      <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
         <label class="search-main"
           >¿Qué repuesto buscas?<input
             type="search"
@@ -37,7 +24,7 @@ import { AsyncPage, PartCard } from './shared';
             list="part-suggestions"
             autocomplete="off"
             [(ngModel)]="filters.q"
-            placeholder="Pieza o código OEM"
+            placeholder="Ej. foco o código OEM"
             maxlength="160" /></label
         ><datalist id="part-suggestions">
           @for (term of suggestions(); track term) {
@@ -151,21 +138,13 @@ import { AsyncPage, PartCard } from './shared';
             Limpiar filtros
           </button>
         </div>
-        @if (filters.storeId || filters.donorId) {
-          <p class="filter-chip">
-            {{
-              filters.donorId ? 'Piezas de un auto' : 'Catálogo de un negocio'
-            }}
-            <button type="button" (click)="removeScope()">Quitar filtro</button>
-          </p>
-        }
       </form>
-      <nav class="popular-parts" aria-label="Categorías populares">
-        <strong>Más buscados</strong>
+      <nav class="popular-parts" aria-label="Ejemplos de búsqueda">
+        <strong>Ejemplos</strong>
         @for (term of popular; track term) {
           <a
             routerLink="/buscar"
-            [queryParams]="{ q: term }"
+            [queryParams]="{ q: term }" fragment="repuestos"
             [class.chosen]="filters.q === term"
             >{{ term }}</a
           >
@@ -188,20 +167,33 @@ import { AsyncPage, PartCard } from './shared';
       </section>
     }
     @if (items().length || !showcase().length || hasMore()) {
-      <section class="container section catalog-results" id="repuestos">
+      <section class="container section catalog-results" id="repuestos" tabindex="-1" aria-labelledby="results-title">
         <div class="section-heading">
           <div>
-            <span class="eyebrow">Inventario real, contacto directo</span>
-            <h2>Repuestos publicados</h2>
+            <span class="eyebrow">Contacto directo con negocios</span>
+            <h2 id="results-title">{{ applied.length ? 'Resultados de búsqueda' : 'Repuestos publicados' }}</h2>
           </div>
           <a routerLink="/negocios">Ver negocios →</a>
         </div>
+        @if (applied.length) {
+          <div class="applied" aria-label="Filtros aplicados">
+            @for (filter of applied; track filter.key) {
+              <button type="button" [attr.aria-label]="'Quitar ' + filter.label" (click)="removeApplied(filter.key)">
+                {{ filter.label }} <span aria-hidden="true">×</span>
+              </button>
+            }
+          </div>
+        }
+        <p role="status" class="muted result-summary">
+          @if (!busy() && !error() && items().length) {
+            {{ items().length }} {{ items().length === 1 ? 'pieza en esta página' : 'piezas en esta página' }}
+          }
+        </p>
         @if (error()) {
           <div class="alert error" role="alert">
             {{ error() }} <button (click)="load()">Reintentar</button>
           </div>
-        }
-        @if (busy()) {
+        } @else if (busy()) {
           <div role="status" aria-live="polite" aria-label="Cargando repuestos">
             <span class="loading-sr-only">Cargando repuestos…</span>
             <div class="card-grid catalog-grid" aria-hidden="true">
@@ -219,20 +211,26 @@ import { AsyncPage, PartCard } from './shared';
             </div>
           </div>
         } @else if (!items().length && !showcase().length) {
-          <div class="empty">
-            <h3>Todavía no encontramos esa pieza</h3>
-            <p>
-              Puede estar en un auto que aún no tiene todas sus piezas
-              publicadas. Envía tu solicitud a Trovio por WhatsApp e incluye los
-              datos del vehículo.
-            </p>
+          <div class="empty catalog-empty">
+            <div role="status">
+              @if (page > 1) {
+                <h3>Esta página ya no tiene resultados</h3>
+                <button class="text-link" (click)="search(1)">Volver a la primera página</button>
+              } @else if (applied.length) {
+                <h3>Todavía no encontramos esa pieza</h3>
+                <p>Sin coincidencias para esta búsqueda. Prueba otro nombre, el código OEM o quita un filtro.</p>
+              } @else {
+                <h3>Aún no hay repuestos publicados</h3>
+                <p>Si necesitas una pieza, puedes enviar a Trovio la marca, el modelo y el año de tu auto por WhatsApp.</p>
+              }
+            </div>
             <div class="actions">
               <a
                 class="button"
                 [href]="partRequest()"
                 target="_blank"
                 rel="noopener noreferrer"
-                >Solicitar un repuesto</a
+                >Consultar a Trovio por WhatsApp</a
               >
               @if (filters.year) {
                 <button class="button secondary" (click)="relax('year')">
@@ -255,7 +253,7 @@ import { AsyncPage, PartCard } from './shared';
                 </button>
               }
             </div>
-            <p><a href="/demo-repuestos">Probar con repuestos de ejemplo</a></p>
+            <p><a href="/demo-repuestos">Ver demostración con piezas ficticias</a></p>
           </div>
         } @else {
           <details class="muted" style="margin-bottom: 1rem">
@@ -276,6 +274,7 @@ import { AsyncPage, PartCard } from './shared';
               <auto-part-card [part]="part" [compact]="true" />
             }
           </div>
+          @if (page > 1 || hasMore()) {
           <nav class="pagination" aria-label="Páginas de repuestos">
             @if (page > 1) {
               <button class="button secondary" (click)="search(page - 1, true)">
@@ -300,6 +299,7 @@ import { AsyncPage, PartCard } from './shared';
               </button>
             }
           </nav>
+          }
         }
       </section>
     }
@@ -445,7 +445,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
   }
   partRequest() {
     const { q, make, model, year, condition, region, commune, city } =
-      this.filters;
+      this.submitted;
     return (
       LEGAL_IDENTITY.whatsappUrl +
       '?text=' +
@@ -496,14 +496,17 @@ export class CatalogPage extends AsyncPage implements OnInit {
       'maxPrice',
     ].some((key) => this.filters[key] !== '' && this.filters[key] != null);
   }
+  applied: {key: string; label: string}[] = [];
+  private submitted: Record<string, string> = {};
+  removeApplied(key: string) {
+    this.relax(key);
+  }
   relax(key: string) {
+    this.filters = { ...this.submitted };
+    if (key === 'make') this.filters.model = '';
+    if (key === 'commune') this.filters.city = '';
     if (key === 'region') this.filters.commune = this.filters.city = '';
     this.filters[key] = '';
-    this.search(1);
-  }
-  removeScope() {
-    this.filters.storeId = '';
-    this.filters.donorId = '';
     this.search(1);
   }
   ngOnInit() {
@@ -525,6 +528,16 @@ export class CatalogPage extends AsyncPage implements OnInit {
         'donorId',
       ])
         this.filters[key] = params[key] ?? '';
+      this.filters.q = String(this.filters.q).trim();
+      this.submitted = { ...this.filters };
+      const labels: Record<string, string> = {
+        q: 'Pieza', make: 'Marca', model: 'Modelo', year: 'Año', condition: 'Condición',
+        region: 'Región', city: 'Ciudad', commune: 'Comuna', minPrice: 'Desde $', maxPrice: 'Hasta $',
+        storeId: 'Negocio seleccionado', donorId: 'Auto seleccionado',
+      };
+      this.applied = Object.entries(labels).filter(([key]) => this.submitted[key])
+        .map(([key, label]) => ({ key, label: key.endsWith('Id') ? label :
+          label + ' ' + String(this.submitted[key]).replaceAll('_', ' ') }));
       this.page = Number(params['page']) || 1;
       if (typeof window !== 'undefined') {
         this.rotation =
@@ -538,6 +551,8 @@ export class CatalogPage extends AsyncPage implements OnInit {
   async load() {
     const seq = ++this.loadSequence;
     this.busy.set(true);
+    this.showcase.set([]);
+    this.donors.set([]);
     this.error.set('');
     try {
       const query = new URLSearchParams();
@@ -547,6 +562,8 @@ export class CatalogPage extends AsyncPage implements OnInit {
         rotation: this.rotation,
       }))
         if (value !== '' && value != null) query.set(key, String(value));
+      if (query.has('minPrice') && query.has('maxPrice') && Number(query.get('minPrice')) > Number(query.get('maxPrice')))
+        throw new ClientError('El precio mínimo debe ser menor o igual al máximo.');
       const home =
         this.route.snapshot?.routeConfig?.path === '' &&
         this.page === 1 &&
@@ -592,8 +609,10 @@ export class CatalogPage extends AsyncPage implements OnInit {
   }
   search(page: number, paginating = false) {
     void this.router.navigate(['/buscar'], {
+      fragment: 'repuestos',
       queryParams: {
         ...this.filters,
+        q: String(this.filters.q || '').trim(),
         page,
         rotation: paginating ? this.rotation : this.newRotation(),
       },

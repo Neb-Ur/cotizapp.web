@@ -1,4 +1,4 @@
-import { descriptions } from '../../functions/src/automotive/public-meta';
+import { catalogOpening, descriptions } from '../../functions/src/automotive/public-meta';
 import { analyticsVersion } from './automotive/traffic-pages';
 import { PagePlaceholder } from './automotive/page-placeholder';
 import { Component, inject, signal, effect, HostListener } from '@angular/core';
@@ -251,7 +251,9 @@ import { RequestFeedback } from './automotive/request-feedback';
         </section>
       } @else {
         @if (opening()) {
-          <page-placeholder />
+          @if (initialCatalog) {
+            ` + catalogOpening + `
+          } @else { <page-placeholder /> }
         } @else if (failedToOpen()) {
           <section class="container section" role="alert">
             <h1>No se pudo abrir esta página</h1>
@@ -322,6 +324,7 @@ export class AppComponent {
   document = inject(DOCUMENT);
   title = inject(Title);
   menu = signal(false);
+  readonly initialCatalog = ['/', '/buscar', '/repuestos'].includes(this.document.location?.pathname);
   readonly opening = signal(!this.router.navigated);
   readonly failedToOpen = signal(false);
   onMerchantPage() {

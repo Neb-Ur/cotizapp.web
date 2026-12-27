@@ -41,6 +41,14 @@ type Month = { key: string; label: string; amount: number; count: number };
         Actualizar
       </button>
     </div>
+    @if (busy() && !data()) {
+      <div role="status" class="panel">
+        <p>Cargando resumen de administración…</p>
+        <div class="card-grid" aria-hidden="true">
+          @for (n of [1,2,3]; track n) { <div class="skeleton-block detail-contact-skeleton"></div> }
+        </div>
+      </div>
+    }
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
     }

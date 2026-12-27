@@ -521,6 +521,6 @@ export function businessInput(input: any) {
     type: input.type as string,
     link,
     whatsapp: input.whatsapp === true,
-    publicAddress: input.publicAddress !== false,
+    publicAddress: input.publicAddress === true,
   };
 }

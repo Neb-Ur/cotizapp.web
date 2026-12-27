@@ -55,7 +55,7 @@ test('catalog loading stays inside products and clears on success or retry', asy
     );
     await area.getByRole('button', { name: 'Reintentar', exact: true }).click();
     await expect(
-      page.getByText('Todavía no encontramos esa pieza'),
+      page.getByText('Aún no hay repuestos publicados'),
     ).toBeVisible();
     await expect(area.locator('.product-skeleton')).toHaveCount(0);
     await page.unroute('**/api/auto/catalog?**');

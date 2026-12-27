@@ -71,7 +71,10 @@ import { errorText, slug } from './client';
         {{ availability(part.availability) }}
       </p>
       @if(part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
-      <store-seal [verified]="part.store?.verified" />
+      @if (compact && part.store) {
+        <div class="seller-line">{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</div>
+      }
+      <store-seal [verified]="part.store?.verified" [criteria]="true" />
       @if (!compact) {
         <a
           class="store-link"

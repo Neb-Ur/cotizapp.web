@@ -1,4 +1,4 @@
-import { descriptions, placeholderLabel } from './public-meta.js';
+import { catalogOpening, descriptions, placeholderLabel } from './public-meta.js';
 import { terms, legalVersion } from './terms.js';
 import { readFileSync } from 'node:fs';
 import { Router } from 'express';
@@ -13,6 +13,11 @@ const escape = (v: unknown) =>
       ]!,
   );
 let template: string | undefined;
+function initialContent(body: string) {
+  if (body.startsWith(catalogOpening))
+    return `<header class="site-header"><div class="container header-row"><a href="/" class="wordmark"><img width="44" height="44" alt="" src="/assets/trovio-mark.svg?v=3">Trovio</a></div></header><main>${body}</main>`;
+  return `<main class="seo-content" style="overflow-wrap:anywhere">${body}</main>`;
+}
 function shell(
   title: string,
   description: string,
@@ -46,7 +51,7 @@ function shell(
     .replace('</head>', () => head + '</head>')
     .replace(
       /<app-root[^>]*>[\s\S]*?<\/app-root>/,
-      () => `<app-root><main class="seo-content" style="overflow-wrap:anywhere">${body}</main></app-root>`,
+      () => `<app-root>${initialContent(body)}</app-root>`,
     );
 }
 export function publicPages(service: AutoService) {
@@ -180,9 +185,9 @@ export function publicPages(service: AutoService) {
           noindex = true;
           title = 'Busca repuestos para tu auto';
         } else schema = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Trovio', url: SITE + '/' };
-        body = `<h1>Repuestos para tu auto en Chile</h1><p>${escape(description)}</p><a href="/buscar">Buscar repuestos</a>`;
+        body = catalogOpening + `<div class="container section"><a href="/buscar">Buscar repuestos</a> · <a href="/negocios">Ver negocios</a>`;
         const catalog = await service.catalog({});
-        body += `<ul>${catalog.items.filter((p) => !p.store.demo && !placeholderLabel(p.store.name) && !placeholderLabel(p.name)).map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul>`;
+        body += `<ul>${catalog.items.filter((p) => !p.store.demo && !placeholderLabel(p.store.name) && !placeholderLabel(p.name)).map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul></div>`;
       } else if (req.path === '/negocios') {
         const stores = await service.stores();
         title = 'Tiendas de repuestos y desarmadurías en Chile';

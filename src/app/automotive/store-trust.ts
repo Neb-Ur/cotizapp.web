@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -9,6 +10,7 @@ import {
 
 @Component({
   selector: 'store-seal',
+  imports: [DatePipe],
   standalone: true,
   template: `
     <span class="verified-seal" [class.unverified]="!verified">
@@ -32,16 +34,27 @@ import {
           <path d="M12 7v6m0 4v-.5" />
         }
       </svg>
-      {{ verified ? 'Verificado por Trovio' : 'Sin verificar' }}
+      {{ verified ? 'Negocio verificado' : 'Sin verificar' }}
     </span>
+    @if (verified) {
+      <span class="scope">Trovio no garantiza la pieza ni la compra.
+        @if (date) { Revisión: {{ date | date:'dd/MM/yyyy' }}. }
+        @if (criteria) { <a href="/ayuda#verificacion">Qué revisamos</a> }
+      </span>
+    }
   `,
   styles: [
     `
       :host {
         display: inline-flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
         max-width: 100%;
         vertical-align: middle;
       }
+      .scope { font-size: 13px; line-height: 1.45; color: #465d69; font-weight: 500; }
+      .scope a { color: #056451; font-weight: 700; }
       svg {
         flex-shrink: 0;
       }
@@ -53,6 +66,8 @@ import {
   ],
 })
 export class StoreSeal {
+  @Input() date?: string;
+  @Input() criteria = false;
   @Input({ required: true }) verified = false;
 }
 

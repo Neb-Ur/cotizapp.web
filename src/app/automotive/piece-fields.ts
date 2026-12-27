@@ -11,7 +11,14 @@ export const conditionLabel = (value: string): string =>
     }) as Record<string, string>
   )[value] || value;
 export const availabilityLabel = (value: string): string =>
-  value === 'vendida' ? 'Vendida' : 'Disponible';
+  value === 'vendida' ? 'Vendida' : value === 'disponible' ? 'Disponible' : 'Consultar disponibilidad';
+
+// Only flag unambiguous whole descriptions. A new accessory can accompany a used part.
+export function conditionConflict(piece: { condition: string; description?: string }) {
+  const description = (piece.description || '').trim().toLowerCase().replace(/[.!]+$/, '');
+  return (piece.condition === 'buen_estado' && /^(pieza )?(nuev[oa]|sin uso)$/.test(description)) ||
+    (piece.condition === 'nuevo' && /^(pieza )?usad[oa]$/.test(description));
+}
 export const normalized = (value: string) =>
   (value || '')
     .trim()

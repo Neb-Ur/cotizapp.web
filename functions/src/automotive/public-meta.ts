@@ -16,3 +16,22 @@ export function placeholderLabel(name: string): boolean {
     .toLowerCase().trim().replace(/\s+/g, ' ');
   return label === 'prueba' || label === 'desarmaduria de prueba';
 }
+
+// Static markup used before and after Angular starts. Never interpolate user data here.
+export const catalogHero = `<section class="hero catalog-hero">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <span class="hero-kicker">Repuestos automotrices · Chile</span>
+      <h1>Encuentra piezas <em>para tu auto</em></h1>
+      <p>Busca por nombre o código OEM y consulta directamente con tiendas y desarmadurías.</p>
+    </div>
+  </div>
+</section>`;
+export const catalogOpening = catalogHero + `
+  <section class="container search-wrap" role="status" aria-label="Cargando buscador">
+    <div class="search-panel catalog-search search-preview" aria-hidden="true">
+      <div class="search-main">¿Qué repuesto buscas?<div class="skeleton-block preview-input"></div></div>
+      <span class="button">Buscar repuestos</span>
+      <div class="filters"><div class="skeleton-block"></div><div class="skeleton-block"></div><div class="skeleton-block sort-filter"></div></div>
+    </div>
+  </section>`;

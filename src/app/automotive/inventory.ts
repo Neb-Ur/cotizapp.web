@@ -4,6 +4,7 @@ import { PagePlaceholder } from './page-placeholder';
 import { TerritoryFields } from './territory-fields';
 import {
   conditionLabel,
+  conditionConflict,
   CatalogEntry,
   inventoryOptions,
   pieceSuggestions,
@@ -1353,6 +1354,9 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                     [(ngModel)]="p.description"
                   ></textarea>
                 </label>
+                  @if (conditionConflict(p)) {
+                    <p class="field-error" role="status">Revisa la condición y la descripción. Indican estados distintos para la misma pieza.</p>
+                  }
               </div>
               <p class="muted">
                 Agrupa unidades con el mismo estado y precio. Si tienen daños
@@ -2201,6 +2205,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       donorId: this.batchAuto.id,
     });
   }
+  readonly conditionConflict = conditionConflict;
   needsDescription(p: any) {
     return !['nuevo', 'buen_estado'].includes(p.condition);
   }
