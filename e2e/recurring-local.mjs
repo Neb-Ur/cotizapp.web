@@ -580,7 +580,7 @@ async function run(mobile, scenario) {
     const body = {
       planId: first,
       monthlyClp: prices[first],
-      recurringConsent: true, termsVersion:"2026-12-23.2",beforeVerification:true,
+      recurringConsent: true, termsVersion:"2026-12-27.1",beforeVerification:true,
     };
     if (scenario === "territories") {
       await page.goto(origin+"/buscar?q=farozzz");

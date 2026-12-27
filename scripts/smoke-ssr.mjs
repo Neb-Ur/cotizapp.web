@@ -94,10 +94,10 @@ try {
       `${path}: canonical`,
     );
     if (path === "/terminos-condiciones") {
-      assert.match(html, /Suscripción y cobro anticipado/);
-      assert.match(html, /Retracto, devoluciones y reclamos/);
+      assert.match(html, /Marcha blanca gratuita/);
+      assert.match(html, /Reseñas, denuncias y soporte/);
     }
-    if (path === "/privacidad") assert.match(html, /Mercado Pago/);
+    if (path === "/privacidad") assert.match(html, /portabilidad/);
     if (path === "/contacto") assert.match(html, /name="supportConsent"/);
     console.log(`PASS SSR ${path}: canonical matches its page`);
   }

@@ -3039,7 +3039,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           body: JSON.stringify({
             planId: "crecimiento",
             monthlyClp: 9990,
-            recurringConsent: true, termsVersion:"2026-12-23.2",
+            recurringConsent: true, termsVersion:"2026-12-27.1",
             ...body,
           }),
         },
@@ -3760,7 +3760,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        recurringConsent: true, termsVersion:"2026-12-23.2",
+        recurringConsent: true, termsVersion:"2026-12-27.1",
         ...fields,
       },
       who + ".yes",
@@ -5055,4 +5055,25 @@ test("Support inbox routes contact forms only to admins, preserves history and a
   assert.equal((await list("")).more,true);
   assert.equal((await list("?page=6")).items.length,6);
   assert.equal((await list("?q=alicia")).items.length,1);
+});
+
+test("pilot privacy requests restrict access atomically and preserve an existing suspension", async t => {
+  const {service, actors, query} = await fixture(t);
+  const vendor = actors.vendor;
+  assert.ok((await service.export(vendor)).inventory);
+  const audit = service.audit.bind(service);
+  service.audit = async () => { throw Error("audit unavailable"); };
+  await assert.rejects(service.deletion(vendor), /audit unavailable/);
+  const state = async () => (await query("SELECT auto_status,processing_blocked FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.id='store'")).rows[0];
+  assert.equal((await state()).auto_status, "activo");
+  service.audit = audit;
+  await Promise.all([service.deletion(vendor), service.deletion(vendor)]);
+  assert.deepEqual(await state(), {auto_status:"pausado",processing_blocked:true});
+  assert.equal((await service.account(vendor)).status, "restringida");
+  assert.ok((await service.export(vendor)).inventory);
+  const reports = await query("SELECT id FROM findi.auto_reports WHERE reporter_id='vendor' AND data->>'kind'='account_deletion'");
+  assert.equal(reports.rows.length, 1);
+  await query("UPDATE findi.stores SET auto_status='suspendido' WHERE id='store2'");
+  await service.deletion(actors.other);
+  assert.equal((await query("SELECT auto_status FROM findi.stores WHERE id='store2'")).rows[0].auto_status,"suspendido");
 });

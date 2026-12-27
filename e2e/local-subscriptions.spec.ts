@@ -394,7 +394,7 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
         {
           planId: 'crecimiento',
           monthlyClp: 1000,
-          recurringConsent: true, termsVersion:'2026-12-23.2',
+          recurringConsent: true, termsVersion:'2026-12-27.1',
           ...(mode==='both'?{}:{beforeVerification:true}),
           ...(embedded ? { token: 'fixture-generated-token' } : {}),
         },
@@ -537,8 +537,8 @@ test('terms and privacy are accessible and support requires permission', async (
     const url=new URL(route.request().url());
     if(url.origin!==origin) return route.abort();
     if(url.pathname==='/api/auto/support'){
-      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-23.2');
-      expect(route.request().postDataJSON().topic).toBe('Cancelación, retracto o devolución');
+      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-27.1');
+      expect(route.request().postDataJSON().topic).toBe('Privacidad y datos personales');
       sent++;
       return route.fulfill({json:{ok:true,data:{reference:'SOPORTE1'}}});
     }
@@ -546,13 +546,13 @@ test('terms and privacy are accessible and support requires permission', async (
     return route.continue();
   });
   await page.goto('/terminos-condiciones');
-  await expect(page.getByRole('heading',{name:'Suscripción y cobro anticipado'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Marcha blanca gratuita'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Imprimir o guardar como PDF'})).toBeVisible();
-  await page.getByRole('link',{name:'Solicitar retracto, cancelar o presentar un reclamo'}).click();
-  await page.getByLabel('Motivo de la consulta').selectOption('Cancelación, retracto o devolución');
+  await page.getByRole('link',{name:'Solicitar ayuda o presentar un reclamo'}).click();
+  await page.getByLabel('Motivo de la consulta').selectOption('Privacidad y datos personales');
   await page.getByLabel('Tu nombre').fill('Prueba local');
   await page.getByLabel('Correo para responderte').fill('local@example.test');
-  await page.getByLabel(/En qué te ayudamos/).fill('Quiero solicitar el retracto');
+  await page.getByLabel(/En qué te ayudamos/).fill('Quiero solicitar mis datos');
   const send=page.getByRole('button',{name:'Enviar a soporte'});
   await expect(send).toBeDisabled();
   await page.getByRole('checkbox',{name:/Autorizo el uso/}).check();
@@ -560,6 +560,6 @@ test('terms and privacy are accessible and support requires permission', async (
   await expect(page.getByText(/Referencia SOPORTE1/)).toBeVisible();
   expect(sent).toBe(1);
   await page.goto('/privacidad');
-  await expect(page.getByText(/Mercado Pago procesa/)).toBeVisible();
+  await expect(page.getByText(/portabilidad/)).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });

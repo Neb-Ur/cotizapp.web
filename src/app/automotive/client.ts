@@ -80,11 +80,12 @@ export class AutoClient {
   readonly config = signal<any>(null);
   readonly authError = signal('');
   private profileVersion = 0;
+  readonly publicInfo = typeof document !== 'undefined' && !!document.querySelector('meta[name="trovio-public-info"]');
   private initial: Promise<void>;
   private finish!: () => void;
   constructor() {
     this.initial = new Promise((resolve) => (this.finish = resolve));
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || this.publicInfo) {
       this.initializing.set(false);
       this.finish();
       return;
@@ -350,6 +351,7 @@ export class AutoClient {
     return result.data;
   }
   pageView(url: string) {
+    if (this.publicInfo) return;
     if (typeof window === 'undefined') return;
     const page = publicPage(url);
     if (!page) return;

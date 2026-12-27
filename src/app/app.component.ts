@@ -32,6 +32,17 @@ import { RequestFeedback } from './automotive/request-feedback';
       [initializing]="client.initializing()"
       [suppressed]="opening() || isCatalogRoute() || onMerchantPage()"
     />
+    @if (client.publicInfo) {
+      <header class="site-header">
+        <nav class="container actions" aria-label="Información pública">
+          <a href="/">Ingresar a Trovio</a>
+          <a routerLink="/terminos-condiciones">Términos</a>
+          <a routerLink="/privacidad">Privacidad</a>
+          <a routerLink="/contacto">Contacto</a>
+        </nav>
+      </header>
+      <main tabindex="-1"><router-outlet /></main>
+    } @else {
     <ng-template #navigationLinks>
       <a
         routerLink="/buscar"
@@ -299,6 +310,7 @@ import { RequestFeedback } from './automotive/request-feedback';
           </button>
         </div>
       </aside>
+    }
     }
   `,
 })

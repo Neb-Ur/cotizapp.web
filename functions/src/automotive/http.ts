@@ -47,7 +47,7 @@ export function createAutoApp(
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  // Only this signed endpoint is public while the pilot gate is active.
+  // Verify webhook signatures independently of pilot access.
   app.post(
     '/api/auto/billing/webhook',
     express.json({ limit: '32kb' }),

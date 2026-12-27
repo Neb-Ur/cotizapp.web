@@ -145,7 +145,7 @@ export class AutoService {
       demo: profile?.api_extra?.demo === true,
       name: profile?.name || '',
       accepted: profile?.auto_terms_version === TERMS_VERSION,
-      status: profile?.account_status || 'nuevo',
+      status: profile?.processing_blocked ? 'restringida' : profile?.account_status || 'nuevo',
       contexts:
         a.verified &&
         profile?.account_status === 'activo' &&
@@ -2756,42 +2756,50 @@ export class AutoService {
     };
   }
   async deletion(a: Actor) {
-    await this.pool.query(
-      'INSERT INTO findi.auto_reports(id,reporter_id,data) VALUES($1,$2,$3)',
-      [
-        randomUUID(),
+    await this.tx(async (c) => {
+      const user = await this.one('SELECT processing_blocked FROM findi.users WHERE id=$1 FOR UPDATE', [a.uid], c);
+      if (user?.processing_blocked && await this.one(
+        "SELECT id FROM findi.auto_reports WHERE reporter_id=$1 AND data->>'kind'='account_deletion' AND state<>'resuelto' LIMIT 1",
+        [a.uid], c,
+      )) return;
+      await c.query(
+        'INSERT INTO findi.auto_reports(id,reporter_id,data) VALUES($1,$2,$3)',
+        [
+          randomUUID(),
+          a.uid,
+          {
+            kind: 'account_deletion',
+            resource: 'Solicitud de eliminación de cuenta',
+            email: a.email,
+            message:
+              'El usuario solicita la eliminación de su cuenta y los datos asociados. Revisar información histórica, exportación y retención antes de resolver.',
+          },
+        ],
+      );
+      await c.query(
+        "UPDATE findi.stores SET auto_status='pausado' WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera','otros') AND auto_status<>'suspendido'",
+        [a.uid],
+      );
+      await this.audit(
+        a,
+        'account_deletion_requested',
         a.uid,
-        {
-          kind: 'account_deletion',
-          resource: 'Solicitud de eliminación de cuenta',
-          email: a.email,
-          message:
-            'El usuario solicita la eliminación de su cuenta y los datos asociados. Revisar información histórica, exportación y retención antes de resolver.',
-        },
-      ],
-    );
-    await this.pool.query(
-      "UPDATE findi.stores SET auto_status='pausado' WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera','otros') AND auto_status<>'suspendido'",
-      [a.uid],
-    );
-    await this.audit(
-      a,
-      'account_deletion_requested',
-      a.uid,
-      'Solicitud de eliminación y exportación de datos',
-    );
-    await this.pool.query(
-      'UPDATE findi.auto_branch_members SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',
-      [a.uid],
-    );
-    await this.pool.query(
-      "UPDATE findi.auto_branch_invites SET status='revoked' WHERE (issuer=$1 OR email=lower($2)) AND status='pending'",
-      [a.uid, a.email],
-    );
-    await this.pool.query(
-      'UPDATE findi.users SET processing_blocked=true WHERE id=$1',
-      [a.uid],
-    );
+        'Solicitud de eliminación y exportación de datos',
+        c,
+      );
+      await c.query(
+        'UPDATE findi.auto_branch_members SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',
+        [a.uid],
+      );
+      await c.query(
+        "UPDATE findi.auto_branch_invites SET status='revoked' WHERE (issuer=$1 OR email=lower($2)) AND status='pending'",
+        [a.uid, a.email],
+      );
+      await c.query(
+        'UPDATE findi.users SET processing_blocked=true WHERE id=$1',
+        [a.uid],
+      );
+    });
     return {
       requested: true,
       message:

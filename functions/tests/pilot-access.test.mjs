@@ -15,12 +15,30 @@ test("pilot access protects pages and APIs and issues a signed expiring cookie",
       }),
     ),
   );
+  app.post("/api/auto/support", (_req, res) => res.sendStatus(204));
   app.get("*", (_req, res) => res.send("private content"));
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}`;
+  for (const path of ["/privacidad", "/contacto", "/terminos-condiciones"]) {
+    const publicPage = await fetch(base + path);
+    assert.equal(publicPage.status, 200);
+    assert.equal(publicPage.headers.get("set-cookie"), null);
+    assert.match(publicPage.headers.get("x-robots-tag"), /noindex/);
+  }
+  assert.equal(
+    (await fetch(base + "/api/auto/support", { method: "POST" })).status,
+    204,
+  );
+  assert.equal(
+    (await fetch(base + "/api/auto/admin/support", { method: "POST" })).status,
+    403,
+  );
   for (const path of [
+    "/contacto/privado",
+    "/api/auto/support",
+    "/api/auto/admin/support",
     "/",
     "/mi-negocio",
     "/index.html",

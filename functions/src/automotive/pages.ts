@@ -18,6 +18,7 @@ function shell(
   body: string,
   noindex = false,
   schema?: any,
+  publicPilotInfo = false,
 ) {
   let html: string;
   try {
@@ -38,7 +39,7 @@ function shell(
       /<script[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g,
       '',
     );
-  const head = `<meta name="description" content="${escape(description)}"><link rel="canonical" href="${SITE}${escape(path)}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${SITE}${escape(path)}">${noindex ? '<meta name="robots" content="noindex,follow">' : ''}${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>` : ''}`;
+  const head = (publicPilotInfo ? '<meta name="trovio-public-info" content="true">' : '') + `<meta name="description" content="${escape(description)}"><link rel="canonical" href="${SITE}${escape(path)}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${SITE}${escape(path)}">${noindex ? '<meta name="robots" content="noindex,follow">' : ''}${schema ? `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>` : ''}`;
   return html
     .replace('</head>', head + '</head>')
     .replace(
@@ -194,7 +195,7 @@ export function publicPages(service: AutoService) {
         if (req.path === '/terminos-condiciones')
           body = `<h1>Términos de Trovio</h1><p>Versión ${escape(legalVersion)}</p>` +
             terms.map(([heading, copy]) => `<h2>${escape(heading)}</h2><p>${escape(copy)}</p>`).join('') +
-            '<a href="/contacto">Contacto y retracto</a>';
+            '<a href="/contacto">Contacto y soporte</a>';
       } else if (
         /^\/(mi-lista|mis-solicitudes|mi-negocio\/cotizaciones|admin\/solicitudes)(\/|$)/.test(
           req.path,
@@ -255,6 +256,7 @@ export function publicPages(service: AutoService) {
           body,
           noindex || !!res.locals.pilotAccess,
           schema,
+          !!res.locals.publicPilotInfo,
         ),
       );
   });

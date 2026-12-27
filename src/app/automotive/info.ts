@@ -38,7 +38,7 @@ import { AsyncPage } from './shared';
         }
         <p>
           <a routerLink="/contacto"
-            >Solicitar retracto, cancelar o presentar un reclamo</a
+            >Solicitar ayuda o presentar un reclamo</a
           >
           · <a routerLink="/privacidad">Política de privacidad</a> ·
           <a href="https://www.sernac.cl/">SERNAC</a>
@@ -57,12 +57,16 @@ import { AsyncPage } from './shared';
         <p>
           {{ identity.dataController }} es responsable del tratamiento de los
           datos en Trovio. Utiliza <a routerLink="/contacto">Contacto</a> para
-          ejercer gratuitamente tus derechos de acceso, rectificación, bloqueo o
+          ejercer gratuitamente tus derechos de acceso, rectificación, oposición, portabilidad, bloqueo o
           eliminación cuando proceda, o revocar tu autorización para el futuro.
           También puedes escribir al WhatsApp {{ identity.whatsappLabel }}.
           Indica el correo vinculado y el alcance de tu solicitud. Podemos
           comprobar tu identidad sin pedirte la contraseña. Desde Mi cuenta
           puedes descargar tus datos o solicitar la eliminación de la cuenta.
+          Al solicitarla restringimos la cuenta, pausamos las publicaciones
+          y revisamos qué datos deben eliminarse o conservarse por obligación legal.
+          Recibir una solicitud no significa que ya se hayan borrado los datos.
+          Puedes reclamar ante la Agencia de Protección de Datos Personales cuando corresponda.
         </p>
         <h2>Datos necesarios para operar</h2>
         <p>
@@ -86,6 +90,8 @@ import { AsyncPage } from './shared';
         </p>
         <h2>Finalidad y opciones</h2>
         <p>
+          Los datos provienen de ti, de los negocios y personas que envían
+          reseñas o reportes, y de registros técnicos generados al usar Trovio.
           Usamos los datos que autorizas al registrarte para gestionar la
           cuenta, el inventario, la revisión del local y la publicación. Sin los
           datos obligatorios no podemos completar el registro o la revisión. El
@@ -97,14 +103,21 @@ import { AsyncPage } from './shared';
           prevenimos abusos y conservamos las evidencias necesarias para atender
           reclamos y cumplir obligaciones legales.
         </p>
-        <h2>Suscripciones</h2>
+        <h2>Reseñas y seguridad</h2>
         <p>
-          Si contratas, registramos plan, monto, fecha y versión de las
-          condiciones, decisiones de aceptación, referencias de pago y estado de
-          los cobros. Mercado Pago procesa el medio de pago y puede recibir
-          correo, datos técnicos del dispositivo y datos de la operación para
-          autorizarla y prevenir fraude. Trovio no guarda el número completo de
-          tarjeta ni su código de seguridad.
+          Las reseñas publicadas pueden mostrar tu alias, valoración, comentario y fotos.
+          Evita imágenes con rostros, documentos, patentes o datos de contacto.
+          Administración revisa reportes y reclamos. Puedes solicitar revisión humana
+          por Contacto. No tomamos decisiones exclusivamente automatizadas con
+          efectos jurídicos sobre ti.
+        </p>
+        <p>
+          Tratamos lo necesario para prestar el servicio que solicitas, cumplir
+          obligaciones legales y proteger las cuentas frente a abusos.
+          Pedimos autorización para la analítica opcional. Puedes rechazarla
+          sin perder acceso al catálogo. Si hay una vulneración de seguridad,
+          evaluaremos su riesgo, la documentaremos y notificaremos a la autoridad
+          y a las personas afectadas cuando corresponda.
         </p>
         <h2>Servicios utilizados</h2>
         <p>
@@ -114,7 +127,8 @@ import { AsyncPage } from './shared';
           abrir WhatsApp se aplican también las condiciones de ese proveedor. Al
           contactar a un vendedor, este recibe los datos que le comuniques y es
           responsable del uso que haga de ellos. Algunos proveedores pueden
-          procesar datos fuera de Chile. Los registros técnicos de seguridad de
+          procesar datos fuera de Chile, incluido Brasil para la base de datos.
+          Puedes consultar por Contacto los destinos y las garantías aplicables. Los registros técnicos de seguridad de
           los proveedores pueden incluir la IP.
         </p>
         <h2>Conservación y eliminación</h2>
@@ -122,7 +136,7 @@ import { AsyncPage } from './shared';
           Las cuentas y los registros de soporte se conservan mientras sean
           necesarios para operar el servicio; su eliminación puede gestionarse
           desde la cuenta o por soporte. Podemos conservar antecedentes de
-          contratación, pagos y auditoría durante los plazos legales aplicables
+          aceptaciones y auditoría durante los plazos legales aplicables
           o mientras sean necesarios para resolver controversias.
         </p>
         <p>
@@ -149,7 +163,7 @@ import { AsyncPage } from './shared';
           Los eventos opcionales de búsqueda, visitas y contacto se conservan
           hasta 90 días. Los negocios ven estadísticas agregadas, sin la IP de
           visitantes. Los totales diarios por sucursal y pieza se conservan hasta 365 días.
-          Con tu permiso contamos apariciones, posiciones y espacios patrocinados al devolver
+          Con tu permiso contamos apariciones y posiciones al devolver
           resultados. Usamos los totales de los últimos siete días completos para ajustar la rotación.
           Estos contadores no guardan el texto de la búsqueda ni identifican al visitante. La analítica no autoriza campañas publicitarias.
         </p>
@@ -157,9 +171,8 @@ import { AsyncPage } from './shared';
     } @else if (mode === 'contact') {
       <p>
         Tu mensaje llega directamente al equipo administrador. No necesitas una cuenta.
-        Puedes solicitar cancelación, retracto, devolución, ayuda con la
-        verificación o ejercer tus derechos sobre datos personales. Identifica
-        el plan y la fecha si consultas por un cobro. Nunca envíes claves ni
+        Puedes denunciar contenido, solicitar ayuda con la verificación o ejercer
+        tus derechos sobre datos personales. Nunca envíes claves ni
         datos de tarjeta. Te responderemos al correo indicado.
       </p>
       <div class="contact-panel">
@@ -231,7 +244,7 @@ import { AsyncPage } from './shared';
           </button>
         </fieldset>
       </form>
-      <a routerLink="/publicar-mi-negocio">Crear mi negocio</a>
+      @if (!client.publicInfo) { <a routerLink="/publicar-mi-negocio">Crear mi negocio</a> }
     } @else {
       <a class="button secondary" routerLink="/contacto">Escribir a soporte</a>
       <article class="prose">

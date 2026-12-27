@@ -1,5 +1,5 @@
 // Shared by the public page, the checkout and the copy sent to the subscriber.
-export const legalVersion = '2026-12-23.2';
+export const legalVersion = '2026-12-27.1';
 // Publish these fields only once the operator confirms the invoicing identity.
 export const providerIdentity = {
   name: 'Rubén Benavides',
@@ -19,7 +19,7 @@ export const operator = [
 export const contact = 'WhatsApp +56 9 9103 6780 y https://trovio.cl/contacto';
 export const earlyPayment =
   'Elijo contratar antes de verificar mi negocio. Entiendo que el cobro y las renovaciones mensuales pueden comenzar aunque aún no pueda publicar. Pagar no garantiza la aprobación.';
-export const terms = [
+const archivedTerms = [
   [
     'Quién presta el servicio',
     'Trovio es operado por ' +
@@ -74,6 +74,35 @@ export const terms = [
   ],
 ] as const;
 
+// Existing contracts retain their original text. The pilot cannot create new contracts.
+export const terms = [
+  archivedTerms[0],
+  [
+    'Marcha blanca gratuita',
+    'Durante el piloto privado puedes buscar repuestos y contactar negocios con el código de acceso, sin crear una cuenta. El registro y la publicación son gratuitos. No pedimos tarjeta ni cobramos comisiones. Los servicios futuros de pago requerirán una elección expresa y no habrá cambios automáticos a un servicio de pago.',
+  ],
+  [
+    'Quién vende los repuestos',
+    'Trovio ofrece un catálogo y responde por su propio servicio. El vendedor debe identificarse y acordar directamente contigo el precio, entrega, pago, comprobante y garantías. Trovio no recibe dinero por las piezas, no gestiona reservas ni acredita la procedencia de cada repuesto. Verifica la identidad del negocio antes de transferir.',
+  ],
+  archivedTerms[2],
+  archivedTerms[3],
+  [
+    'Registro y verificación gratuita',
+    'Confirma tu correo para administrar el inventario y guardar borradores. Para publicar, completa el perfil, la dirección y el punto GPS del local y solicita verificación. Coordinamos por WhatsApp un video, una videollamada o una visita. Revisamos antecedentes del local y su contacto. Esto no garantiza la calidad de las piezas ni las ventas. Puedes pedir revisión por soporte. Cambios de identidad pueden requerir otra verificación.',
+  ],
+  [
+    'Límites y búsqueda',
+    'Cada negocio dispone de hasta 50 piezas activas, una foto por pieza y estadísticas generales de siete días. Para liberar cupos puedes desactivar publicaciones sin borrar el inventario. La búsqueda considera filtros, coincidencias y variedad de negocios. No se garantiza una posición ni un número de visitas.',
+  ],
+  [
+    'Reseñas, denuncias y soporte',
+    'Describe experiencias reales y usa fotos propias sin datos de terceros. Una foto no acredita una compra. Podemos revisar u ocultar reseñas fraudulentas, abusivas o que expongan información privada. Puedes denunciar una pieza, impugnar una reseña o solicitar revisión desde Contacto indicando el enlace y el motivo. No compartas claves, documentos ni datos bancarios.',
+  ],
+  archivedTerms[10],
+  archivedTerms[11],
+] as const;
+
 export function contractCopy(
   plan: {
     name: string;
@@ -89,7 +118,7 @@ export function contractCopy(
   early: boolean,
 ) {
   return [
-    'Trovio · Condiciones ' + legalVersion + ' · Aceptación ' + at,
+    'Trovio · Condiciones 2026-12-23.2' + ' · Aceptación ' + at,
     'Plan ' +
       plan.name +
       ' · Total CLP ' +
@@ -108,6 +137,6 @@ export function contractCopy(
       '.' +
       (plan.homepage ? ' Incluye rotación en portada.' : ''),
     ...(early ? [earlyPayment] : []),
-    ...terms.flatMap(([title, paragraph]) => [title, paragraph]),
+    ...archivedTerms.flatMap(([title, paragraph]) => [title, paragraph]),
   ];
 }

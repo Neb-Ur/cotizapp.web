@@ -67,10 +67,33 @@ await api(
     recurringConsent: false,
   }),
 );
-const { reference } = await api(
-  "buyer",
-  "support",
-  200,
+const config = await api("seller", "config");
+assert.deepEqual(
+  config.sellerPlans.map((plan) => plan.id),
+  ["gratis"],
+);
+assert.equal(config.businessMonthlyClp, undefined);
+await api("buyer", "account/export");
+for (const [planId, monthlyClp] of [
+  ["crecimiento", 9990],
+  ["profesional", 19990],
+  ["basica", 1100],
+]) {
+  await api(
+    "seller",
+    "inventory/billing/checkout",
+    403,
+    post({
+      planId,
+      monthlyClp,
+      termsVersion: legalVersion,
+      recurringConsent: true,
+      beforeVerification: true,
+    }),
+  );
+}
+const support = await fetch(
+  base + "/api/auto/support",
   post({
     id: crypto.randomUUID(),
     name: "QA",
@@ -79,6 +102,8 @@ const { reference } = await api(
     message: "Prueba de soporte QA",
   }),
 );
+assert.equal(support.status, 200);
+const { reference } = (await support.json()).data;
 const ticket = (await api("admin", "admin/support?q=" + reference)).items[0];
 assert.equal(ticket.data.email, accounts.buyer.email);
 await api("admin", "admin/support/" + ticket.id, 200, {

@@ -47,6 +47,12 @@ if (
       assert.equal(response.status, 403, path + " gated");
       assert.match(response.headers.get("cache-control") || "", /no-store/);
     }
+    for (const path of ["/privacidad", "/contacto", "/terminos-condiciones"]) {
+      const page = await get(path);
+      assert.equal(page.status, 200, path);
+      assert.match(page.headers.get("x-robots-tag") || "", /noindex/);
+      assert.doesNotMatch(page.body, /Acceso privado|Suscripción y cobro anticipado/);
+    }
     const unlock = await fetch(base + "/api/pilot-access", {
       method: "POST",
       redirect: "manual",
@@ -76,8 +82,8 @@ for (const path of [
   assert.equal(r.status, 200, path);
   assert.match(r.body, /<app-root/);
   if (path === "/terminos-condiciones") {
-    assert.match(r.body, /Suscripción y cobro anticipado/);
-    assert.match(r.body, /Orden de búsqueda y patrocinio/);
+    assert.match(r.body, /Marcha blanca gratuita/);
+    assert.match(r.body, /Límites y búsqueda/);
   }
   if (path === "/publicar-mi-negocio")
     assert.doesNotMatch(r.body, /<seller-plans|Planes para vendedores/);
