@@ -263,7 +263,7 @@ export function createAutoApp(
         vehicles,
         termsVersion: TERMS_VERSION,
         sellerPlans: service.sellerPlans(),
-        businessMonthlyClp: BUSINESS.monthlyClp,
+        businessMonthlyClp: service.salesEnabled ? BUSINESS.monthlyClp : undefined,
         communes,
         territories,
         systems: SYSTEMS,

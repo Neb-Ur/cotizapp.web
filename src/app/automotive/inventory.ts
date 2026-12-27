@@ -32,7 +32,8 @@ import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
 import { BusinessLocationInput } from './business-location';
-import { remainingListings, listingLimitMessage } from './seller-plans';
+import { remainingListings, listingLimitMessage, UpcomingAction } from './seller-plans';
+import { subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
 
 @Component({
   standalone: true,
@@ -47,6 +48,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
     LoosePartsEditor,
     BusinessLocationInput,
     BusinessSubscription,
+    UpcomingAction,
     StoreVerification, SellerStatistics,
     PagePlaceholder,
   ],
@@ -136,6 +138,7 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           <path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9" /></svg
         ><span>Estadísticas</span></a
       >
+      @if (canManageSubscription()) {
       <a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'subscription' }"
@@ -156,7 +159,9 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
         >
           <path d="M3 5h18v14H3zM3 10h18M7 15h3" /></svg
         ><span>Suscripción</span></a
-      ><a
+      >
+      }
+      <a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'profile' }"
         [class.active]="tab === 'profile'"
@@ -240,6 +245,14 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
           [reload]="reloadBusiness"
         />
       } @else if (tab === 'inventory') {
+        @if (d.sellerPlan?.id === 'gratis') {
+          <p class="muted">Gratis · {{d.sellerPlan.activeCount}} de {{d.sellerPlan.activeLimit}} piezas activas · Una foto por pieza</p>
+          <div class="actions" style="flex-wrap:wrap">
+            <upcoming-action label="Ampliar cupos" />
+            <upcoming-action label="Sucursales y equipo" />
+            <upcoming-action label="Destacar en portada" />
+          </div>
+        }
         <div class="actions inventory-add">
           <button class="button" [disabled]="!canEdit()" (click)="openDonor()">
             Agregar auto donante
@@ -983,6 +996,8 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
             >
               {{ action.row.featured ? 'Quitar destacado' : 'Destacar pieza' }}
             </button>
+          } @else if (data()?.sellerPlan?.id === 'gratis') {
+            <upcoming-action label="Destacar pieza" />
           }
           <button
             class="button secondary"
@@ -1384,7 +1399,11 @@ import { remainingListings, listingLimitMessage } from './seller-plans';
                     p.media.length >= (data()?.sellerPlan?.photoLimit || 1)
                   "
                   (change)="photo('pieza', $event)" /></label
-              ><button class="button full">
+              >
+              @if (data()?.sellerPlan?.id === 'gratis') {
+                <upcoming-action label="Fotos adicionales" />
+              }
+              <button class="button full">
                 {{ busy() ? 'Guardando…' : 'Guardar pieza' }}
               </button>
             </fieldset>
@@ -1700,11 +1719,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
   editingProfile = false;
   maxYear = new Date().getFullYear() + 1;
   billingReturn = false;
+  canManageSubscription() {
+    const subscription = this.data()?.subscription;
+    return subscriptionSalesEnabled || !!(subscription && (subscription.status !== 'cancelled' ||
+      subscription.settlementPending || subscription.reviewRequired || this.data()?.sellerPlan?.id !== 'gratis'));
+  }
   ngOnInit() {
     if (typeof window === 'undefined') return;
     this.route.queryParams.subscribe((params) => {
       this.billingReturn = params['billing'] === 'return';
       const next = this.billingReturn ? 'subscription' : params['tab'];
+      if (next === 'subscription' && this.data() && !this.canManageSubscription()) {
+        this.tab = 'inventory';
+        return;
+      }
       this.tab = ['profile', 'catalog', 'subscription', 'statistics'].includes(
         next,
       )
@@ -1722,6 +1750,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       this.client.loadConfig(true),
     ]);
     this.data.set(result);
+    if (this.tab === 'subscription' && !this.canManageSubscription()) this.tab = 'inventory';
     this.resetProfile();
     const account = this.client.profile();
     if (

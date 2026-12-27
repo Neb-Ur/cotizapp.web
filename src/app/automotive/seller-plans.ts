@@ -7,6 +7,24 @@ import {
   EventEmitter,
 } from '@angular/core';
 
+@Component({
+  selector: 'upcoming-action',
+  template: `<button type="button" disabled title="Esta función estará disponible próximamente">
+    <span aria-hidden="true">ⓘ</span> {{ label }} <small>Próximamente</small>
+  </button>`,
+  styles: `
+    :host { display: inline-flex; max-width: 100%; }
+    button:disabled { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4rem;
+      padding: .5rem .7rem; border: 1px dashed #aebcc5; border-radius: 6px; background: #f5f7f8;
+      color: #455664; font: inherit; font-size: .875rem; cursor: not-allowed; opacity: 1; }
+    span { font-size: 1.1rem; }
+    small { font-weight: 600; color: #32665f; }
+  `,
+})
+export class UpcomingAction {
+  @Input({required:true}) label = '';
+}
+
 export interface SellerPlan {
   id: string;
   name: string;

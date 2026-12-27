@@ -19,6 +19,7 @@ import {
 import { AutoClient } from './client';
 import { AsyncPage } from './shared';
 import { SubscriptionCard } from './subscription-card';
+import { subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
 import {
   SellerPlans,
   SellerPlan,
@@ -366,6 +367,7 @@ import {
                 confirmado.
               }
               @if (subscription.settlementPending && plan.id === 'gratis') {
+                <strong>En revisión.</strong>
                 Estamos comprobando si hubo cobros en Mercado Pago. La revisión
                 es automática y puede tardar varios minutos. Si el bloqueo
                 continúa, contacta a soporte.
@@ -421,7 +423,7 @@ import {
             </div>
           }
         </div>
-        @if (!selection()) {
+        @if (salesEnabled && !selection()) {
           <div class="panel comparison">
             <div class="price-title">
               <h3>Planes y cupos</h3>
@@ -506,7 +508,7 @@ import {
             </details>
           </div>
         }
-        @if (selection(); as selected) {
+        @if (salesEnabled ? selection() : null; as selected) {
           <section
             class="panel checkout"
             tabindex="-1"
@@ -621,6 +623,7 @@ import {
   `,
 })
 export class BusinessSubscription extends AsyncPage implements OnInit {
+  readonly salesEnabled: boolean = subscriptionSalesEnabled;
   readonly client = inject(AutoClient);
   private readonly destroyRef = inject(DestroyRef);
   readonly data = input.required<{
@@ -653,7 +656,7 @@ export class BusinessSubscription extends AsyncPage implements OnInit {
     return this.editable() && !this.busy();
   }
   planAvailable(id: string): boolean {
-    return !!this.client
+    return this.salesEnabled && !!this.client
       .config()
       ?.sellerPlans?.some(
         (plan: SellerPlan) =>

@@ -18,9 +18,11 @@ type Stats = {
   daily?: (Counts & { ago: number })[];
   parts?: (Counts & { id: string; name: string })[];
 };
+import { UpcomingAction } from './seller-plans';
 @Component({
   standalone: true,
   selector: 'seller-statistics',
+  imports: [UpcomingAction],
   styles: [
     `
       :host {
@@ -469,10 +471,7 @@ type Stats = {
           <p>Aún no hay actividad registrada en este período.</p>
         }
       } @else {
-        <p>
-          Los planes Crecimiento, Profesional y Business incluyen gráficos e
-          información por pieza.
-        </p>
+        <upcoming-action label="Gráficos y estadísticas por pieza" />
       }
       <details class="metric-help">
         <summary>Cómo se miden las apariciones, visitas y clics</summary>

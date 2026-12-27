@@ -255,11 +255,9 @@ import { AsyncPage } from './shared';
         </p>
         <h2>¿Necesito pagar para verificarme?</h2>
         <p>
-          No. Empiezas con Gratis y puedes preparar borradores. Si eliges pagar
-          antes, el período corre desde el cobro y la renovación sigue activa
-          aunque la verificación esté pendiente o se rechace. Puedes cancelarla
-          en Mi negocio, Suscripción. Revisa los
-          <a routerLink="/terminos-condiciones">términos y el retracto</a>.
+          No. El registro y la verificación son gratuitos. Puedes preparar
+          borradores y, una vez verificado tu negocio, mantener hasta 50 piezas
+          activas con una foto por pieza y consultar estadísticas de los últimos 7 días.
         </p>
         <h2>¿Cómo cargo un auto rápido?</h2>
         <p>
@@ -290,8 +288,7 @@ import { AsyncPage } from './shared';
         <h2>¿Trovio vende o reserva?</h2>
         <p>
           La compra, disponibilidad final, retiro y cualquier despacho se
-          coordinan directamente con el negocio. Trovio solo cobra las
-          suscripciones de la plataforma. No recibe pagos por repuestos ni
+          coordinan directamente con el negocio. Trovio no recibe pagos por repuestos ni
           reserva unidades.
         </p>
         <h2>¿Qué ocurrió con ferreterías y maestros?</h2>

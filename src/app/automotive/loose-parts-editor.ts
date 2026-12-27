@@ -18,6 +18,7 @@ import {
   SellerPlanUsage,
   remainingListings,
   listingLimitMessage,
+  UpcomingAction,
 } from './seller-plans';
 import {
   CatalogEntry,
@@ -31,7 +32,7 @@ import {
 @Component({
   selector: 'app-loose-parts-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule, A11yModule, InventorySelect],
+  imports: [CommonModule, FormsModule, A11yModule, InventorySelect, UpcomingAction],
   template: `<div class="editor-overlay">
     <section
       class="editor-dialog loose-editor"
@@ -449,6 +450,9 @@ import {
                     {{ photoSlots.length === 1 ? 'foto' : 'fotos' }}. Puedes
                     publicar sin fotografías. Se subirán al guardar.
                   </p>
+                  @if (sellerPlan?.id === 'gratis') {
+                    <upcoming-action label="Fotos adicionales" />
+                  }
                   <div class="loose-row-actions">
                     <button
                       type="button"

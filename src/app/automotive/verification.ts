@@ -181,7 +181,7 @@ export class ProfileImages extends AsyncPage implements OnInit {
   template: ` <section class="panel verification">
     <div class="trust-row">
       <h2>Verifica tu negocio</h2>
-      <span class="pill">Gratis · Todos los planes</span>
+      <span class="pill">Verificación gratuita</span>
     </div>
     @if (store.verified) {
       <p role="status">

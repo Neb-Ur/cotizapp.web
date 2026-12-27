@@ -66,7 +66,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
       return { query, release: unlock };
     },
   };
-  const service = new AutoService(pool);
+  const service = new AutoService(pool, undefined, true);
   const actors = {};
   for (const [uid, role] of [
     ["buyer", "comprador"],
@@ -131,6 +131,20 @@ const quote = (stores = ["store", "store2"]) => ({
     { id: randomUUID(), name: "Radiador", quantity: 2, photoIds: [] },
   ],
   storeIds: stores,
+});
+
+test('free launch disables checkout and plan welcome even when billing is configured', async context => {
+  const {pool, actors, query} = await fixture(context);
+  const service = new AutoService(pool, {enabled: () => true});
+  await query(`UPDATE findi.stores SET auto_private='{"planWelcomePending":true}' WHERE id='store'`);
+  assert.equal((await service.account(actors.vendor)).showPlanWelcome, false);
+  assert.deepEqual(service.sellerPlans().map(plan=>plan.id), ['gratis']);
+  await assert.rejects(service.startSubscription(actors.vendor,'crecimiento'),{code:'BILLING_DISABLED'});
+  await service.registerBusiness(actors.buyer,business());
+  assert.equal((await service.account(actors.buyer)).showPlanWelcome,false);
+  const {sellerPlan,subscription} = await service.inventory(actors.buyer);
+  assert.ok(!subscription);
+  assert.deepEqual([sellerPlan.id,sellerPlan.activeLimit,sellerPlan.photoLimit,sellerPlan.featuredLimit,sellerPlan.statsDays],['gratis',50,1,0,7]);
 });
 
 test("Chilean vehicle reference excludes unverified global and seller-entered options without changing listings", async (t) => {
@@ -4726,7 +4740,7 @@ test("Territories: all Chilean communes, registration, profile, branches and pub
 
 test("Básica solo permite el checkout alojado con la prueba activa", async () => {
   const config = { collector: "1", application: "2", mode: "both" };
-  const service = new AutoService(null, new MercadoPagoBilling("test", fetch, config));
+  const service = new AutoService(null, new MercadoPagoBilling("test", fetch, config), true);
   const basic = () => service.sellerPlans().find(p => p.id === "basica");
   assert.equal(basic(), undefined);
   await assert.rejects(service.startSubscription({ email: "test@example.com" }, "basica"), /habilitado/);

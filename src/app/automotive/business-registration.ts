@@ -22,8 +22,8 @@ import { BusinessLocationInput } from './business-location';
     <span class="eyebrow">Desarmadurías y tiendas de repuestos</span>
     <h1>Registra tu negocio</h1>
     <p>
-      Crea tu cuenta y verifica tu correo. Empezarás con el plan Gratis y podrás
-      cambiarlo cuando quieras.
+      Crea tu cuenta gratuita y verifica tu correo. Puedes tener hasta 50 piezas
+      activas con una foto por pieza.
     </p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
@@ -192,7 +192,6 @@ import { BusinessLocationInput } from './business-location';
           <p class="muted">
             Al verificar tu correo podrás preparar borradores. Para publicar,
             completa la verificación gratuita de tu local desde Mi negocio.
-            Pagar un plan es opcional y no reemplaza la verificación.
           </p>
           <button class="button full" [disabled]="busy() || form.invalid">
             {{ busy() ? 'Creando negocio…' : 'Crear mi negocio gratis' }}

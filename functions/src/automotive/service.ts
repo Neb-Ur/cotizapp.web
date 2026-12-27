@@ -34,7 +34,7 @@ import {
   effectiveAvailability,
   normalize,
 } from './domain.js';
-import { entitlementPlans, SELLER_PLANS } from './seller-plans.js';
+import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled } from './seller-plans.js';
 import {
   MercadoPagoBilling,
   currentSellerPlan,
@@ -68,6 +68,7 @@ export class AutoService {
   constructor(
     public pool: pg.Pool,
     public billing?: MercadoPagoBilling,
+    readonly salesEnabled = subscriptionSalesEnabled,
   ) {}
   async tx<T>(fn: (c: Connection) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
@@ -136,7 +137,7 @@ export class AutoService {
     const pending = store?.pending;
     if (store) delete store.pending;
     return {
-      showPlanWelcome: !!(a.verified && pending && store.auto_status === 'activo'),
+      showPlanWelcome: this.salesEnabled && !!(a.verified && pending && store.auto_status === 'activo'),
       uid: a.uid,
       email: a.email,
       verified: a.verified,
@@ -176,8 +177,8 @@ export class AutoService {
         [a.uid],
       );
       const updated = await c.query(
-        `UPDATE findi.stores s SET auto_status='activo',auto_email_verified_at=now(),auto_private=auto_private || '{"planWelcomePending":true}'::jsonb,auto_revision=auto_revision+1 WHERE s.owner_id=$1 AND s.auto_registration_method='self_service' AND s.auto_status='pendiente_activacion' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=s.owner_id AND u.account_status='activo' AND NOT u.processing_blocked AND u.auto_terms_version=$2) RETURNING s.id`,
-        [a.uid, TERMS_VERSION],
+        `UPDATE findi.stores s SET auto_status='activo',auto_email_verified_at=now(),auto_private=auto_private || jsonb_build_object('planWelcomePending',$3::boolean),auto_revision=auto_revision+1 WHERE s.owner_id=$1 AND s.auto_registration_method='self_service' AND s.auto_status='pendiente_activacion' AND EXISTS(SELECT 1 FROM findi.users u WHERE u.id=s.owner_id AND u.account_status='activo' AND NOT u.processing_blocked AND u.auto_terms_version=$2) RETURNING s.id`,
+        [a.uid, TERMS_VERSION, this.salesEnabled],
       );
       for (const row of updated.rows)
         await this.audit(
@@ -278,7 +279,7 @@ export class AutoService {
             address: data.address,
             location: data.location,
             registrationHash: fingerprint,
-            planWelcomePending: true,
+            planWelcomePending: this.salesEnabled,
             businessTermsVersion: legalVersion,
             businessTermsAcceptedAt: new Date().toISOString(),
           },
@@ -927,6 +928,7 @@ export class AutoService {
     });
   }
   sellerPlans() {
+    if (!this.salesEnabled) return [SELLER_PLANS[0]];
     return SELLER_PLANS.filter((p) => p.id !== 'basica' || this.billing?.enabled(p)).map((plan) => ({
       ...plan,
       available: plan.id === 'gratis' || !!this.billing?.enabled(plan),
@@ -1046,6 +1048,7 @@ export class AutoService {
     payerEmail = a.email,
     beforeVerification = false,
   ) {
+    if (!this.salesEnabled) return problem('BILLING_DISABLED','Las nuevas suscripciones están pausadas.',403);
     const payer = email(payerEmail);
     const billing = this.billing;
     if (!billing)

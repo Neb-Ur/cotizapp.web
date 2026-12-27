@@ -1,3 +1,4 @@
+export const subscriptionSalesEnabled = false;
 export const SELLER_PLANS = [
   {
     id: 'gratis',
