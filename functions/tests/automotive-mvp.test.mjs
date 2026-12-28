@@ -2612,7 +2612,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   assert.match(checkout.checkoutUrl, /^https:\/\/www\.mercadopago\.cl/);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   await service.startSubscription(actors.vendor, "crecimiento");
   assert.equal(creations, 1);
@@ -2624,14 +2624,14 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   paymentStatus = "approved";
   paymentAmount = 19990;
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   paymentAmount = 9990;
   await service.refreshSubscription(actors.vendor);
@@ -2641,7 +2641,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   );
   assert.equal(
     (await service.inventory(actors.other)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   const cancelled = await service.refreshSubscription(actors.vendor, true);
   assert.equal(cancelled.subscription.status, "cancelled");
@@ -2653,7 +2653,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
 });
 
@@ -3032,7 +3032,7 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
   );
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   assert.ok(!mp.paths.some((p) => p.includes("arbitrary")));
   mp.add(1);
@@ -3058,7 +3058,7 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
   await dispatchOutbox(service);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   assert.equal(await send({ type: "payment", id: "1", rid: "late" }), 200);
   assert.equal((await dispatchOutbox(service)).sent, 0);

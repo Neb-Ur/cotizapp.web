@@ -141,14 +141,18 @@ test("prerendered sitemap pages use URLs without trailing-slash redirects", () =
   assert.ok(routes.every((path) => path === "/" || !path.endsWith("/")));
 });
 
-test("push validates without deploying and local releases preserve config before Firebase", () => {
+test("push to main publishes after successful CI, while manual validate and pull requests do not deploy", () => {
   const workflow = readFileSync(
     new URL(".github/workflows/firebase-mvp-ci.yml", root),
     "utf8",
   );
   const deploy = workflow.slice(workflow.indexOf("\n  deploy:"));
-  assert.doesNotMatch(deploy, /github.event_name == 'push'/);
-  assert.match(deploy, /github.event_name == 'workflow_dispatch'/);
+  const condition = deploy.slice(deploy.indexOf("if: >-"), deploy.indexOf("needs: ci"));
+  assert.match(condition, /github\.event_name == 'push' \|\|\s+\(github\.event_name == 'workflow_dispatch' && inputs\.action == 'publish'\)/);
+  assert.match(condition, /needs\.ci\.result == 'success'/);
+  assert.match(condition, /github\.ref == 'refs\/heads\/main'/);
+  assert.doesNotMatch(condition, /pull_request|'validate'/);
+  assert.match(deploy, /environment:\s+name: production/);
   const local = readFileSync(new URL("scripts/deploy-local.mjs", root), "utf8");
   assert.ok(local.includes("firebase-tools@15.32.1"));
   assert.ok(workflow.includes("firebase-tools@15.32.1"));
