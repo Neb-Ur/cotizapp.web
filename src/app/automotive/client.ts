@@ -79,6 +79,13 @@ export class AutoClient {
   readonly initializing = signal(true);
   readonly config = signal<any>(null);
   readonly authError = signal('');
+  readonly sessionNotice = signal('');
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+  private announceSession(message: string) {
+    clearTimeout(this.noticeTimer);
+    this.sessionNotice.set(message);
+    this.noticeTimer = setTimeout(() => this.sessionNotice.set(''), 4000);
+  }
   private profileVersion = 0;
   readonly publicInfo = typeof document !== 'undefined' && !!document.querySelector('meta[name="trovio-public-info"]');
   private initial: Promise<void>;
@@ -246,6 +253,7 @@ export class AutoClient {
     );
     this.user.set(credential.user);
     await this.refreshProfile();
+    if (this.user()?.uid === credential.user.uid) this.announceSession('Iniciaste sesión.');
   }
   async createBusinessAccount(email: string, password: string, name: string) {
     if (password.length < 10)
@@ -305,6 +313,7 @@ export class AutoClient {
         localStorage.removeItem(key);
     } catch {}
     this.authError.set('');
+    this.announceSession('Sesión cerrada.');
   }
   upload(type: string, target: string, file: File, mediaId = uid()) {
     return this.activity.run(

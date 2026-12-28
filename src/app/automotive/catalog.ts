@@ -1,3 +1,4 @@
+import { InventorySelect } from './inventory-select';
 import { catalogHero } from '../../../functions/src/automotive/public-meta';
 import { StoreSeal } from './store-trust';
 import { analyticsVersion } from './traffic-pages';
@@ -13,24 +14,16 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: catalogHero + `
     <section class="container search-wrap">
       <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
-        <label class="search-main"
-          >¿Qué repuesto buscas?<input
-            type="search"
-            name="q"
-            list="part-suggestions"
-            autocomplete="off"
-            [(ngModel)]="filters.q"
-            placeholder="Ej. foco o código OEM"
-            maxlength="160" /></label
-        ><datalist id="part-suggestions">
-          @for (term of suggestions(); track term) {
-            <option [value]="term"></option>
-          }</datalist
-        ><button class="button" [disabled]="busy()">
+        <label class="search-main">¿Qué repuesto buscas?
+          <app-inventory-select label="¿Qué repuesto buscas?" inputName="q"
+            placeholder="Ej. foco o código OEM" [maxLength]="160"
+            [options]="suggestions()" [(value)]="filters.q" [searchField]="true" />
+        </label>
+        <button class="button" [disabled]="busy()">
           <svg
             aria-hidden="true"
             width="20"
@@ -47,30 +40,16 @@ import { AsyncPage, PartCard } from './shared';
           Buscar repuestos
         </button>
         <div class="filters">
-          <label
-            >Marca del vehículo<select
-              name="make"
-              [(ngModel)]="filters.make"
-              (ngModelChange)="filters.model = ''"
-            >
-              <option value="">Todas</option>
-              @for (make of makes(); track make) {
-                <option [value]="make">{{ make }}</option>
-              }
-            </select></label
-          >
-          <label
-            >Modelo<select
-              name="model"
-              [(ngModel)]="filters.model"
-              [disabled]="!filters.make"
-            >
-              <option value="">Todos</option>
-              @for (model of models(); track model) {
-                <option [value]="model">{{ model }}</option>
-              }
-            </select></label
-          >
+          <label>Marca del vehículo
+            <app-inventory-select label="Marca del vehículo" inputName="make"
+              placeholder="Todas" [options]="makes()" [value]="filters.make"
+              (valueChange)="setMake($event)" [searchField]="true" />
+          </label>
+          <label>Modelo
+            <app-inventory-select label="Modelo" inputName="model"
+              placeholder="Todos" [disabled]="!filters.make" [options]="models()"
+              [(value)]="filters.model" [searchField]="true" />
+          </label>
           <label class="sort-filter"
             >Ordenar<select name="sort" [(ngModel)]="filters.sort">
               <option value="">Más recientes</option>
@@ -139,17 +118,6 @@ import { AsyncPage, PartCard } from './shared';
           </button>
         </div>
       </form>
-      <nav class="popular-parts" aria-label="Ejemplos de búsqueda">
-        <strong>Ejemplos</strong>
-        @for (term of popular; track term) {
-          <a
-            routerLink="/buscar"
-            [queryParams]="{ q: term }" fragment="repuestos"
-            [class.chosen]="filters.q === term"
-            >{{ term }}</a
-          >
-        }
-      </nav>
     </section>
     @if (showcase().length) {
       <section class="container section" aria-label="Destacados de portada">
@@ -254,7 +222,6 @@ import { AsyncPage, PartCard } from './shared';
                 </button>
               }
             </div>
-            <p><a href="/demo-repuestos">Ver demostración con piezas ficticias</a></p>
           </div>
         } @else {
           <details class="muted" style="margin-bottom: 1rem">
@@ -417,8 +384,8 @@ export class CatalogPage extends AsyncPage implements OnInit {
     'Alternador',
     'Puerta',
   ];
-  suggestions() {
-    return new Set(
+  suggestions(): string[] {
+    return [...new Set<string>(
       [...this.items(), ...this.showcase()]
         .flatMap((p) => [p.name, p.partNumber])
         .filter(Boolean)
@@ -440,7 +407,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
             'Pastillas de freno',
           ],
         ),
-    );
+    )];
   }
   partRequest() {
     const { q, make, model, year, condition, region, commune, city } =
@@ -477,6 +444,10 @@ export class CatalogPage extends AsyncPage implements OnInit {
       { length: Math.min(last, 5) },
       (_, i) => Math.max(1, this.page - 3) + i,
     ).filter((number) => number <= last);
+  }
+  setMake(make: string) {
+    if (make !== this.filters.make) this.filters.model = '';
+    this.filters.make = make;
   }
   makes() {
     return vehicleMakes(this.client.config());

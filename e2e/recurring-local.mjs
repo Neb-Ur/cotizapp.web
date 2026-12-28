@@ -584,10 +584,9 @@ async function run(mobile, scenario) {
     };
     if (scenario === "territories") {
       await page.goto(origin+"/buscar?q=farozzz");
-      await expect(page.locator(".publish-cta")).toBeVisible();
-      await expect(page.locator("#part-suggestions option").first()).toBeAttached();
-      await expect(page.getByRole("link",{name:"Solicitar un repuesto"})).toHaveAttribute("href",/wa.me.*farozzz/);
-      await page.locator(".popular-parts a").first().click();
+      await expect(page.getByRole("link",{name:"Consultar a Trovio por WhatsApp"})).toHaveAttribute("href",/wa.me.*farozzz/);
+      await page.locator('input[name="q"]').fill("Mot");
+      await page.getByRole("option",{name:"Motor",exact:true}).click();
       await expect(page.locator('input[name="q"]')).toHaveValue("Motor");
       await page.goto(origin + "/publicar-mi-negocio");
       await expect(page.locator("seller-plans")).toHaveCount(0);

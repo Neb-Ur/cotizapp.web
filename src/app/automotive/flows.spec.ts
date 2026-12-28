@@ -83,24 +83,23 @@ it('loads models on brand selection and clears the previous model when switching
   fixture.detectChanges();
   await fixture.whenStable();
   const make = fixture.nativeElement.querySelector(
-    'select[name=make]',
-  ) as HTMLSelectElement;
+    'input[name=make]',
+  ) as HTMLInputElement;
   const model = fixture.nativeElement.querySelector(
-    'select[name=model]',
-  ) as HTMLSelectElement;
+    'input[name=model]',
+  ) as HTMLInputElement;
   make.value = 'Mahindra';
-  make.dispatchEvent(new Event('change'));
+  make.dispatchEvent(new Event('input'));
   fixture.detectChanges();
   await fixture.whenStable();
   expect(model.disabled).toBe(false);
-  expect(Array.from(model.options, (o) => o.value)).toEqual([
-    '',
+  expect(fixture.componentInstance.models()).toEqual([
     'KUV100',
     'Scorpio',
   ]);
   expect(fixture.componentInstance.filters.model).toBe('');
   make.value = '';
-  make.dispatchEvent(new Event('change'));
+  make.dispatchEvent(new Event('input'));
   fixture.detectChanges();
   await fixture.whenStable();
   expect(model.disabled).toBe(true);
@@ -235,7 +234,7 @@ it('signs out directly from the home page even when navigation to the same URL w
     logout: vi.fn().mockResolvedValue(undefined),
     authError: signal(''),
   };
-  const app = { router, client, signingOut: signal(false) };
+  const app = { router, client, signingOut: signal(false), document: { defaultView: null } };
   await AppComponent.prototype.logout.call(app as any);
   expect(router.navigateByUrl).not.toHaveBeenCalled();
   expect(client.logout).toHaveBeenCalledOnce();
@@ -380,4 +379,18 @@ it('keeps usage unspecified until selected and lets a seller clear it', async ()
     select.dispatchEvent(new Event('change'));
     expect(fixture.componentInstance.usage()).toBe(usage);
   }
+});
+
+it('returns home on logout and respects cancelled navigation with unsaved work', async () => {
+  const { AppComponent } = await import('../app.component');
+  const router = {url: '/mi-negocio', navigateByUrl: vi.fn().mockResolvedValueOnce(false)};
+  const api = { logout: vi.fn(), authError: signal('') };
+  const app = {router, client: api, signingOut: signal(false), document: {defaultView: null}};
+  await AppComponent.prototype.logout.call(app as any);
+  expect(api.logout).not.toHaveBeenCalled();
+  router.navigateByUrl.mockImplementation(async (url: string) => { router.url = url; return true; });
+  await AppComponent.prototype.logout.call(app as any);
+  expect(router.url).toBe('/');
+  expect(api.logout).toHaveBeenCalledOnce();
+  expect(api.authError()).toBe('');
 });

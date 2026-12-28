@@ -18,13 +18,16 @@ let nextId = 0;
     cdkOverlayOrigin
     #origin="cdkOverlayOrigin"
   >
-    <input
+    <input #field
       [id]="id"
+      [attr.name]="inputName"
+      [attr.maxlength]="maxLength"
+      [attr.enterkeyhint]="searchField ? 'search' : null"
       role="combobox"
       [attr.aria-label]="label"
       aria-autocomplete="list"
       [attr.aria-expanded]="open"
-      [attr.aria-controls]="id + '-list'"
+      [attr.aria-controls]="open ? id + '-list' : null"
       [attr.aria-activedescendant]="
         open && active >= 0 ? id + '-' + active : null
       "
@@ -47,11 +50,18 @@ let nextId = 0;
       [cdkConnectedOverlayPositions]="positions"
       (overlayOutsideClick)="open = false"
     >
+      <div class="inventory-options">
+        @if (inputName === 'q' && value && value.trim()) {
+          <button type="button" class="exact-search" tabindex="-1"
+            (pointerdown)="$event.preventDefault()"
+            (click)="blur(); field.form?.requestSubmit()">
+            Buscar «{{ value.trim() }}»
+          </button>
+        }
       <div
         [id]="id + '-list'"
         role="listbox"
         [attr.aria-label]="label"
-        class="inventory-options"
       >
         @for (option of filtered(); track option; let i = $index) {
           <button
@@ -64,21 +74,25 @@ let nextId = 0;
             (pointerdown)="$event.preventDefault()"
             (click)="choose(option)"
           >
-            {{ labels[option] || option }}
+            {{ labelFor(option) }}
           </button>
         } @empty {
           <p>
             {{
-              allowCustom ? 'Puedes escribir una opción nueva.' : 'Sin opciones'
+              searchField ? 'Sin sugerencias. Puedes buscar lo que escribiste.' : allowCustom ? 'Puedes escribir una opción nueva.' : 'Sin opciones'
             }}
           </p>
         }
+      </div>
       </div>
     </ng-template>
   </div>`,
 })
 export class InventorySelect {
   @Input() label = '';
+  @Input() inputName: string | null = null;
+  @Input() maxLength: number | null = null;
+  @Input() searchField = false;
   @Input() value = '';
   @Input() options: string[] = [];
   @Input() labels: Record<string, string> = {};
@@ -102,8 +116,16 @@ export class InventorySelect {
       overlayY: 'top' as const,
       offsetY: 4,
     },
+    {
+      originX: 'start' as const,
+      originY: 'top' as const,
+      overlayX: 'start' as const,
+      overlayY: 'bottom' as const,
+      offsetY: -4,
+    },
   ];
   width() {
+    if (this.searchField) return this.element.nativeElement.getBoundingClientRect().width;
     return Math.max(
       220,
       this.element.nativeElement.getBoundingClientRect().width,
@@ -114,16 +136,15 @@ export class InventorySelect {
   searching = false;
   private element = inject(ElementRef);
   display() {
-    return this.labels[this.value] || this.value || '';
+    return this.labelFor(this.value || '');
+  }
+  labelFor(value: string) {
+    return Object.hasOwn(this.labels, value) ? this.labels[value] : value;
   }
   filtered() {
-    return this.searching
-      ? this.options.filter((v) =>
-          (this.labels[v] || v)
-            .toLocaleLowerCase()
-            .includes(this.value.toLocaleLowerCase()),
-        )
-      : this.options;
+    const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const query = this.searching ? normalize(this.value || '') : '';
+    return query ? this.options.filter(v => normalize(this.labelFor(v)).includes(query)) : this.options;
   }
   show() {
     if (!this.disabled) {
@@ -140,6 +161,7 @@ export class InventorySelect {
     this.active = -1;
   }
   choose(value: string) {
+    this.active = -1;
     this.value = value;
     this.valueChange.emit(value);
     this.open = false;
@@ -147,15 +169,19 @@ export class InventorySelect {
   }
   blur() {
     this.open = false;
+    this.active = -1;
   }
   key(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
+    if (event.isComposing) return;
+    if (event.key === 'Escape' && this.open) {
+      this.active = -1;
       this.open = false;
       event.stopPropagation();
     }
     if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault();
-      this.open = true;
+      if (!this.open) this.show();
+      if (!this.filtered().length) return;
       this.active = Math.max(
         0,
         Math.min(
@@ -170,8 +196,8 @@ export class InventorySelect {
       );
     }
     if (event.key === 'Enter' && this.open) {
-      event.preventDefault();
       const option = this.filtered()[this.active];
+      if (option || !this.searchField) event.preventDefault();
       if (option) this.choose(option);
       else this.open = false;
     }

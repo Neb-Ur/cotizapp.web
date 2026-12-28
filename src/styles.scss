@@ -1643,6 +1643,7 @@ select {
   pointer-events: none;
 }
 .inventory-options {
+  width: 100%;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 0.65rem;
@@ -3445,11 +3446,7 @@ form > .password-field, .auth-width .password-field { margin-bottom: 16px; }
 .password-field input { height: var(--password-height); padding-right: 54px; }
 .publish-cta{display:inline-flex;align-items:center;gap:12px;border-radius:24px;padding:10px 18px;margin-top:12px;background:#a3f1d6;color:#103e36;font-weight:750}
 .publish-cta:hover {background:white;color:#065743}
-.popular-parts,.trust-row,.trust-code {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
-.popular-parts{font-size:14px}
-.popular-parts a{padding:8px 14px;border-radius:22px;border:1px solid #c0dad4;background:white;color:#145846;white-space:nowrap}
-.popular-parts a:hover,.popular-parts .chosen{background:#12634f;color:white}
-@media(max-width:700px){.popular-parts{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.popular-parts strong{white-space:nowrap}}
+.trust-row,.trust-code {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
 .verification{overflow-wrap:anywhere}
 .verification p,.verification li{line-height:1.6}
 .trust-code{background:#e8f7f3;padding:16px;border-radius:12px}
@@ -3545,9 +3542,36 @@ input::placeholder, textarea::placeholder { color: #586b77; opacity: 1; }
 .product-detail store-seal + .detail-price { margin-top: 16px; }
 @media (min-width: 1100px) { .header-location { max-width: none; font-size: 13px; } }
 @media (max-width: 700px) {
-  .popular-parts { padding: 6px; margin: 10px -6px; }
-  .popular-parts a { min-height: 44px; }
   .search-preview { min-height: 414px; }
 }
 @media (max-width: 359px) { .search-preview { min-height: 495px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.catalog-search app-inventory-select { display: block; min-width: 0; }
+.catalog-search .inventory-select input { padding-right: 32px; text-overflow: ellipsis; }
+.catalog-search .inventory-select input:disabled { background: #f2f6f7; color: #536674; opacity: 1; }
+.inventory-options button { overflow-wrap: anywhere; }
+.inventory-options .exact-search {
+  color: #075345;
+  font-weight: 750;
+  background: #e6f5ef;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.session-notice {
+  position: fixed;
+  z-index: 1050;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 14px 20px;
+  color: white;
+  background: #075345;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #102e4140;
+  pointer-events: none;
+}
+.session-notice:empty { display: none; }

@@ -14,6 +14,8 @@ vi.mock('firebase/auth', () => ({
   indexedDBLocalPersistence: {},
   onAuthStateChanged: (_auth: unknown, notify: (user: { uid: string }) => void) => notify({ uid: 'seller' }),
   signOut: vi.fn(),
+  setPersistence: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(async () => ({user: {uid: 'seller'}})),
 }));
 
 afterEach(() => {
@@ -33,7 +35,13 @@ it('restores an idle session and keeps it until manual logout', async () => {
   await vi.advanceTimersByTimeAsync(day);
   expect(signOut).not.toHaveBeenCalled();
   expect(client.user()?.uid).toBe('seller');
+  expect(client.sessionNotice()).toBe('');
+  await client.login('seller@example.test', 'simulated', false);
+  expect(client.sessionNotice()).toBe('Iniciaste sesión.');
   await client.logout();
+  expect(client.sessionNotice()).toBe('Sesión cerrada.');
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(client.sessionNotice()).toBe('');
   expect(signOut).toHaveBeenCalledOnce();
   expect(client.user()).toBeNull();
 });

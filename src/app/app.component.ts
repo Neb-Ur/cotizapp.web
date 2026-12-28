@@ -207,6 +207,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         </nav>
       </section>
     }
+    <div class="session-notice" role="status" aria-live="polite" aria-atomic="true">{{ client.sessionNotice() }}</div>
     <main id="main" tabindex="-1" [attr.inert]="menu() ? '' : null">
       @if (client.profile()?.demo) {
         <div class="demo-notice" role="note">
@@ -452,8 +453,11 @@ export class AppComponent {
     if (this.signingOut()) return;
     this.signingOut.set(true);
     try {
-      if (this.router.url === '/' || (await this.router.navigateByUrl('/')))
-        await this.client.logout();
+      // Let the inventory guard protect unsaved edits before ending the session.
+      if (this.router.url !== '/' && !(await this.router.navigateByUrl('/', { replaceUrl: true }))) return;
+      await this.client.logout();
+      if (this.router.url !== '/') await this.router.navigateByUrl('/', { replaceUrl: true });
+      this.document.defaultView?.scrollTo(0, 0);
     } catch (error) {
       this.client.authError.set(errorText(error));
     } finally {

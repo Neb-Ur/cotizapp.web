@@ -94,3 +94,44 @@ test('password control stays centered and keyboard operable', async ({page}) => 
     await expect(input).toHaveAttribute('type', 'password');
   }
 });
+
+test('shared autocomplete accepts free text, suggestions and linked vehicle filters', async ({page}) => {
+  await page.route('**/api/auto/config', r => r.fulfill({json:{ok:true,data:{
+    makes:['Toyota','Subaru'], vehicles:[{make:'Toyota',model:'Yaris'}], suggestions:{},
+  }}}));
+  await page.goto('/');
+  await expect(page.locator('.catalog-empty')).toBeVisible();
+  await expect(page.locator('a[href*="demo-repuestos"], .popular-parts')).toHaveCount(0);
+  const q = page.getByRole('combobox',{name:'¿Qué repuesto buscas?'});
+  const make = page.getByRole('combobox',{name:'Marca del vehículo'});
+  const model = page.getByRole('combobox',{name:'Modelo',exact:true});
+  await q.fill('capo');
+  await page.getByRole('option',{name:'Capó',exact:true}).click();
+  await expect(q).toHaveValue('Capó');
+  await expect(model).toBeDisabled();
+  await make.fill('toy');
+  await expect(page.getByRole('listbox')).toHaveCount(1);
+  await make.press('ArrowDown');
+  await make.press('Enter');
+  await expect(make).toHaveValue('Toyota');
+  await model.click();
+  await page.getByRole('option',{name:'Yaris'}).click();
+  await expect(model).toHaveValue('Yaris');
+  await make.fill('');
+  await expect(model).toHaveValue('');
+  await expect(model).toBeDisabled();
+  await make.press('Escape');
+  await q.fill('OEM-XZ123');
+  await q.press('Enter');
+  await expect(page).toHaveURL(/q=OEM-XZ123/);
+  await expect(page.locator('#repuestos')).toBeFocused();
+  // Return to the search form after navigation scrolls to the results anchor.
+  await expect(page.locator('#repuestos')).toBeInViewport();
+  await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+  await expect(q).toBeInViewport();
+  await q.click();
+  await q.fill('mot');
+  await page.getByRole('button', {name:'Buscar «mot»'}).click();
+  await expect(page).toHaveURL(/q=mot&/);
+  await expect(page.locator('#repuestos')).toBeFocused();
+});
