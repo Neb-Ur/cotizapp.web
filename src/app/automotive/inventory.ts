@@ -33,7 +33,7 @@ import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
 import { BusinessLocationInput } from './business-location';
-import { remainingListings, listingLimitMessage, UpcomingAction } from './seller-plans';
+import { remainingListings, UpcomingAction } from './seller-plans';
 import { subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
 
 @Component({
@@ -247,7 +247,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
         />
       } @else if (tab === 'inventory') {
         @if (d.sellerPlan?.id === 'gratis') {
-          <p class="muted">Gratis · {{d.sellerPlan.activeCount}} de {{d.sellerPlan.activeLimit}} piezas activas · Una foto por pieza</p>
+          <p class="muted">Gratis · {{d.sellerPlan.activeCount}} de {{d.sellerPlan.activeLimit}} piezas sueltas activas · {{d.sellerPlan.donorCount || 0}} de {{d.sellerPlan.donorLimit}} autos en desarme · Las piezas vinculadas no usan cupos</p>
           <div class="actions" style="flex-wrap:wrap">
             <upcoming-action label="Ampliar cupos" />
             <upcoming-action label="Sucursales y equipo" />
@@ -327,10 +327,10 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                         reference(auto.internal_code, auto.engine)
                       }}</small>
                       <small class="mobile-column">{{
-                        donorState(auto.state)
+                        auto.overLimit ? "Oculto por límite del plan" : donorState(auto.state)
                       }}</small>
                     </th>
-                    <td class="desktop-column">{{ donorState(auto.state) }}</td>
+                    <td class="desktop-column">{{ auto.overLimit ? "Oculto por límite del plan" : donorState(auto.state) }}</td>
                     <td>
                       <button
                         type="button"
@@ -1076,7 +1076,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
             <fieldset
               [disabled]="busy() || data()?.store.status === 'suspendido'"
             >
-              <p class="muted">Para publicar, completa marca, modelo y año.</p>
+              <p class="muted">Para publicar, completa marca, modelo y año. El auto usa un cupo de autos en desarme, no de piezas sueltas.</p>
               <div class="form-grid">
                 <label
                   >Marca<app-inventory-select
@@ -1224,15 +1224,11 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
             <p role="status" class="alert success">{{ notice() }}</p>
           }
           @if (data()?.sellerPlan; as plan) {
-            <p class="muted">
-              Plan {{ plan.name }} ·
-              {{
-                plan.activeLimit === null
-                  ? 'Sin límite'
-                  : remainingListings(plan) + ' cupos'
-              }}
-              disponibles.
-            </p>
+            @if (p.donorId) {
+              <p class="muted">Esta pieza está vinculada a un auto en desarme y no consume cupos de piezas sueltas.</p>
+            } @else {
+              <p class="muted">Plan {{ plan.name }} · {{ plan.activeLimit === null ? 'Sin límite' : remainingListings(plan) + ' cupos' }} de piezas sueltas disponibles.</p>
+            }
           }
           <form (ngSubmit)="savePart()">
             <fieldset
@@ -1437,17 +1433,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           <p class="batch-intro">
             Selecciona las piezas que quieres publicar y completa sus datos.
           </p>
-          @if (data()?.sellerPlan; as plan) {
-            <p class="muted">
-              Plan {{ plan.name }} ·
-              {{
-                plan.activeLimit === null
-                  ? 'Sin límite'
-                  : remainingListings(plan) + ' cupos'
-              }}
-              disponibles.
-            </p>
-          }
+          <p class="muted">Las piezas de este auto no consumen los cupos de piezas sueltas. Publica el auto para que sus repuestos sean visibles.</p>
           <label class="batch-search"
             ><img src="/assets/icons/magnifying-glass.svg" alt="" /><input
               type="search"
@@ -2216,12 +2202,8 @@ export class InventoryPage extends AsyncPage implements OnInit {
       return;
     }
     if (publish) {
-      const plan = this.data()?.sellerPlan;
-      if (
-        plan &&
-        this.batch.filter((p) => p.available).length > remainingListings(plan)
-      ) {
-        this.error.set(listingLimitMessage(plan));
+      if (this.batchAuto.state !== 'publicado') {
+        this.error.set('Publica el auto en desarme antes de publicar sus piezas. Puedes guardarlas como borrador.');
         return;
       }
       const invalid = this.batch.find(

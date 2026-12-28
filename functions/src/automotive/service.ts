@@ -480,6 +480,17 @@ export class AutoService {
           : null,
     };
   }
+  // Only a published donor within the store's independent entitlement can expose linked parts.
+  // Stable id order preserves data and avoids hidden cars changing on edit after a downgrade.
+  publicDonorCondition() {
+    const limits = entitlementPlans.filter(p => p.donorLimit !== null)
+      .map(p => `WHEN '${p.id}' THEN ${p.donorLimit}`).join(' ');
+    return `d.state='publicado' AND (CASE (CASE WHEN (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()
+      AND s.auto_private->'subscription'->>'planId' IN ('basica','crecimiento','profesional','business')
+      THEN s.auto_private->'subscription'->>'planId' ELSE 'gratis' END) ${limits} ELSE NULL END IS NULL
+      OR (SELECT count(*) FROM findi.auto_donors visible WHERE visible.store_id=d.store_id AND visible.state='publicado' AND visible.id<=d.id)
+      <= ${SELLER_PLANS[0].donorLimit})`;
+  }
   partSelect(idsOnly = false, filter = 'true', projection?: string) {
     const benefits = entitlementPlans
       .map(
@@ -515,11 +526,12 @@ export class AutoService {
       ) loc ON true
       LEFT JOIN (
         SELECT id, row_number() OVER (PARTITION BY store_id ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id) AS feature_order,
-          row_number() OVER (PARTITION BY store_id ORDER BY confirmed_at DESC,id) AS recent_order
+          row_number() OVER (PARTITION BY store_id, (donor_id IS NULL) ORDER BY confirmed_at DESC,id) AS recent_order,
+          row_number() OVER (PARTITION BY store_id, (donor_id IS NULL) ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id) AS loose_feature_order
         FROM findi.auto_parts WHERE state='publicado' AND stock>0 AND availability='disponible'
       ) rank ON rank.id=p.id
-      WHERE ${this.eligible()} AND NOT p.globally_blocked AND (loc.locations IS NOT NULL OR (p.state='publicado' AND p.stock=0 AND EXISTS(SELECT FROM findi.auto_branches main WHERE main.store_id=p.store_id AND main.is_primary AND NOT main.suspended))) AND (rank.feature_order IS NULL OR
-        (b.active_limit IS NULL OR CASE WHEN b.feature_limit>0 THEN rank.feature_order ELSE rank.recent_order END<=b.active_limit))`;
+      WHERE ${this.eligible()} AND NOT p.globally_blocked AND (loc.locations IS NOT NULL OR (p.state='publicado' AND p.stock=0 AND EXISTS(SELECT FROM findi.auto_branches main WHERE main.store_id=p.store_id AND main.is_primary AND NOT main.suspended))) AND (p.donor_id IS NULL OR (${this.publicDonorCondition()})) AND (p.donor_id IS NOT NULL OR rank.feature_order IS NULL OR
+        (b.active_limit IS NULL OR CASE WHEN b.feature_limit>0 THEN rank.loose_feature_order ELSE rank.recent_order END<=b.active_limit))`;
   }
   async catalog(q: any = {}, measure?: { exclude: string }) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
@@ -736,7 +748,7 @@ export class AutoService {
         coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
         JOIN findi.stores s ON s.id=d.store_id
         LEFT JOIN (SELECT donor_id, count(*)::int total FROM (${this.partSelect(true)} AND loc.locations IS NOT NULL AND p.donor_id IS NOT NULL) visible GROUP BY donor_id) counts ON counts.donor_id=d.id
-        WHERE d.state='publicado' AND ${this.eligible()} ORDER BY verified DESC,d.updated_at DESC,d.id LIMIT 500`,
+        WHERE ${this.publicDonorCondition()} AND ${this.eligible()} ORDER BY verified DESC,d.updated_at DESC,d.id LIMIT 500`,
       )
     ).rows;
     const terms = normalize(q.q).split(' ').filter(Boolean);
@@ -744,6 +756,7 @@ export class AutoService {
       .filter(
         (d) =>
           (!q.storeId || d.store_id === q.storeId) &&
+          (!q.donorId || d.id === q.donorId) &&
           (!q.region || d.region === q.region) &&
           (!q.city || normalize(d.city) === normalize(q.city)) &&
           (!q.commune || d.commune === q.commune) &&
@@ -765,7 +778,7 @@ export class AutoService {
   }
   async donor(donorId: string) {
     const d = await this.one(
-      `SELECT d.*,s.*,${this.approved()} AS approved,d.id AS donor_id FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.id=$1 AND d.state='publicado' AND ${this.eligible()}`,
+      `SELECT d.*,s.*,${this.approved()} AS approved,d.id AS donor_id FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.id=$1 AND ${this.publicDonorCondition()} AND ${this.eligible()}`,
       [id(donorId)],
     );
     if (!d) problem('DONOR_NOT_FOUND', 'El auto no está publicado.', 404);
@@ -1684,12 +1697,14 @@ export class AutoService {
     const parts = (
       await this.pool.query(
         `SELECT p.*, row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible') ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id)::int AS position,
-        row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible') ORDER BY confirmed_at DESC,id)::int AS recent_position
+        row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible'), (donor_id IS NULL) ORDER BY confirmed_at DESC,id)::int AS recent_position,
+        row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible'), (donor_id IS NULL) ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id)::int AS loose_position
       FROM findi.auto_parts p WHERE store_id=$1 ORDER BY updated_at DESC,id`,
         [s.id],
       )
     ).rows;
     const plan = currentSellerPlan(s.auto_private.subscription);
+    const visibleDonors = new Set(donors.filter(d => d.state === 'publicado').map(d => d.id).sort().slice(0, plan.donorLimit ?? undefined));
     const allMedia = (
       await this.pool.query(
         'SELECT id,target_type,target_id,url,thumbnail_url FROM findi.auto_media WHERE store_id=$1 AND NOT private ORDER BY created_at,id',
@@ -1726,24 +1741,26 @@ export class AutoService {
             isActiveListing(p),
         ).length,
         available: true,
-        activeCount: parts.filter(isActiveListing).length,
+        activeCount: parts.filter(p => !p.donor_id && isActiveListing(p)).length,
+        donorCount: donors.filter(d => d.state === 'publicado').length,
+        linkedCount: parts.filter(p => p.donor_id && isActiveListing(p)).length,
       },
       subscription: publicSubscription(s.auto_private.subscription),
       catalog: s.auto_private.catalog || [],
       donors: await Promise.all(
         donors.map(async (d) => ({
           ...d,
+          overLimit: d.state === 'publicado' && !visibleDonors.has(d.id),
           media: images('auto', d.id),
         })),
       ),
       parts: await Promise.all(
         parts.map(async (p) => ({
           ...p,
-          overLimit:
-            plan.activeLimit !== null &&
-            isActiveListing(p) &&
-            (plan.featuredLimit ? p.position : p.recent_position) >
-              plan.activeLimit,
+          overLimit: p.donor_id
+            ? isActiveListing(p) && !visibleDonors.has(p.donor_id)
+            : plan.activeLimit !== null && isActiveListing(p) &&
+              (plan.featuredLimit ? p.loose_position : p.recent_position) > plan.activeLimit,
           featured:
             !!p.featured_at &&
             p.position <= plan.featuredLimit &&
@@ -1790,6 +1807,12 @@ export class AutoService {
         );
       if (!prior && Number(input.revision || 0) !== 0)
         problem('REVISION_CONFLICT', 'Recarga antes de guardar.', 409);
+      const plan = currentSellerPlan(s.auto_private.subscription);
+      if (state === 'publicado' && prior?.state !== 'publicado' && plan.donorLimit !== null) {
+        const { count } = await this.one("SELECT count(*)::int AS count FROM findi.auto_donors WHERE store_id=$1 AND state='publicado'", [s.id], c);
+        if (count >= plan.donorLimit)
+          problem('ACTIVE_DONOR_LIMIT', `Tu plan ${plan.name} permite hasta ${plan.donorLimit} autos en desarme activos. Archiva otro auto o guarda como borrador.`, 409);
+      }
       car = { ...car, ...(await this.rememberVehicle(car, c)) };
       const details = {
         version: car.version,
@@ -1854,7 +1877,7 @@ export class AutoService {
       // All inventory mutations acquire the same store row lock. Evaluate the
       // whole batch together so pauses and publications can be combined safely.
       const { count: activeBefore } = await this.one(
-        "SELECT count(*)::int AS count FROM findi.auto_parts WHERE store_id=$1 AND state='publicado' AND availability='disponible' AND stock>0",
+        "SELECT count(*)::int AS count FROM findi.auto_parts WHERE store_id=$1 AND donor_id IS NULL AND state='publicado' AND availability='disponible' AND stock>0",
         [s.id],
         c,
       );
@@ -1913,7 +1936,7 @@ export class AutoService {
         }
         if (p.donorId) {
           const donor = await this.one(
-            'SELECT make,model,year FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
+            'SELECT make,model,year,state FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
             [p.donorId, s.id],
             c,
           );
@@ -1923,6 +1946,8 @@ export class AutoService {
               'El auto pertenece a otro negocio.',
               403,
             );
+          if (p.state === 'publicado' && donor.state !== 'publicado')
+            problem('DONOR_NOT_PUBLISHED', 'Publica el auto en desarme antes de publicar sus piezas.', 409);
           p.vehicle = vehicle(donor, false);
         }
         if (p.state === 'publicado')
@@ -1937,8 +1962,8 @@ export class AutoService {
         p.details = { ...prior?.details, ...p.details };
         p.details.internalCode ||= `PZA-${p.id.slice(0, 8).toUpperCase()}`;
         activeAfter +=
-          Number(isActiveListing(p)) -
-          Number(!!prior && isActiveListing(prior));
+          Number(!p.donorId && isActiveListing(p)) -
+          Number(!!prior && !prior.donor_id && isActiveListing(prior));
         await c.query(
           `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,vehicle_make,vehicle_model,vehicle_year) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET featured_at=CASE WHEN excluded.state='publicado' AND excluded.stock>0 AND excluded.availability='disponible' THEN findi.auto_parts.featured_at END,donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,vehicle_make=$15,vehicle_model=$16,vehicle_year=$17,revision=findi.auto_parts.revision+1,confirmed_at=now(),updated_at=now()`,
           [
@@ -1992,7 +2017,7 @@ export class AutoService {
       )
         problem(
           'ACTIVE_LISTING_LIMIT',
-          `Tu plan ${sellerPlan.name} permite hasta ${sellerPlan.activeLimit} piezas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
+          `Tu plan ${sellerPlan.name} permite hasta ${sellerPlan.activeLimit} piezas sueltas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
           409,
         );
       await this.audit(a, 'save_parts', s.id, String(parts.length), c);

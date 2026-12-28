@@ -135,6 +135,7 @@ assert.deepEqual(
     p.id,
     p.monthlyClp,
     p.activeLimit,
+    p.donorLimit,
     p.photoLimit,
     p.featuredLimit,
     p.homepage,
@@ -142,7 +143,7 @@ assert.deepEqual(
     p.advancedStats,
   ]),
   [
-    ["gratis", 0, 50, 1, 0, false, 7, false],
+    ["gratis", 0, 100, 10, 1, 0, false, 7, false],
   ],
 );
 const showcase = await get("/api/auto/catalog?showcase=1");

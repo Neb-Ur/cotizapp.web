@@ -29,6 +29,7 @@ export interface SellerPlan {
   id: string;
   name: string;
   activeLimit: number | null;
+  donorLimit?: number | null;
   photoLimit?: number;
   featuredLimit?: number;
   homepage?: boolean;
@@ -41,6 +42,8 @@ export interface SellerPlan {
 }
 export interface SellerPlanUsage extends SellerPlan {
   activeCount: number;
+  donorCount?: number;
+  linkedCount?: number;
 }
 
 export function remainingListings(plan: SellerPlanUsage) {
@@ -50,7 +53,7 @@ export function remainingListings(plan: SellerPlanUsage) {
 }
 
 export function listingLimitMessage(plan: SellerPlanUsage) {
-  return `Tu plan ${plan.name} permite hasta ${plan.activeLimit} piezas activas. Pausa o marca como vendidas otras piezas, o guarda como borrador.`;
+  return `Tu plan ${plan.name} permite hasta ${plan.activeLimit} piezas sueltas activas. Pausa o marca como vendidas otras piezas, o guarda como borrador.`;
 }
 
 @Component({
@@ -236,8 +239,9 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
                   >{{
                     plan.activeLimit === null
                       ? 'Sin límite'
-                      : moneyNumber(plan.activeLimit) + ' piezas'
+                      : moneyNumber(plan.activeLimit) + ' piezas sueltas'
                   }}
+                  @if (plan.donorLimit != null) { · {{ plan.donorLimit }} autos en desarme }
                   @if (plan.id === currentPlanId) {
                     · Seleccionado
                   } @else if (!plan.available) {

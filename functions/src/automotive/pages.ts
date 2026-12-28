@@ -85,7 +85,7 @@ export function publicPages(service: AutoService) {
       ).rows;
       const donors = (
         await service.pool.query(
-          `SELECT d.id,d.store_id,d.make,d.model,d.year FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE ${service.eligible()} AND d.state='publicado' AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
+          `SELECT d.id,d.store_id,d.make,d.model,d.year FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE ${service.eligible()} AND ${service.publicDonorCondition()} AND coalesce((s.auto_profile->>'demo')::boolean,false)=false`,
         )
       ).rows;
       const urls = [

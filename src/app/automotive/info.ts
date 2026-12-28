@@ -277,8 +277,7 @@ import { AsyncPage } from './shared';
         <h2>¿Necesito pagar para verificarme?</h2>
         <p>
           No. El registro y la verificación son gratuitos. Puedes preparar
-          borradores y mantener hasta 50 piezas
-          activas con una foto por pieza y consultar estadísticas de los últimos 7 días.
+          borradores y mantener hasta 100 piezas sueltas activas y 10 autos en desarme activos. Las piezas vinculadas a esos autos no consumen el cupo de piezas sueltas. Puedes agregar una foto por pieza y consultar estadísticas de los últimos 7 días.
         </p>
         <h2 id="verificacion">¿Qué revisa Trovio?</h2>
         <p>Para otorgar el sello comprobamos el establecimiento, su ubicación, el contacto y la relación del responsable con el negocio. Confirma el estado, la compatibilidad y la entrega directamente con el vendedor.</p>

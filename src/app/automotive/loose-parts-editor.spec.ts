@@ -171,7 +171,7 @@ it('prevents a publication over the free quota but permits drafts and sold stock
     monthlyClp: 0,
     available: true,
   };
-  expect(editor.validate(true)).toContain('50 piezas activas');
+  expect(editor.validate(true)).toContain('50 piezas sueltas activas');
   expect(editor.validate(false)).toBe('');
   Object.assign(editor.rows[0], { availability: 'vendida', stock: 0 });
   expect(editor.validate(true)).toBe('');

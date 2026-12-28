@@ -97,7 +97,7 @@ export const terms = [
   ],
   [
     'Límites y búsqueda',
-    'Cada negocio dispone de hasta 50 piezas activas, una foto por pieza y estadísticas generales de siete días. Para liberar cupos puedes desactivar publicaciones sin borrar el inventario. Aplicamos tus filtros y damos prioridad a los negocios verificados en las recomendaciones. Dentro de cada grupo consideramos coincidencias y variedad de negocios. Si eliges ordenar por precio, prevalece ese orden. No se garantiza una posición ni un número de visitas.',
+    'El plan gratuito permite hasta 100 piezas sueltas activas y 10 autos en desarme activos. Las piezas vinculadas a esos autos no consumen el cupo de piezas sueltas. Incluye una foto por pieza y estadísticas generales de siete días. Para liberar cupos puedes desactivar publicaciones sin borrar el inventario. Aplicamos tus filtros y damos prioridad a los negocios verificados en las recomendaciones. Dentro de cada grupo consideramos coincidencias y variedad de negocios. Si eliges ordenar por precio, prevalece ese orden. No se garantiza una posición ni un número de visitas.',
   ],
   [
     'Reseñas, denuncias y soporte',
