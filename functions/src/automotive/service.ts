@@ -758,7 +758,7 @@ export class AutoService {
     const rows = (
       await this.pool.query(
         `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.region,s.city,s.commune,
-        ${this.approved()} AS verified,(${founderSql}) AS founder,
+        ${this.approved()} AS verified,coalesce(${founderSql},false) AS founder,
         (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
         coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
         JOIN findi.stores s ON s.id=d.store_id

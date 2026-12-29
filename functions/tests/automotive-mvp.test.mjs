@@ -2498,6 +2498,40 @@ test("independent free quotas: 100 loose pieces, 5 donors and unlimited linked l
   await service.saveDonor(a,{...extra,revision:1});
   assert.equal((await service.inventory(a)).sellerPlan.donorCount,5);
 });
+test("public badges follow independent founder and verification states on stores, pieces and donor cars", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const a = actors.vendor;
+  const car = { id: randomUUID(), make: "Toyota", model: "Yaris", year: 2014, state: "publicado" };
+  await service.saveDonor(a, car);
+  const part = piece({ donorId: car.id });
+  await service.saveParts(a, [part]);
+  async function assertBadges(founder, verified) {
+    const store = await service.store("store");
+    const catalog = await service.catalog({ storeId: "store" });
+    const donor = await service.donor(car.id);
+    for (const target of [
+      store,
+      (await service.part(part.id)).store,
+      catalog.items.find(p => p.id === part.id)?.store,
+      catalog.donors.find(d => d.id === car.id),
+      donor.store,
+      donor.parts.find(p => p.id === part.id)?.store,
+    ]) {
+      assert.ok(target, "Public item must still be visible");
+      assert.equal(target.founder, founder);
+      assert.equal(target.verified, verified);
+    }
+  }
+  await assertBadges(false, true);
+  await service.adminStore(actors.admin, "store", { founder: true, reason: "Pilot founder" });
+  await assertBadges(true, true);
+  // Losing manual verification does not remove the founder benefit or email eligibility.
+  await query("UPDATE findi.stores SET auto_email_verified_at=now(),auto_verified_at=NULL WHERE id='store'");
+  await assertBadges(true, false);
+  await service.adminStore(actors.admin, "store", { founder: false, reason: "Test revocation" });
+  await assertBadges(false, false);
+});
+
 test("founder admin grant is permanent, welcome is acknowledged, and quotas include all branches", async (t) => {
   const {service, actors, query}=await fixture(t);
   const a=actors.vendor;

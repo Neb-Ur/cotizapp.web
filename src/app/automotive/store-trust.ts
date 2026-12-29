@@ -13,30 +13,54 @@ import {
   imports: [DatePipe],
   standalone: true,
   template: `
-    <span class="verified-seal" [class.unverified]="!verified">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
+    <span class="seal-list" [class.compact]="compact">
+      @if (founder) {
+        <span class="seal founder-seal">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="8" r="5.5" />
+            <path d="m8.5 12.5-2 8 5.5-3 5.5 3-2-8" />
+          </svg>
+          <span><span class="seal-prefix">Negocio </span><span class="seal-status">fundador</span></span>
+        </span>
+      }
+      <span class="seal verified-seal" [class.unverified]="!verified">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          @if (verified) {
+            <path
+              d="M12 2 3.5 6v5c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V6Z M8 12l3 3 5-6"
+            />
+          } @else {
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v6m0 4v-.5" />
+          }
+        </svg>
         @if (verified) {
-          <path
-            d="M12 2 3.5 6v5c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V6Z M8 12l3 3 5-6"
-          />
+          <span><span class="seal-prefix">Negocio </span><span class="seal-status">verificado</span></span>
         } @else {
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v6m0 4v-.5" />
+          <span>Sin verificar</span>
         }
-      </svg>
-      {{ verified ? 'Negocio verificado' : 'Sin verificar' }}
+      </span>
     </span>
-    @if (founder) { <span class="founder-seal">Negocio fundador</span> }
     @if (verified) {
       <span class="scope">Trovio no garantiza la pieza ni la compra.
         @if (date) { Revisión: {{ date | date:'dd/MM/yyyy' }}. }
@@ -54,21 +78,70 @@ import {
         max-width: 100%;
         vertical-align: middle;
       }
-      .scope { font-size: 13px; line-height: 1.45; color: #465d69; font-weight: 500; }
-      .scope a { color: #056451; font-weight: 700; }
-      svg {
-        flex-shrink: 0;
+      .seal-list {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        max-width: 100%;
       }
-      .founder-seal { border-radius: 6px; padding: 3px 8px; background: #eaf4ff; color: #184d80; font-weight: 650; font-size: 12px; }
+      .seal {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        min-width: 0;
+        padding: 5px 10px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+      .seal > span { min-width: 0; }
+      .seal svg { flex-shrink: 0; }
+      .founder-seal {
+        background: #152b3e;
+        color: #fff;
+      }
+      .founder-seal svg { color: #ff7a00; }
+      .verified-seal {
+        background: #ddf6ef;
+        color: #075d49;
+      }
       .unverified {
         background: #fff1d6;
         color: #794209;
+      }
+      .scope { font-size: 13px; line-height: 1.45; color: #465d69; font-weight: 500; }
+      .scope a { color: #056451; font-weight: 700; }
+      @media (max-width: 760px) {
+        .compact .seal {
+          padding: 4px 6px;
+          gap: 4px;
+          font-size: 11px;
+        }
+        .compact .seal svg { width: 14px; height: 14px; }
+        /* Preserve the full label for assistive technology in small cards. */
+        .compact .seal-prefix {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+        .compact .seal-status { text-transform: capitalize; }
       }
     `,
   ],
 })
 export class StoreSeal {
   @Input() founder = false;
+  @Input() compact = false;
   @Input() date?: string;
   @Input() criteria = false;
   @Input({ required: true }) verified = false;
