@@ -402,7 +402,7 @@ import {
                     >Fotos reales de la pieza</span
                   >
                   <div class="loose-photo-grid">
-                    @for (slot of photoSlots; track slot) {
+                    @for (slot of slotsFor(row); track slot) {
                       @let photo = row.photos[slot];
                       <div class="loose-photo-slot">
                         @if (photo) {
@@ -450,8 +450,7 @@ import {
                     }
                   </div>
                   <p class="muted">
-                    Hasta {{ photoSlots.length }}
-                    {{ photoSlots.length === 1 ? 'foto' : 'fotos' }}. Puedes
+                    {{ sellerPlan?.id === 'fundador' ? 'Fotos sin límite de plan.' : 'Hasta ' + photoSlots.length + (photoSlots.length === 1 ? ' foto.' : ' fotos.') }} Puedes
                     publicar sin fotografías. Se subirán al guardar.
                   </p>
                   @if (sellerPlan?.id === 'gratis') {
@@ -581,6 +580,9 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
       (_, i) => i,
     );
   }
+  slotsFor(row: any) {
+    return this.sellerPlan?.id === 'fundador' ? Array.from({length:row.photos.length+1},(_,i)=>i) : this.photoSlots;
+  }
   maxYear = new Date().getFullYear() + 1;
   progress = signal('');
   rows: any[] = [this.newRow()];
@@ -708,7 +710,7 @@ export class LoosePartsEditor extends AsyncPage implements OnDestroy {
       file = input.files?.[0];
     input.value = '';
     if (!file || this.busy()) return;
-    if (row.photos.length >= this.photoSlots.length) {
+    if (this.sellerPlan?.id !== 'fundador' && row.photos.length >= this.photoSlots.length) {
       this.error.set('Alcanzaste el máximo de fotos por pieza de tu plan.');
       return;
     }

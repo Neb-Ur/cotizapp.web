@@ -1,3 +1,4 @@
+import { isFounder } from './seller-plans.js';
 import { verificationMail } from './resend.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { id, problem, requireFields, text } from './domain.js';
@@ -402,7 +403,7 @@ export async function photo(
         );
         gallery = gallery.filter((x) => x.kind !== kind);
       }
-      requireFields(gallery.length < 10, 'Máximo diez fotos por negocio.');
+      requireFields(isFounder(b?.auto_private) || gallery.length < 10, 'Máximo diez fotos por negocio.');
       await c.query(
         'INSERT INTO findi.store_images(id,owner_id,store_id,kind,image,thumb) VALUES($1,$2,$3,$4,$5,$6)',
         [imageId, a.uid, b?.id || null, kind, image.main, image.thumbnail],

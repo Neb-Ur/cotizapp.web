@@ -267,6 +267,7 @@ import {
               >
             }
           </div>
+          @if (plan.id === 'fundador') { <p>Plan gratuito permanente · Acceso anticipado a todas las funcionalidades.</p><a routerLink="/sucursales" class="button small">Sucursales y equipo</a> }
           <p>
             <strong
               >{{ plan.activeCount

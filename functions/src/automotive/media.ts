@@ -1,4 +1,4 @@
-import { currentSellerPlan } from './billing.js';
+import { storeSellerPlan } from './billing.js';
 import { randomUUID } from 'node:crypto';
 import { AutoService, type Actor } from './service.js';
 import { id, problem, requireFields } from './domain.js';
@@ -32,7 +32,7 @@ export class AutoMedia {
     if (s.owner_id !== a.uid) {
       if (
         s.auto_status !== 'activo' ||
-        currentSellerPlan(s.auto_private.subscription).id !== 'business' ||
+        !['business','fundador'].includes(storeSellerPlan(s.auto_private).id) ||
         !(await this.service.one(
           `SELECT 1 FROM findi.auto_parts p
        JOIN findi.auto_branches b ON b.id=p.origin_branch AND b.store_id=p.store_id JOIN findi.auto_branch_members m ON m.branch_id=b.id
@@ -129,7 +129,7 @@ export class AutoMedia {
         await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
           `${type}:${target}`,
         ]);
-        let limit = type === 'respuesta' ? 30 : 3;
+        let limit: number | null = type === 'respuesta' ? 30 : 3;
         if (type === 'pieza') {
           const store = await this.pieceStore(a, target, c);
           const part = await this.service.one(
@@ -141,7 +141,11 @@ export class AutoMedia {
             store.id === storeId && !!part,
             'La pieza ya no está disponible.',
           );
-          limit = currentSellerPlan(store.auto_private.subscription).photoLimit;
+          limit = storeSellerPlan(store.auto_private).photoLimit;
+        }
+        if (type === 'auto') {
+          const store = await this.service.owner(a,undefined,true,c);
+          if (storeSellerPlan(store.auto_private).id === 'fundador') limit = null;
         }
         await c.query('SELECT id FROM findi.users WHERE id=$1 FOR UPDATE', [
           a.uid,
@@ -177,7 +181,7 @@ export class AutoMedia {
           [type, target],
           c,
         );
-        requireFields(count.n < limit, 'Se alcanzó el máximo de fotografías.');
+        requireFields(limit === null || count.n < limit, 'Se alcanzó el máximo de fotografías.');
         if (privateImage) {
           const image = await prepareProductImage(body, contentType);
           requireFields(

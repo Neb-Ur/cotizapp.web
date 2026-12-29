@@ -30,8 +30,10 @@ export interface SellerPlan {
   name: string;
   activeLimit: number | null;
   donorLimit?: number | null;
-  photoLimit?: number;
-  featuredLimit?: number;
+  photoLimit?: number | null;
+  featuredLimit?: number | null;
+  earlyAccess?: boolean;
+  team?: boolean;
   homepage?: boolean;
   statsDays?: number;
   advancedStats?: boolean;

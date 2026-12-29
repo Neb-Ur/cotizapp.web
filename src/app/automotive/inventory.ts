@@ -183,7 +183,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           <path d="M4 10v11h16V10M3 10l2-7h14l2 7H3ZM9 21v-7h6v7" /></svg
         ><span>Perfil</span></a
       >
-      @if (data()?.sellerPlan?.id === 'business') {
+      @if (data()?.sellerPlan?.id === 'business' || data()?.sellerPlan?.id === 'fundador') {
         <a
           routerLink="/sucursales"
           aria-label="Sucursales y equipo"
@@ -246,13 +246,14 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           [reload]="reloadBusiness"
         />
       } @else if (tab === 'inventory') {
-        @if (d.sellerPlan?.id === 'gratis') {
-          <p class="muted">Gratis · {{d.sellerPlan.activeCount}} de {{d.sellerPlan.activeLimit}} piezas sueltas activas · {{d.sellerPlan.donorCount || 0}} de {{d.sellerPlan.donorLimit}} autos en desarme · Las piezas vinculadas no usan cupos</p>
+        @if (d.sellerPlan?.id === 'gratis' || d.sellerPlan?.id === 'fundador') {
+          <p class="muted">{{d.sellerPlan.name}} · {{d.sellerPlan.activeCount}} de {{d.sellerPlan.activeLimit}} piezas sueltas activas · {{d.sellerPlan.donorCount || 0}} de {{d.sellerPlan.donorLimit}} autos en desarme · Las piezas vinculadas no usan cupos</p>
+          @if (d.sellerPlan.id === 'fundador') { <p class="muted">Negocio fundador · Acceso anticipado a todas las funcionalidades.</p> } @else {
           <div class="actions" style="flex-wrap:wrap">
             <upcoming-action label="Ampliar cupos" />
             <upcoming-action label="Sucursales y equipo" />
             <upcoming-action label="Destacar en portada" />
-          </div>
+          </div> }
         }
         <div class="actions inventory-add">
           <button class="button" [disabled]="!canEdit()" (click)="openDonor()">
@@ -267,12 +268,12 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           </button>
         </div>
 
-        @if (d.sellerPlan?.featuredLimit) {
+        @if (d.sellerPlan?.featuredLimit || d.sellerPlan?.id === 'fundador') {
           <details class="merchant-tip">
             <summary>
               <strong
-                >{{ d.sellerPlan.featuredCount }} de
-                {{ d.sellerPlan.featuredLimit }} destacados</strong
+                >{{ d.sellerPlan.featuredCount }}
+                @if (d.sellerPlan.featuredLimit != null) { de {{ d.sellerPlan.featuredLimit }} } destacados</strong
               >
             </summary>
             Usa el menú ⋯ de una pieza disponible para destacarla. Los destacados
@@ -898,6 +899,24 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
         <span class="stock-no-photo" role="img" aria-label="Sin foto">—</span>
       }
     </ng-template>
+    @if (data()?.showFounderWelcome) {
+      <div class="editor-overlay">
+        <section class="editor-dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
+          role="dialog" aria-modal="true" aria-labelledby="founder-title">
+          <span class="eyebrow">Negocio fundador</span>
+          <h2 id="founder-title">¡Felicitaciones! Eres parte del plan Fundador</h2>
+          <p>Gracias por confiar en Trovio desde el comienzo. Tu plan es gratuito y permanente.</p>
+          <ul>
+            <li>200 piezas sueltas y 10 autos en desarme activos.</li>
+            <li>Piezas vinculadas a tus autos sin consumir cupos.</li>
+            <li>Acceso anticipado a todas las funcionalidades, incluidas fotos, destacados, estadísticas y sucursales.</li>
+            <li>Sello exclusivo de negocio fundador y promoción en nuestras redes.</li>
+          </ul>
+          @if (error()) { <p role="alert" class="alert error">{{error()}}</p> }
+          <button type="button" class="button full" [disabled]="busy()" (click)="acknowledgeFounder()" cdkFocusInitial>¡Excelente, comenzar!</button>
+        </section>
+      </div>
+    }
     <dialog
       #imageDialog
       class="stock-dialog stock-preview"
@@ -979,7 +998,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
             Editar pieza
           </button>
           @if (
-            data()?.sellerPlan?.featuredLimit &&
+            (data()?.sellerPlan?.featuredLimit || data()?.sellerPlan?.id === 'fundador') &&
             action.row.state === 'publicado' &&
             action.row.stock > 0 &&
             action.row.availability === 'disponible'
@@ -989,7 +1008,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
               [disabled]="
                 !canEdit() ||
                 busy() ||
-                (!action.row.featured &&
+                (!action.row.featured && data().sellerPlan.featuredLimit != null &&
                   data().sellerPlan.featuredCount >=
                     data().sellerPlan.featuredLimit)
               "
@@ -1161,7 +1180,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
               <label class="file-label"
                 >Tomar o agregar una foto real del auto
                 <small
-                  >Hasta tres · JPG, PNG, WebP o AVIF. Al seleccionar una foto
+                  >{{data()?.sellerPlan?.id === 'fundador' ? 'Sin límite de fotos del plan' : 'Hasta tres'}} · JPG, PNG, WebP o AVIF. Al seleccionar una foto
                   se guarda inmediatamente y, si el auto es nuevo, se crea como
                   borrador.</small
                 ><input
@@ -1379,7 +1398,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                   </div>
                 }
               </div>
-              @if (p.media.length > (data()?.sellerPlan?.photoLimit || 1)) {
+              @if (data()?.sellerPlan?.id !== 'fundador' && p.media.length > (data()?.sellerPlan?.photoLimit || 1)) {
                 <p>
                   Conservamos tus fotos. Solo se muestran públicamente las
                   primeras que permite tu plan.
@@ -1388,7 +1407,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
               <label class="file-label"
                 >Agregar foto real de esta unidad
                 <small
-                  >Hasta {{ data()?.sellerPlan?.photoLimit || 1 }} por pieza ·
+                  >{{data()?.sellerPlan?.id === 'fundador' ? 'Fotos sin límite de plan' : 'Hasta ' + (data()?.sellerPlan?.photoLimit || 1) + ' por pieza'}} ·
                   se puede publicar sin foto. Al seleccionar una foto se guarda
                   inmediatamente y, si la pieza es nueva, se crea como
                   borrador.</small
@@ -1396,7 +1415,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   [disabled]="
-                    p.media.length >= (data()?.sellerPlan?.photoLimit || 1)
+                    data()?.sellerPlan?.id !== 'fundador' && p.media.length >= (data()?.sellerPlan?.photoLimit || 1)
                   "
                   (change)="photo('pieza', $event)" /></label
               >
@@ -1711,7 +1730,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   billingReturn = false;
   canManageSubscription() {
     const subscription = this.data()?.subscription;
-    return subscriptionSalesEnabled || !!(subscription && (subscription.status !== 'cancelled' ||
+    return this.data()?.sellerPlan?.id === 'fundador' || subscriptionSalesEnabled || !!(subscription && (subscription.status !== 'cancelled' ||
       subscription.settlementPending || subscription.reviewRequired || this.data()?.sellerPlan?.id !== 'gratis'));
   }
   ngOnInit() {
@@ -1756,6 +1775,13 @@ export class InventoryPage extends AsyncPage implements OnInit {
           : profile,
       );
     }
+  }
+  async acknowledgeFounder() {
+    await this.task(async () => {
+      await this.client.request('/business/founder-seen','POST',{},true);
+      this.data.update(d=>({...d,showFounderWelcome:false}));
+      this.client.profile.update(p=>p ? {...p,showFounderWelcome:false} : p);
+    });
   }
   resetProfile() {
     const store = this.data().store;

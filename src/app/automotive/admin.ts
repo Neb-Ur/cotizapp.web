@@ -567,6 +567,11 @@ type Month = { key: string; label: string; amount: number; count: number };
                       >
                         {{ selected === s.id ? 'Cerrar' : 'Detalles' }}
                       </button>
+                      @if (s.business_type === 'desarmaduria' && !s.founder && s.auto_status === 'activo') {
+                        <button [disabled]="busy()" (click)="setFounder(s,true)">Asignar Fundador</button>
+                      } @else if (s.founder) {
+                        <button [disabled]="busy()" (click)="setFounder(s,false)">Retirar Fundador</button>
+                      }
                       @if (
                         s.auto_status === 'suspendido' ||
                         s.auto_status === 'pausado'
@@ -1163,6 +1168,15 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
         true,
       );
       await this.refresh();
+    });
+  }
+  async setFounder(s: any, founder: boolean) {
+    const reason = prompt(founder ? 'Asignar plan Fundador gratuito y permanente a ' + s.business_name + '. Indica el motivo.' : 'Retirar Fundador de ' + s.business_name + '. Se ocultarán los excedentes del plan Gratis, sin borrar inventario. Indica el motivo.');
+    if (!reason?.trim()) return;
+    await this.task(async()=>{
+      await this.client.request('/admin/stores/'+s.id,'PUT',{founder,reason},true);
+      await this.refresh();
+      this.notice.set(founder?'Plan Fundador asignado. El negocio recibirá su bienvenida.':'Plan Fundador retirado.');
     });
   }
   async changeStore(s: any, state: string) {

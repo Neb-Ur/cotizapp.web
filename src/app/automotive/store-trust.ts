@@ -36,6 +36,7 @@ import {
       </svg>
       {{ verified ? 'Negocio verificado' : 'Sin verificar' }}
     </span>
+    @if (founder) { <span class="founder-seal">Negocio fundador</span> }
     @if (verified) {
       <span class="scope">Trovio no garantiza la pieza ni la compra.
         @if (date) { Revisión: {{ date | date:'dd/MM/yyyy' }}. }
@@ -58,6 +59,7 @@ import {
       svg {
         flex-shrink: 0;
       }
+      .founder-seal { border-radius: 6px; padding: 3px 8px; background: #eaf4ff; color: #184d80; font-weight: 650; font-size: 12px; }
       .unverified {
         background: #fff1d6;
         color: #794209;
@@ -66,6 +68,7 @@ import {
   ],
 })
 export class StoreSeal {
+  @Input() founder = false;
   @Input() date?: string;
   @Input() criteria = false;
   @Input({ required: true }) verified = false;
@@ -82,7 +85,7 @@ export class StoreSeal {
       @if (business.branchName && business.branchName !== business.name) {
         · {{ business.branchName }}
       }
-      <div><store-seal [verified]="business.verified" /></div>
+      <div><store-seal [verified]="business.verified" [founder]="!!business.founder" /></div>
       @if (!business.verified) {
         <p class="warning">
           Trovio no ha verificado este negocio. Te recomendamos preferir

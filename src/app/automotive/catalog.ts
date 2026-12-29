@@ -337,7 +337,7 @@ import { AsyncPage, PartCard } from './shared';
                 />
               }
               <span class="pill muted">Auto donante</span>
-              <store-seal [verified]="auto.verified" />
+              <store-seal [verified]="auto.verified" [founder]="!!auto.founder" />
               <h3>{{ auto.make }} {{ auto.model }}</h3>
               <strong
                 >{{ auto.year }}

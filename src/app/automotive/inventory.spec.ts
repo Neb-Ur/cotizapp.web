@@ -221,7 +221,7 @@ it('allows publishing linked parts even when the loose quota is full', async () 
     ...data,
     sellerPlan: {
       id: 'gratis', name: 'Gratis', activeLimit: 100, activeCount: 100,
-      donorLimit: 10, donorCount: 1, linkedCount: 0, monthlyClp: 0, available: true,
+      donorLimit: 5, donorCount: 1, linkedCount: 0, monthlyClp: 0, available: true,
     },
   }));
   fixture.detectChanges();
@@ -377,4 +377,19 @@ it('keeps billing controls and checkout consent out of inventory', () => {
   page.tab = 'subscription';
   fixture.detectChanges();
   expect(panel().consent()).toBe(false);
+});
+
+
+it('shows the founder congratulations and acknowledges it only on button click', async () => {
+  page.closeEditor(false);
+  page.data.update(d=>({...d,showFounderWelcome:true,sellerPlan:{
+    id:'fundador',name:'Fundador',activeLimit:200,activeCount:0,donorLimit:10,donorCount:0,featuredLimit:null,photoLimit:null,monthlyClp:0,available:true
+  }}));
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('¡Felicitaciones! Eres parte del plan Fundador');
+  request.mockClear();
+  await page.acknowledgeFounder();
+  fixture.detectChanges();
+  expect(request).toHaveBeenCalledWith('/business/founder-seen','POST',{},true);
+  expect(fixture.nativeElement.textContent).not.toContain('¡Felicitaciones! Eres parte del plan Fundador');
 });

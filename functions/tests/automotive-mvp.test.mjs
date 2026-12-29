@@ -904,7 +904,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "gratis",
       name: "Gratis",
       activeLimit: 100,
-      donorLimit: 10,
+      donorLimit: 5,
       photoLimit: 1,
       featuredLimit: 0,
       homepage: false,
@@ -917,7 +917,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "crecimiento",
       name: "Crecimiento",
       activeLimit: 250,
-      donorLimit: null,
+      donorLimit: 25,
       photoLimit: 5,
       featuredLimit: 5,
       homepage: false,
@@ -930,7 +930,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "profesional",
       name: "Profesional",
       activeLimit: 1000,
-      donorLimit: null,
+      donorLimit: 100,
       photoLimit: 10,
       featuredLimit: 15,
       homepage: true,
@@ -2471,24 +2471,24 @@ test("free seller quota counts active listings, handles batch rollback, reactiva
   );
 });
 
-test("independent free quotas: 100 loose pieces, 10 donors and unlimited linked listings", async (t) => {
+test("independent free quotas: 100 loose pieces, 5 donors and unlimited linked listings", async (t) => {
   const { service, actors } = await fixture(t);
   const a = actors.vendor;
   const loose = Array.from({ length: 100 }, () => piece());
   await service.saveParts(a, loose);
   const car = () => ({id:randomUUID(), make:"Toyota", model:"Yaris", year:2014, state:"publicado"});
-  const donors = Array.from({length:10}, car);
+  const donors = Array.from({length:5}, car);
   for (const d of donors) await service.saveDonor(a,d);
   const extra = car();
   await assert.rejects(service.saveDonor(a,extra), {code:"ACTIVE_DONOR_LIMIT"});
   await service.saveDonor(a,{...extra,state:"borrador"});
   await assert.rejects(service.saveParts(a,[piece({donorId:extra.id})]), {code:"DONOR_NOT_PUBLISHED"});
-  const linked = Array.from({length:101}, (_,i)=>piece({donorId:donors[i%10].id}));
+  const linked = Array.from({length:101}, (_,i)=>piece({donorId:donors[i%5].id}));
   await service.saveParts(a,linked.slice(0,100));
   await service.saveParts(a,linked.slice(100));
   const usage = (await service.inventory(a)).sellerPlan;
   assert.equal(usage.activeCount,100);
-  assert.equal(usage.donorCount,10);
+  assert.equal(usage.donorCount,5);
   assert.equal(usage.linkedCount,101);
   assert.equal((await service.part(linked[0].id)).donor.id,donors[0].id);
   assert.equal((await service.part(loose[0].id)).id,loose[0].id);
@@ -2496,7 +2496,59 @@ test("independent free quotas: 100 loose pieces, 10 donors and unlimited linked 
   await assert.rejects(service.saveParts(a,[piece()]), {code:"ACTIVE_LISTING_LIMIT"});
   await service.saveDonor(a,{...donors[0],revision:1,state:"archivado",archiveParts:true});
   await service.saveDonor(a,{...extra,revision:1});
-  assert.equal((await service.inventory(a)).sellerPlan.donorCount,10);
+  assert.equal((await service.inventory(a)).sellerPlan.donorCount,5);
+});
+test("founder admin grant is permanent, welcome is acknowledged, and quotas include all branches", async (t) => {
+  const {service, actors, query}=await fixture(t);
+  const a=actors.vendor;
+  const {branches}=await import("../lib/automotive/branches.js");
+  const run=(action,data={})=>branches(service,a,action,{storeId:"store",...data});
+  await assert.rejects(service.adminStore(a,"store",{founder:true,reason:"test"}),{code:"ADMIN_REQUIRED"});
+  await service.adminStore(actors.admin,"store",{founder:true,reason:"Pilot founder"});
+  let inv=await service.inventory(a);
+  assert.equal(inv.sellerPlan.id,"fundador");
+  assert.equal(inv.sellerPlan.monthlyClp,0);
+  assert.equal(inv.sellerPlan.activeLimit,200);
+  assert.equal(inv.sellerPlan.donorLimit,10);
+  assert.equal(inv.sellerPlan.photoLimit,null);
+  assert.equal(inv.sellerPlan.featuredLimit,null);
+  assert.equal(inv.showFounderWelcome,true);
+  assert.equal((await service.account(a)).showFounderWelcome,true);
+  await service.acknowledgeFounder(a);
+  await service.adminStore(actors.admin,"store",{founder:true,reason:"Repeated grant"});
+  assert.equal((await service.inventory(a)).showFounderWelcome,false);
+  assert.equal((await service.store("store")).founder,true);
+  assert.equal((await service.adminOverview(actors.admin)).stores.find(s=>s.id==="store").billing.amount,0);
+  assert.equal((await service.statistics(a)).days,365);
+  assert.ok((await run("list")).length);
+  const local=await run("create",{name:"Quilicura",commune:"Quilicura",city:"Quilicura",phone:"56912345678"});
+  const loose=Array.from({length:200},()=>piece());
+  await service.saveParts(a,loose.slice(0,100));
+  await service.saveParts(a,loose.slice(100,199));
+  const localPiece=piece({name:"Local"});
+  await run("piece",{branchId:local.id,piece:localPiece});
+  assert.equal((await service.part(localPiece.id)).store.founder,true);
+  await assert.rejects(run("piece",{branchId:local.id,piece:piece()}),{code:"ACTIVE_LISTING_LIMIT"});
+  await assert.rejects(service.saveParts(a,[piece()]),{code:"ACTIVE_LISTING_LIMIT"});
+  const cars=Array.from({length:10},()=>({id:randomUUID(),make:"Toyota",model:"Yaris",year:2014,state:"publicado"}));
+  for(const car of cars) await service.saveDonor(a,car);
+  await assert.rejects(service.saveDonor(a,{...cars[0],id:randomUUID()}),{code:"ACTIVE_DONOR_LIMIT"});
+  const linked=piece({donorId:cars[9].id});
+  await service.saveParts(a,[linked]);
+  await service.featurePart(a,linked.id,true);
+  assert.equal((await service.part(linked.id)).featured,true);
+  inv=await service.inventory(a);
+  assert.equal(inv.sellerPlan.activeCount,200);
+  assert.equal(inv.sellerPlan.linkedCount,1);
+  assert.equal(inv.sellerPlan.donorCount,10);
+  await service.adminStore(actors.admin,"store",{founder:false,reason:"Test revocation"});
+  inv=await service.inventory(a);
+  assert.equal(inv.sellerPlan.id,"gratis");
+  assert.equal(inv.donors.length,10);
+  assert.equal(inv.donors.filter(d=>d.overLimit).length,5);
+  assert.equal(inv.parts.length,201);
+  assert.equal('founder' in (await service.store("store")),true);
+  assert.equal((await service.store("store")).founder,false);
 });
 test("existing over-quota inventory stays intact and registration cannot activate paid plans", async (t) => {
   const { service, actors, query } = await fixture(t);
