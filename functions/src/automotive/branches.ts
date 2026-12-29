@@ -49,8 +49,10 @@ export async function branches(
   )
     return denied();
   if (!a.verified) return denied();
-  if (!service.branchSignupsEnabled && ['create','invite','accept'].includes(action))
-    return problem('BRANCH_COMING_SOON', 'Las nuevas sucursales e invitaciones estarán disponibles próximamente.', 403);
+  if (!service.branchManagementEnabled) {
+    if (action === 'contexts') return [];
+    return problem('BRANCH_COMING_SOON', 'Sucursales y equipos estarán disponibles próximamente.', 403);
+  }
   let quota: {store: string; before: number; limit: number} | undefined;
   const perform = async (c: Connection) => {
     const rows = async (sql: string, ...args: any[]) =>

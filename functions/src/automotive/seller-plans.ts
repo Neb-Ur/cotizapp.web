@@ -1,4 +1,4 @@
-export const branchSignupsEnabled = false;
+export const branchManagementEnabled = false;
 export const subscriptionSalesEnabled = false;
 export const SELLER_PLANS = [
   {

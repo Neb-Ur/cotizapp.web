@@ -31,6 +31,7 @@ export class AutoMedia {
       );
     if (s.owner_id !== a.uid) {
       if (
+        !this.service.branchManagementEnabled ||
         s.auto_status !== 'activo' ||
         storeSellerPlan(s.auto_private).branchLimit <= 1 ||
         !(await this.service.one(

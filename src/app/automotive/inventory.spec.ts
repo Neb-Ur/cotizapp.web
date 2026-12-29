@@ -405,6 +405,8 @@ it('keeps both branch actions disabled even with unused founder capacity', () =>
       page.tab = label === 'Agregar sucursal' ? 'branches' : 'team';
       fixture.detectChanges();
       const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('upcoming-action button'));
+      expect(fixture.nativeElement.querySelectorAll('.upcoming-tab:disabled').length).toBe(2);
+      expect(fixture.nativeElement.querySelector('a[href*="/sucursales"]')).toBeNull();
       const button = buttons.find(b => b.textContent?.includes(label));
       expect(button?.disabled).toBe(true);
       expect(button?.textContent).toContain('Próximamente');

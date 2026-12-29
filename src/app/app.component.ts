@@ -1,3 +1,4 @@
+import { branchManagementEnabled } from '../../functions/src/automotive/seller-plans';
 import { catalogOpening, descriptions } from '../../functions/src/automotive/public-meta';
 import { analyticsVersion } from './automotive/traffic-pages';
 import { PagePlaceholder } from './automotive/page-placeholder';
@@ -94,7 +95,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         @if (client.profile()?.store) {
           <a routerLink="/mi-negocio">Mi negocio</a>
         }
-        @if (client.profile()?.contexts?.length) {
+        @if (branchManagementEnabled && client.profile()?.contexts?.length) {
           <a routerLink="/sucursales">Sucursales</a>
         }
         @if (client.profile()?.admin) {
@@ -319,6 +320,7 @@ import { RequestFeedback } from './automotive/request-feedback';
   `,
 })
 export class AppComponent {
+  readonly branchManagementEnabled = branchManagementEnabled;
   client = inject(AutoClient);
   router = inject(Router);
   meta = inject(Meta);

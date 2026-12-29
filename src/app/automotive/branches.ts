@@ -1,4 +1,4 @@
-import { branchSignupsEnabled } from '../../../functions/src/automotive/seller-plans';
+import { branchManagementEnabled } from '../../../functions/src/automotive/seller-plans';
 import { UpcomingAction } from './seller-plans';
 import { PieceUsage } from './piece-usage';
 import { TerritoryFields } from './territory-fields';
@@ -486,7 +486,7 @@ import { AutoClient } from './client';
 })
 export class BranchPage {
   showTeam = typeof window !== "undefined" && new URLSearchParams(location.search).get("seccion") === "team";
-  readonly signups = branchSignupsEnabled;
+  readonly signups = branchManagementEnabled;
   client = inject(AutoClient);
   draft: any;
   edit(p: any) {

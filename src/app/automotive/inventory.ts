@@ -35,7 +35,7 @@ import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
 import { BusinessLocationInput } from './business-location';
 import { remainingListings, UpcomingAction } from './seller-plans';
-import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
+import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
 
 @Component({
   selector: 'business-account',
@@ -166,8 +166,13 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
         ><span>Suscripción</span></a
       >
       }
+      @if (branchManagementEnabled) {
       <a routerLink="/mi-negocio" [queryParams]="{tab:'branches'}" [class.active]="tab === 'branches'" [attr.aria-current]="tab === 'branches' ? 'page' : null"><span>Mis sucursales</span></a>
       <a routerLink="/mi-negocio" [queryParams]="{tab:'team'}" [class.active]="tab === 'team'" [attr.aria-current]="tab === 'team' ? 'page' : null"><span>Mis cuentas</span></a>
+      } @else {
+        <button type="button" class="upcoming-tab" disabled>Sucursales<small>Próximamente</small></button>
+        <button type="button" class="upcoming-tab" disabled>Equipo<small>Próximamente</small></button>
+      }
     </nav>
     }
     @if (error()) {
@@ -213,7 +218,10 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
         />
       } @else if (tab === 'branches' || tab === 'team') {
         <section class="panel management">
-          @if (tab === 'branches') {
+          @if (!branchManagementEnabled) {
+            <h2>{{tab === 'team' ? 'Equipo' : 'Sucursales'}}</h2>
+            <p>Próximamente podrás gestionar locales y asignar personas a cada sucursal.</p>
+          } @else if (tab === 'branches') {
             <h2>Mis sucursales</h2>
             <p>{{d.sellerPlan?.branchLimit || 1}} {{d.sellerPlan?.branchLimit > 1 ? 'locales incluidos' : 'local incluido'}} · Cada pieza ocupa un solo cupo entre todas las sucursales. El stock se registra por local.</p>
             <strong>{{d.store.name}}</strong><p>{{d.store.commune}} · {{d.store.city}}</p>
@@ -222,10 +230,10 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
             <p>Administras todas las sucursales de este negocio. Cada sede contempla una persona adicional con acceso asignado.</p>
             <strong>Administrador</strong><p>{{d.store.email}}</p>
           }
-          @if (d.sellerPlan?.branchLimit > 1) {
+          @if (branchManagementEnabled && d.sellerPlan?.branchLimit > 1) {
             <a class="button" routerLink="/sucursales" [queryParams]="{seccion:tab}">{{tab === 'team' ? 'Gestionar equipo' : 'Gestionar sucursales'}}</a>
           }
-          @if (!signups || !(d.sellerPlan?.branchLimit > 1)) {
+          @if (!branchManagementEnabled || !(d.sellerPlan?.branchLimit > 1)) {
             <upcoming-action [label]="tab === 'team' ? 'Agregar persona por sucursal' : 'Agregar sucursal'" />
           }
         </section>
@@ -898,7 +906,7 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
           <ul>
             <li>200 piezas sueltas y 10 autos en desarme activos.</li>
             <li>Piezas vinculadas a tus autos sin consumir cupos.</li>
-            <li>Acceso anticipado a todas las funcionalidades, incluidas fotos, destacados, estadísticas y sucursales.</li>
+            <li>Sucursales y equipos estarán disponibles próximamente.</li>
             <li>Sello exclusivo de negocio fundador y promoción en nuestras redes.</li>
           </ul>
           @if (error()) { <p role="alert" class="alert error">{{error()}}</p> }
@@ -1635,7 +1643,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   remainingListings = remainingListings;
   private savedEditor = '';
   @Input() account = false;
-  readonly signups = branchSignupsEnabled;
+  readonly branchManagementEnabled = branchManagementEnabled;
   photoLimit(auto = false) {
     const plan = this.data()?.sellerPlan;
     return plan?.id === 'fundador' ? Infinity : auto ? 3 : plan?.photoLimit ?? 1;

@@ -35,7 +35,7 @@ import {
   effectiveAvailability,
   normalize,
 } from './domain.js';
-import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled, branchSignupsEnabled as defaultBranchSignups, isFounder, founderSql, storePlanSql, anyActiveOfferSql } from './seller-plans.js';
+import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled, branchManagementEnabled as defaultBranchManagement, isFounder, founderSql, storePlanSql, anyActiveOfferSql } from './seller-plans.js';
 import {
   MercadoPagoBilling,
   currentSellerPlan,
@@ -71,7 +71,7 @@ export class AutoService {
     public pool: pg.Pool,
     public billing?: MercadoPagoBilling,
     readonly salesEnabled = subscriptionSalesEnabled,
-    readonly branchSignupsEnabled = defaultBranchSignups,
+    readonly branchManagementEnabled = defaultBranchManagement,
   ) {}
   async tx<T>(fn: (c: Connection) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
@@ -1914,6 +1914,8 @@ export class AutoService {
     );
     const seen = new Set();
     const parts = inputs.map((p) => {
+      if (!this.branchManagementEnabled && p?.offers !== undefined)
+        problem('BRANCH_COMING_SOON', 'Sucursales y equipos estarán disponibles próximamente.', 403);
       const parsed = partInput(p);
       if (requireComplete)
         requireFields(
@@ -2658,6 +2660,7 @@ export class AutoService {
         }
         return {
           ...store,
+          ...(!this.branchManagementEnabled ? {branches: [], member_count: undefined} : {}),
           ...reviewFor(store),
           founder: isFounder(store.auto_private),
           billing: {
@@ -2712,6 +2715,8 @@ export class AutoService {
         await this.audit(a,input.founder?'grant_founder':'revoke_founder',s.id,input.reason,c);
         return {saved:true};
       }
+      if (!this.branchManagementEnabled && input.branchId)
+        problem('BRANCH_COMING_SOON', 'Sucursales y equipos estarán disponibles próximamente.', 403);
       if (input.branchId) {
         requireFields(
           typeof input.suspended === 'boolean' && text(input.reason, 600),

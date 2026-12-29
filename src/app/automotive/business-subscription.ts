@@ -267,10 +267,8 @@ import {
               >
             }
           </div>
-          @if (plan.branchLimit) {
-            <p>{{ plan.branchLimit }} {{ plan.branchLimit === 1 ? 'sucursal incluida' : 'sucursales incluidas' }} · Una persona por sede además del administrador. Altas próximamente.</p>
-          }
-          @if (plan.id === 'fundador') { <p>Plan gratuito permanente · Acceso anticipado a todas las funcionalidades.</p><a routerLink="/sucursales" class="button small">Sucursales y equipo</a> }
+          <p>Sucursales y equipos · Próximamente</p>
+          @if (plan.id === 'fundador') { <p>Plan gratuito permanente.</p> }
           <p>
             <strong
               >{{ plan.activeCount
@@ -463,14 +461,9 @@ import {
                     }
                   </summary>
                   <p>
-                    Piezas sin límite, hasta 10 sucursales, gestión de equipo y
-                    365 días de estadísticas.
+                    Piezas sin límite y 365 días de estadísticas.
                   </p>
-                  @if (plan.id === 'business') {
-                    <a class="button small" routerLink="/sucursales"
-                      >Sucursales y equipo</a
-                    >
-                  } @else {
+                  @if (plan.id !== 'business') {
                     @if (!d.store?.verified) {
                       <p>Puedes publicar sin sello.</p>
                     }

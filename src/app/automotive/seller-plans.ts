@@ -244,7 +244,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
                       ? 'Sin límite'
                       : moneyNumber(plan.activeLimit) + ' piezas sueltas'
                   }}
-                  @if (plan.branchLimit) { · {{ plan.branchLimit }} {{ plan.branchLimit === 1 ? 'sucursal' : 'sucursales' }} }
+                  · Sucursales y equipos próximamente
                   @if (plan.donorLimit != null) { · {{ plan.donorLimit }} autos en desarme }
                   @if (plan.id === currentPlanId) {
                     · Seleccionado

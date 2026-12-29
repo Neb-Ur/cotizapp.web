@@ -5353,9 +5353,13 @@ test("Shared branches: production gates, reservation, local stock and one listin
   const { service, actors } = await fixture(t);
   const { branches } = await import("../lib/automotive/branches.js");
   const closed = new AutoService(service.pool);
-  for (const action of ["create", "invite", "accept"])
+  for (const action of ["create", "invite", "accept", "list", "members", "stock", "metrics", "revoke", "cancel", "edit", "role", "piece", "offers", "movement"])
     await assert.rejects(branches(closed, actors.vendor, action, {storeId:"store"}), {code:"BRANCH_COMING_SOON"});
   await service.adminStore(actors.admin,"store",{founder:true, reason:"Local test"});
+  assert.deepEqual((await closed.account(actors.vendor)).contexts, []);
+  assert.ok(await closed.inventory(actors.vendor));
+  await assert.rejects(closed.saveParts(actors.vendor,[{...piece(),offers:[]}]),{code:"BRANCH_COMING_SOON"});
+  await assert.rejects(closed.adminStore(actors.admin,"store",{branchId:randomUUID(),suspended:true,reason:"Local test"}),{code:"BRANCH_COMING_SOON"});
   const run = (action, body={}, actor=actors.vendor) =>
     branches(service, actor, action, {storeId:"store", ...body});
   const [main] = await run("list");

@@ -1,3 +1,4 @@
+import { branchManagementEnabled } from '../../functions/src/automotive/seller-plans';
 import { inject } from '@angular/core';
 import { Routes, Router, CanActivateFn } from '@angular/router';
 import { AutoClient } from './automotive/client';
@@ -75,6 +76,10 @@ export const routes: Routes = [
     path: 'sucursales',
     canActivate: [
       (route) => {
+        if (!branchManagementEnabled) {
+          if (typeof window !== 'undefined') sessionStorage.removeItem('trovio.invite');
+          return inject(Router).parseUrl('/cuenta');
+        }
         if (
           typeof window !== 'undefined' &&
           route.fragment &&
