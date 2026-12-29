@@ -57,6 +57,15 @@ import { errorText, slug } from './client';
         {{ part.vehicle?.make }} {{ part.vehicle?.model }}
         {{ part.vehicle?.year }}
       </p>
+      @if (compact) {
+        @if (part.donor; as car) {
+          <a class="part-origin" [routerLink]="['/autos', car.id, slug(car.make + ' ' + car.model + ' ' + car.year)]">
+            Ver auto en desarme →
+          </a>
+        } @else {
+          <span class="loose-label">Pieza suelta</span>
+        }
+      }
       @if (!compact && part.details?.description) {
         <p class="part-description">{{ part.details.description }}</p>
       }

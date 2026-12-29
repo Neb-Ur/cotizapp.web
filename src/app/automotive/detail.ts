@@ -172,7 +172,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                     [routerLink]="[
                       '/autos',
                       value.donor.id,
-                      slug(value.donor.make + ' ' + value.donor.model),
+                      slug(value.donor.make + ' ' + value.donor.model + ' ' + value.donor.year),
                     ]"
                     >{{ value.donor.make }} {{ value.donor.model }}
                     {{ value.donor.year }}</a
@@ -264,7 +264,7 @@ import { A11yModule } from '@angular/cdk/a11y';
           </div>
         }
       } @else if (kind === 'autos') {
-        <span class="eyebrow">Auto donante · Piezas por consultar</span>
+        <span class="eyebrow">Auto en desarme</span>
         <h1>{{ value.make }} {{ value.model }} {{ value.year }}</h1>
         <store-seal [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" />
         <p>
@@ -277,17 +277,19 @@ import { A11yModule } from '@angular/cdk/a11y';
           }
         </div>
         <p>{{ value.details.notes }}</p>
-        <h2 class="space-top">Piezas publicadas</h2>
-        <a [routerLink]="['/buscar']" [queryParams]="{ donorId: value.id }"
-          >Ver todas las piezas publicadas de este auto →</a
-        >
+        <h2 class="space-top">Piezas de este auto</h2>
+        @if (value.parts.length) {
+          <p>Confirma con el negocio la disponibilidad y compatibilidad de cada pieza.</p>
+          <a class="text-link" routerLink="/buscar" [queryParams]="{ donorId: value.id }">
+            {{ value.hasMoreParts ? 'Ver todas las piezas de este auto' : 'Buscar dentro de este auto' }} →
+          </a>
+        }
         <div class="card-grid">
           @for (part of value.parts; track part.id) {
             <auto-part-card [part]="part" />
           } @empty {
             <p>
-              El negocio aún no ha cargado sus piezas. Puedes consultar las que
-              necesitas.
+              No hay piezas publicadas para este auto. Consulta al negocio por la que necesitas.
             </p>
           }
         </div>

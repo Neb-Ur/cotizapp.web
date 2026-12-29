@@ -186,8 +186,16 @@ export function publicPages(service: AutoService) {
           title = 'Busca repuestos para tu auto';
         } else schema = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Trovio', url: SITE + '/' };
         body = catalogOpening + `<div class="container section"><a href="/buscar">Buscar repuestos</a> · <a href="/negocios">Ver negocios</a>`;
-        const catalog = await service.catalog({});
-        body += `<ul>${catalog.items.filter((p) => !p.store.demo && !placeholderLabel(p.store.name) && !placeholderLabel(p.name)).map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul></div>`;
+        const catalog = await service.catalog(req.path === '/' ? {} : req.query);
+        body += `<ul>${catalog.items.filter((p) => !p.store.demo && !placeholderLabel(p.store.name) && !placeholderLabel(p.name)).map((p: any) => `<li><a href="/piezas/${p.id}/${slug(p.name)}">${escape(p.name)}</a> — ${escape(p.store.name)}</li>`).join('')}</ul>`;
+        const cars = catalog.donors.filter(d => !d.demo && !placeholderLabel(d.business_name));
+        if (cars.length && !req.query.donorId) {
+          body += '<h2>Autos en desarme</h2><ul>' + cars.map(d => {
+            const label = `${d.make} ${d.model} ${d.year}`;
+            return `<li><a href="/autos/${escape(d.id)}/${slug(label)}">${escape(label)}</a> — ${escape(d.business_name)}</li>`;
+          }).join('') + '</ul>';
+        }
+        body += '</div>';
       } else if (req.path === '/negocios') {
         const stores = await service.stores();
         title = 'Tiendas de repuestos y desarmadurías en Chile';

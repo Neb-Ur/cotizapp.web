@@ -3573,3 +3573,43 @@ input::placeholder, textarea::placeholder { color: #586b77; opacity: 1; }
   pointer-events: none;
 }
 .session-notice:empty { display: none; }
+
+.catalog-car {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #96bdb7;
+  background: #f2fbf8;
+}
+.car-photo {
+  position: relative;
+  aspect-ratio: 1.45;
+  display: grid;
+  place-items: center;
+  background: #d8ece9;
+}
+.car-photo img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.car-photo .car-icon { width: 32%; height: 32%; object-fit: contain; }
+.car-photo span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: #0b3847;
+  color: white;
+  font-size: 11px;
+  font-weight: 750;
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.car-body { display: grid; gap: 9px; padding: 14px; }
+.catalog-car h3 { font-size: 17px; line-height: 1.25; margin: 0; }
+.catalog-car p { color: #465d69; margin: 0; }
+.car-body strong, .car-action { color: #075345; font-size: 14px; }
+.car-action { font-weight: 750; text-decoration: underline; }
+.part-origin, .loose-label { color: #075345; font-size: 13px; font-weight: 700; margin-top: 6px; }
+.loose-label { color: #465d69; }
+@media (max-width: 700px) {
+  .car-body { padding: 10px 9px; gap: 7px; }
+  .catalog-car h3 { font-size: 15px; }
+}

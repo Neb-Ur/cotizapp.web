@@ -5,7 +5,7 @@ import { analyticsVersion } from './traffic-pages';
 import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
 import { TerritoryFields } from './territory-fields';
 import { vehicleMakes, vehicleModels } from './piece-fields';
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -134,12 +134,12 @@ import { AsyncPage, PartCard } from './shared';
         </div>
       </section>
     }
-    @if (items().length || !showcase().length || hasMore()) {
+    @if (resultsGrid().length || !showcase().length || hasMore()) {
       <section class="container section catalog-results" id="repuestos" tabindex="-1" aria-labelledby="results-title">
         <div class="section-heading">
           <div>
             <span class="eyebrow">Contacto directo con negocios</span>
-            <h2 id="results-title">{{ applied.length ? 'Resultados de búsqueda' : 'Repuestos publicados' }}</h2>
+            <h2 id="results-title">{{ applied.length ? 'Resultados de búsqueda' : 'Repuestos y autos en desarme' }}</h2>
           </div>
           <a routerLink="/negocios">Ver negocios →</a>
         </div>
@@ -153,8 +153,11 @@ import { AsyncPage, PartCard } from './shared';
           </div>
         }
         <p role="status" class="muted result-summary">
-          @if (!busy() && !error() && items().length) {
-            {{ items().length }} {{ items().length === 1 ? 'pieza en esta página' : 'piezas en esta página' }}
+          @if (!busy() && !error() && resultsGrid().length) {
+            @if (items().length) { {{ items().length }} {{ items().length === 1 ? 'pieza' : 'piezas' }} }
+            @if (items().length && donors().length) { · }
+            @if (donors().length) { {{ donors().length }} {{ donors().length === 1 ? 'auto en desarme' : 'autos en desarme' }} }
+            en esta página
           }
         </p>
         @if (error()) {
@@ -178,7 +181,7 @@ import { AsyncPage, PartCard } from './shared';
               }
             </div>
           </div>
-        } @else if (!items().length && !showcase().length) {
+        } @else if (!resultsGrid().length && !showcase().length) {
           <div class="empty catalog-empty">
             <div role="status">
               @if (page > 1) {
@@ -236,8 +239,31 @@ import { AsyncPage, PartCard } from './shared';
             </p>
           </details>
           <div class="card-grid catalog-grid">
-            @for (part of items(); track part.id) {
-              <auto-part-card [part]="part" [compact]="true" />
+            @for (entry of resultsGrid(); track entry.key) {
+              @if (entry.car; as auto) {
+                <a class="donor-card catalog-car"
+                  [routerLink]="['/autos', auto.id, slug(auto.make + ' ' + auto.model + ' ' + auto.year)]">
+                  <div class="car-photo">
+                    @if (auto.thumbnail_url) {
+                      <img [src]="auto.thumbnail_url" alt="" loading="lazy" />
+                    } @else {
+                      <img src="/assets/icons/car.svg" class="car-icon" alt="" />
+                    }
+                    <span>En desarme</span>
+                  </div>
+                  <div class="car-body">
+                    @if (auto.demo) { <span class="pill demo-label">DEMO · Auto de ejemplo</span> }
+                    <h3>{{ auto.make }} {{ auto.model }} {{ auto.year }}</h3>
+                    @if (auto.engine) { <p>{{ auto.engine }}</p> }
+                    <strong>{{ auto.part_count }} {{ auto.part_count === 1 ? 'pieza publicada' : 'piezas publicadas' }}</strong>
+                    <p>{{ auto.business_name }} · {{ auto.commune }}</p>
+                    <store-seal [verified]="auto.verified" [founder]="!!auto.founder" [compact]="true" />
+                    <span class="car-action">{{ auto.part_count ? 'Ver piezas' : 'Consultar al negocio' }} →</span>
+                  </div>
+                </a>
+              } @else {
+                <auto-part-card [part]="entry.part" [compact]="true" />
+              }
             }
           </div>
           @if (page > 1 || hasMore()) {
@@ -269,59 +295,6 @@ import { AsyncPage, PartCard } from './shared';
         }
       </section>
     }
-    @if (
-      (filters.q || filters.make || filters.model || filters.donorId) &&
-      donors().length &&
-      !filters.condition &&
-      !filters.minPrice &&
-      !filters.maxPrice
-    ) {
-      <section class="container section">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">Más piezas por consultar</span>
-            <h2>Autos donantes</h2>
-            <p>Consulta por piezas que aún no aparecen en el catálogo.</p>
-          </div>
-        </div>
-        <div class="card-grid">
-          @for (auto of donors(); track auto.id) {
-            <a
-              class="donor-card"
-              [routerLink]="[
-                '/autos',
-                auto.id,
-                slug(auto.make + ' ' + auto.model + ' ' + auto.year),
-              ]"
-            >
-              @if (auto.thumbnail_url) {
-                <img
-                  class="donor-photo"
-                  [src]="auto.thumbnail_url"
-                  [alt]="'Auto donante ' + auto.make + ' ' + auto.model"
-                  loading="lazy"
-                />
-              }
-              <span class="pill muted">Auto donante</span>
-              <store-seal [verified]="auto.verified" [founder]="!!auto.founder" [compact]="true" />
-              <h3>{{ auto.make }} {{ auto.model }}</h3>
-              <strong
-                >{{ auto.year }}
-                <span class="muted">{{ auto.engine }}</span></strong
-              >
-              <p>
-                {{ auto.business_name }} · {{ auto.commune }} ·
-                {{ auto.city }} · {{ auto.region }}
-              </p>
-              <span
-                >{{ auto.part_count }} piezas publicadas · Consultar otras
-                →</span
-              ></a
-            >
-          }
-        </div>
-      </section>
-    }
     <section class="container callout">
       <div>
         <h2>¿Tienes una desarmaduría o repuestera?</h2>
@@ -341,6 +314,21 @@ export class CatalogPage extends AsyncPage implements OnInit {
   items = signal<any[]>([]);
   showcase = signal<any[]>([]);
   donors = signal<any[]>([]);
+  // Preserve part ranking and insert each source car once, next to its first hit.
+  readonly resultsGrid = computed(() => {
+    const cars = new Map(this.donors().map(car => [car.id, car]));
+    const grid: { key: string; part?: any; car?: any }[] = [];
+    for (const part of this.items()) {
+      grid.push({ key: 'part-' + part.id, part });
+      const car = cars.get(part.donor?.id);
+      if (car) {
+        grid.push({ key: 'car-' + car.id, car });
+        cars.delete(car.id);
+      }
+    }
+    for (const car of cars.values()) grid.push({ key: 'car-' + car.id, car });
+    return grid;
+  });
   hasMore = signal(false);
   page = 1;
   private rotation = '';
@@ -563,7 +551,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
           (p: any) => !highlights.some((h: any) => h.id === p.id),
         ),
       );
-      this.donors.set(result.donors);
+      this.donors.set(query.has('donorId') ? [] : result.donors ?? []);
       this.hasMore.set(result.hasMore);
       this.client.event('search');
     } catch (error) {

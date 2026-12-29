@@ -580,7 +580,7 @@ export class AutoService {
     }
     const normalizeSql = (v: string) => `findi.auto_normalize(${v})`;
     const combined = normalizeSql(
-      "concat_ws(' ',p.name,p.part_number,p.details->>'description',p.vehicle_make,p.vehicle_model,p.vehicle_year)",
+      "concat_ws(' ',p.name,p.part_number,p.details->>'description',p.vehicle_make,p.vehicle_model,p.vehicle_year,d.engine)",
     );
     const terms = normalize(q.q)
       .replace(/farol/g, 'foco')
@@ -652,7 +652,7 @@ export class AutoService {
         ? `lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=${bind(code)}`
         : 'false';
       const fields = normalizeSql(
-        "concat_ws(' ',p.name,p.part_number,p.vehicle_make,p.vehicle_model,p.vehicle_year)",
+        "concat_ws(' ',p.name,p.part_number,p.vehicle_make,p.vehicle_model,p.vehicle_year,d.engine)",
       );
       const direct =
         terms
@@ -723,7 +723,11 @@ export class AutoService {
         })),
       ),
     );
-    const donors = await this.donors(q, modelAliases);
+    // Only attach cars from offers that survived every filter on this page.
+    const linked = [...new Set<string>(parts.flatMap(p => p.donor ? [p.donor.id] : []))];
+    const { donors, moreCars } = q.donorId
+      ? { donors: [], moreCars: false }
+      : await this.donorPage(q, modelAliases, linked, offset);
     if (measure && parts.length) {
       const records = parts
         .map((p, i) => ({
@@ -746,44 +750,68 @@ export class AutoService {
     }
     return {
       items: parts,
-      hasMore: more || rows.length > 24,
+      hasMore: moreCars || more || rows.length > 24,
       page,
       donors,
       rotation,
     };
   }
-  async donors(q: any = {}, resolvedModelAliases?: string[]) {
-    const modelAliases =
-      resolvedModelAliases ??
-      (q.model ? await this.vehicleModelAliases(q.make, q.model) : []);
-    const rows = (
-      await this.pool.query(
-        `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.region,s.city,s.commune,
-        ${this.approved()} AS verified,coalesce(${founderSql},false) AS founder,
-        (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
-        coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
-        JOIN findi.stores s ON s.id=d.store_id
-        LEFT JOIN (SELECT donor_id, count(*)::int total FROM (${this.partSelect(true)} AND loc.locations IS NOT NULL AND p.donor_id IS NOT NULL) visible GROUP BY donor_id) counts ON counts.donor_id=d.id
-        WHERE ${this.publicDonorCondition()} AND ${this.eligible()} ORDER BY verified DESC,d.updated_at DESC,d.id LIMIT 500`,
+  async donors(q: any = {}) {
+    const aliases = q.model ? await this.vehicleModelAliases(q.make, q.model) : [];
+    return (await this.donorPage(q, aliases, [], 0)).donors;
+  }
+  private async donorPage(q: any, aliases: string[], linked: string[], offset: number) {
+    // A price or condition belongs to a part, never to the whole car.
+    const onlyLinked = !!q.condition || [q.minPrice, q.maxPrice].some(v => v != null && v !== '');
+    if (onlyLinked && !linked.length) return { donors: [], moreCars: false };
+    const params: unknown[] = [linked, offset];
+    const conditions = [onlyLinked ? 'false' : 'true'];
+    const add = (condition: string, value: unknown) => {
+      conditions.push(condition.replace('?', '$' + params.push(value)));
+    };
+    if (q.storeId) add('d.store_id=?', text(q.storeId, 160));
+    if (q.donorId) add('d.id=?::uuid', id(q.donorId));
+    if (q.region) add('s.region=?', text(q.region, 100));
+    if (q.city) add('findi.auto_normalize(s.city)=?', normalize(q.city));
+    if (q.commune) add('s.commune=?', q.commune);
+    if (q.make) add('findi.auto_normalize(d.make)=?', normalize(q.make));
+    if (q.model) add('findi.auto_normalize(d.model)=ANY(?::text[])', aliases);
+    if (q.year) add('d.year=?', Number(q.year));
+    for (const term of normalize(q.q).split(' ').filter(Boolean).slice(0, 12))
+      add("strpos(findi.auto_normalize(concat_ws(' ',d.make,d.model,d.year,d.engine)),?)>0", term);
+    const matches = conditions.join(' AND ');
+    const { rows } = await this.pool.query(
+      `WITH cars AS (
+        SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,d.updated_at,
+          coalesce(s.auto_profile->'demo'='true'::jsonb,false) AS demo,
+          s.business_name,s.region,s.city,s.commune,
+          ${this.approved()} AS verified,coalesce(${founderSql},false) AS founder,
+          (${matches}) AS direct, d.id=ANY($1::uuid[]) AS linked
+        FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id
+        WHERE ${this.publicDonorCondition()} AND ${this.eligible()}
+          AND (d.id=ANY($1::uuid[]) OR (${matches}))
+      ), direct_page AS (
+        SELECT id FROM cars WHERE direct ORDER BY verified DESC,updated_at DESC,id LIMIT 25 OFFSET $2
+      ), selected AS (
+        SELECT * FROM cars WHERE linked OR id IN (SELECT id FROM direct_page)
+      ), counts AS (
+        SELECT donor_id,count(*)::int total FROM (${this.partSelect(true)}
+          AND loc.locations IS NOT NULL AND p.donor_id IN (SELECT id FROM selected)) visible GROUP BY donor_id
       )
-    ).rows;
-    const terms = normalize(q.q).split(' ').filter(Boolean);
-    return rows
-      .filter(
-        (d) =>
-          (!q.storeId || d.store_id === q.storeId) &&
-          (!q.donorId || d.id === q.donorId) &&
-          (!q.region || d.region === q.region) &&
-          (!q.city || normalize(d.city) === normalize(q.city)) &&
-          (!q.commune || d.commune === q.commune) &&
-          (!q.make || normalize(d.make) === normalize(q.make)) &&
-          (!q.model || modelAliases.includes(normalize(d.model))) &&
-          (!q.year || d.year === Number(q.year)) &&
-          terms.every((t) =>
-            normalize(`${d.make} ${d.model} ${d.year} ${d.engine}`).includes(t),
-          ),
-      )
-      .slice(0, 24);
+      SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,d.business_name,d.region,d.city,d.commune,
+        d.verified,d.founder,d.demo,d.linked,d.id IN (SELECT id FROM direct_page) AS on_page,
+        (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m
+         WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private
+         ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
+        coalesce(counts.total,0) AS part_count
+      FROM selected d LEFT JOIN counts ON counts.donor_id=d.id
+      ORDER BY d.verified DESC,d.updated_at DESC,d.id`, params);
+    let directCount = 0;
+    const donors = rows.filter(row => {
+      if (row.on_page) directCount++;
+      return row.linked || (row.on_page && directCount <= 24);
+    }).map(({ linked, on_page, ...car }) => car);
+    return { donors, moreCars: directCount > 24 };
   }
   async part(partId: string) {
     const p = await this.one(this.partSelect() + ' AND p.id=$1', [id(partId)]);
@@ -798,6 +826,7 @@ export class AutoService {
       [id(donorId)],
     );
     if (!d) problem('DONOR_NOT_FOUND', 'El auto no está publicado.', 404);
+    const inventory = await this.catalog({ storeId: d.store_id, donorId: d.donor_id });
     return {
       id: d.donor_id,
       make: d.make,
@@ -807,9 +836,8 @@ export class AutoService {
       details: d.details,
       store: this.publicStore(d),
       media: await this.mediaFor('auto', d.donor_id),
-      parts: (
-        await this.catalog({ storeId: d.store_id, donorId: d.donor_id })
-      ).items.filter((p: any) => p.donor?.id === d.donor_id),
+      parts: inventory.items.filter(p => p.donor?.id === d.donor_id),
+      hasMoreParts: inventory.hasMore,
     };
   }
   async store(storeId: string) {
