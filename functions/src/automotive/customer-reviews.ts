@@ -12,15 +12,21 @@ export async function submitRating(service: AutoService, actor: Actor, input: an
   const store = await service.one(`SELECT s.id,s.owner_id FROM findi.stores s WHERE s.id=$1 AND ${service.eligible()}`,[text(input.store,160)]);
   if (!store || store.owner_id === actor.uid) problem('RATING_FORBIDDEN','No puedes reseñar este negocio.',403);
   const source = typeof input.photo === 'string' ? input.photo : '';
-  requireFields(source.length > 0 && source.length <= 240000 && /^[A-Za-z0-9+/]+=*$/.test(source),'Adjunta una foto válida.');
-  const image = sharp(Buffer.from(source,'base64'),{limitInputPixels: 4000000});
-  const meta = await image.metadata().catch(()=>null);
-  requireFields(meta?.format === 'jpeg' && Math.min(meta.width,meta.height) >= 120,'Usa una foto JPG de al menos 120 px por lado.');
-  const photo = await image.rotate().resize({width:960,height:960,fit:'inside',withoutEnlargement:true}).jpeg({quality:78}).toBuffer().catch(()=>null);
-  requireFields(!!photo && photo.length <= 350000,'No se pudo procesar la foto.');
-  const row = await service.one(`INSERT INTO findi.customer_reviews(id,store_id,author_id,stars,experience,body,photo,consent)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
-    [randomUUID(),store.id,actor.uid,input.stars,input.experience,body,photo,input.consent === true]);
+  const name = text(input.authorName,61);
+  requireFields(name.length >= 2 && name.length <= 60 && /\p{L}/u.test(name) && !/[@<>]|https?:|\d{5}/i.test(name),
+    'Indica un nombre público de 2 a 60 caracteres sin datos de contacto.');
+  let photo: Buffer | null = null;
+  if (source) {
+    requireFields(source.length > 0 && source.length <= 240000 && /^[A-Za-z0-9+/]+=*$/.test(source),'Adjunta una foto válida.');
+    const image = sharp(Buffer.from(source,'base64'),{limitInputPixels: 4000000});
+    const meta = await image.metadata().catch(()=>null);
+    requireFields(meta?.format === 'jpeg' && Math.min(meta.width,meta.height) >= 120,'Usa una foto JPG de al menos 120 px por lado.');
+    photo = await image.rotate().resize({width:960,height:960,fit:'inside',withoutEnlargement:true}).jpeg({quality:78}).toBuffer().catch(()=>null);
+    requireFields(!!photo && photo.length <= 350000,'No se pudo procesar la foto.');
+  }
+  const row = await service.one(`INSERT INTO findi.customer_reviews(id,store_id,author_id,stars,experience,body,photo,consent,author_name)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING id`,
+    [randomUUID(),store.id,actor.uid,input.stars,input.experience,body,photo,!!photo && input.consent === true,name]);
   if (!row) problem('RATING_PENDING','Ya tienes una reseña pendiente en este negocio.',409);
   return row;
 }
@@ -39,7 +45,7 @@ export async function ratings(service: AutoService, scope: 'admin'|'mine'|'selle
   const key = visible ? store : admin ? (query.history==='1'?'history':'open') : actor?.uid;
   const summary = visible ? await service.one(`SELECT count(*)::int total, round(avg(r.stars),1) average
     FROM findi.customer_reviews r JOIN findi.stores s ON s.id=r.store_id WHERE ${condition}`,[key]) : {};
-  const rows = (await service.pool.query(`SELECT r.id,s.business_name,r.stars,r.experience,r.body,r.created_at,r.state,
+  const rows = (await service.pool.query(`SELECT r.id,r.author_name,s.business_name,r.stars,r.experience,r.body,r.created_at,r.state,
     ${admin || scope==='mine' ? 'r.consent,' : ''}
     ${admin || seller ? 'r.appeal,r.resolved_at,' : ''}
     ${visible ? '' : 'r.decision,'}

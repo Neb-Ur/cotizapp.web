@@ -207,13 +207,13 @@ export class AccessPage extends AsyncPage implements OnInit {
     @if (client.profile()?.store && client.profile()?.verified && client.profile()?.accepted) {
       <div id="negocio">@defer (when true) { <business-account [account]="true" /> }</div>
     }
-    @if(client.profile()?.accepted){<details><summary>Mis reseñas</summary><customer-ratings scope="mine" /></details>}
-    @if (client.profile()?.verified && client.profile()?.accepted) {
+    @if (!client.profile()?.store && client.profile()?.verified && client.profile()?.accepted) {
       <details class="panel">
         <summary>Imagen de cuenta</summary>
         <profile-images [avatar]="true" (changed)="client.refreshProfile()" />
       </details>
     }
+    @if(client.profile()?.accepted){<details><summary>Mis reseñas</summary><customer-ratings scope="mine" /></details>}
     <p>{{ client.profile()?.email }}</p>
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>

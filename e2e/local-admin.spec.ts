@@ -83,6 +83,9 @@ test('admin dashboard filters and moderates businesses', async ({
         accepted: true,
         status: 'activo',
       });
+    if(path==='/api/auto/admin/ratings')return ok({items:url.searchParams.get('history')==='1'?[]:[
+      {id:'fixture-1',state:'pendiente',business_name:'Repuestos del Sur',author_name:'Daniela R.',stars:4,experience:'Compra',body:'Me ayudaron a encontrar la pieza que necesitaba.',created_at:'2026-12-01'}
+    ]});
     if(path==='/api/auto/ratings')return ok({items:[],total:0});
     if(path==='/api/auto/events')return ok({});
     if(path==='/api/auto/parts/'+product.id)return ok(product);
@@ -205,9 +208,17 @@ test('admin dashboard filters and moderates businesses', async ({
   await expect(page.locator('.reading')).toContainText('3 cobros');
   await page.getByRole('button', { name: 'Monto' }).click();
   await expect(page.locator('.reading')).toContainText('$3.300 CLP');
+  await page.getByRole('button',{name:/^Reseñas/}).click();
+  await expect(page.locator('.reviewer')).toContainText('Daniela R.');
+  await expect(page.getByText('Solo evidencia privada')).toHaveCount(0);
+  await page.screenshot({path:'tmp/review-'+test.info().project.name+'.png',fullPage:true});
+  await page.getByRole('button',{name:'Historial',exact:true}).click();
+  await expect(page.getByText('No hay casos en esta bandeja.')).toBeVisible();
   await page.getByRole('button', { name: /^Negocios / }).click();
   await expect(page.locator('.summary')).toHaveCount(0);
   await page.getByLabel('Buscar negocio').fill('trv123456');
+  const filterToggle = page.locator('.filter-toggle');
+  if (await filterToggle.isVisible()) await filterToggle.click();
   await page.getByLabel('Región').selectOption('Metropolitana');
   await page
     .getByRole('combobox', { name: 'Cuenta' })
@@ -232,20 +243,26 @@ test('admin dashboard filters and moderates businesses', async ({
   await page.getByRole('button', { name: /^Negocios / }).click();
   await expect(page.getByLabel('Buscar negocio')).toHaveValue('trv123456');
   await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+  if(await filterToggle.isVisible()) await filterToggle.click();
+  await page.getByRole('button', {name:/^Acciones de /}).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', {name:/^Acciones de /}).first().click();
   await page.getByRole('button', { name: 'Detalles' }).click();
   page.on('dialog', (d) => d.accept('Prueba local'));
   await page.getByRole('button', { name: 'Deshabilitar negocio' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Desbloquear', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('table')).toContainText('Bloqueada');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
     path: 'tmp/directory-' + test.info().project.name + '.png',
     fullPage: true,
   });
+  await page.getByRole('button', {name:/^Acciones de /}).first().click();
   await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
   await expect(page.getByRole('table')).toContainText('Desbloqueada');
+  await page.getByRole('button', {name:/^Acciones de /}).first().click();
   await page.getByRole('button', { name: 'Detalles' }).click();
   await expect(
     page.getByRole('button', { name: 'Deshabilitar negocio' }),

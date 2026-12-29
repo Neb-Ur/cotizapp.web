@@ -6,14 +6,15 @@ import { pageLabels } from './traffic-pages';
 import { storeStatusLabel } from './piece-fields';
 import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AutoClient } from './client';
+import { RouterLink } from '@angular/router';
+import { AutoClient, slug } from './client';
 import { AsyncPage } from './shared';
 
 type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, ReviewPanel, CustomerRatings],
+  imports: [RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <div class="section-heading">
@@ -419,7 +420,7 @@ type Month = { key: string; label: string; amount: number; count: number };
       @if (tab === 'stores') {
         @let results = visible();
         <section class="store">
-          <div class="filters">
+          <div class="filters" [class.expanded]="filtersOpen">
             <label class="query"
               >Buscar negocio
               <input
@@ -429,6 +430,7 @@ type Month = { key: string; label: string; amount: number; count: number };
                 (ngModelChange)="resetPage()"
               />
             </label>
+            <button class="filter-toggle" [attr.aria-expanded]="filtersOpen" (click)="filtersOpen=!filtersOpen">{{filtersOpen ? 'Cerrar filtros' : 'Filtros'}} {{account || verification || plan || region || kind ? '· Activos' : ''}}</button>
             <label
               >Cuenta
               <select [(ngModel)]="account" (ngModelChange)="resetPage()">
@@ -498,7 +500,7 @@ type Month = { key: string; label: string; amount: number; count: number };
               Nombre {{ descending ? 'Z–A ↓' : 'A–Z ↑' }}
             </button>
           </div>
-          <table aria-label="Directorio de negocios">
+          <table class="business-table" aria-label="Directorio de negocios">
             <thead>
               <tr>
                 <th>Negocio</th>
@@ -514,7 +516,7 @@ type Month = { key: string; label: string; amount: number; count: number };
                 s of results.slice(page * size, (page + 1) * size);
                 track s.id
               ) {
-                <tr [class.selected]="selected === s.id">
+                <tr class="business-row" [class.selected]="selected === s.id">
                   <td>
                     <strong>{{ s.business_name }}</strong><small
                       >{{ s.commune || s.city }} ·
@@ -560,48 +562,35 @@ type Month = { key: string; label: string; amount: number; count: number };
                     }
                   </td>
                   <td data-name="Acciones">
-                    <div class="row-actions">
-                      <button
-                        [attr.aria-expanded]="selected === s.id"
-                        (click)="selected = selected === s.id ? '' : s.id"
-                      >
-                        {{ selected === s.id ? 'Cerrar' : 'Detalles' }}
-                      </button>
+                    <button class="more" aria-haspopup="dialog" [attr.aria-label]="'Acciones de ' + s.business_name" (click)="menu.showModal()"><svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true" fill="currentColor"><circle cx="3" cy="8" r="2"/><circle cx="11" cy="8" r="2"/><circle cx="19" cy="8" r="2"/></svg></button>
+                    <dialog #menu class="store-menu" [attr.aria-label]="s.business_name">
+                      <header><strong>{{s.business_name}}</strong><button aria-label="Cerrar menú" (click)="menu.close()">×</button></header>
+                      @if (s.auto_status === 'activo') {
+                        <a [routerLink]="['/negocios',s.id,slug(s.business_name)]">Ver negocio ↗</a>
+                      }
+                      <button (click)="menu.close();selected = selected === s.id ? '' : s.id">{{selected === s.id ? 'Cerrar detalles' : 'Detalles'}}</button>
+                      @if (s.lastReview; as r) {
+                        <button (click)="menu.close();review(r.code)">Revisar verificación · {{r.code}}</button>
+                      } @else { <small>Sin solicitud de verificación</small> }
                       @if (s.business_type === 'desarmaduria' && !s.founder && s.auto_status === 'activo') {
-                        <button [disabled]="busy()" (click)="setFounder(s,true)">Asignar Fundador</button>
+                        <button [disabled]="busy()" (click)="menu.close();setFounder(s,true)">Asignar Fundador</button>
                       } @else if (s.founder) {
-                        <button [disabled]="busy()" (click)="setFounder(s,false)">Retirar Fundador</button>
+                        <button [disabled]="busy()" (click)="menu.close();setFounder(s,false)">Retirar Fundador</button>
                       }
-                      @if (
-                        s.auto_status === 'suspendido' ||
-                        s.auto_status === 'pausado'
-                      ) {
-                        <button
-                          class="unlock"
-                          [disabled]="busy()"
-                          (click)="
-                            changeStore(
-                              s,
-                              s.auto_email_verified_at || s.auto_verified_at
-                                ? 'activo'
-                                : 'pendiente_activacion'
-                            )
-                          "
-                        >
-                          {{
-                            s.auto_status === 'pausado'
-                              ? 'Reactivar'
-                              : 'Desbloquear'
-                          }}
-                        </button>
+                      @if (s.auto_status === 'suspendido' || s.auto_status === 'pausado') {
+                        <button [disabled]="busy()" (click)="menu.close();changeStore(s,s.auto_email_verified_at || s.auto_verified_at ? 'activo' : 'pendiente_activacion')">{{s.auto_status === 'pausado' ? 'Reactivar' : 'Desbloquear'}}</button>
+                      } @else {
+                        <button class="danger" [disabled]="busy()" (click)="menu.close();changeStore(s,'suspendido')">Bloquear negocio</button>
                       }
-                    </div>
+                    </dialog>
                   </td>
                 </tr>
                 @if (selected === s.id) {
                   <tr>
                     <td colspan="6">
                       <div class="inside">
+                        <button class="text-link" (click)="selected=''">Cerrar</button>
+                        <p>{{s.billing.plan}} · {{money(s.billing.amount)}} / mes</p>
                         @if (s.lastReview; as r) {
                           <p>
                             {{ methods[r.method] }} · {{ r.code }} ·
@@ -922,6 +911,8 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
       this.notice.set(state === 'resuelto' ? 'Solicitud resuelta.' : 'Solicitud reabierta.');
     });
   }
+  slug = slug;
+  filtersOpen = false;
   reviewCode = '';
   review(code: string) {
     this.notice.set('');

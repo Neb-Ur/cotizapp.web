@@ -420,3 +420,18 @@ it('counts only uploaded photos against the product and car limits', () => {
   page.data.update(data => ({...data, sellerPlan: {id:'fundador', photoLimit:null}}));
   expect(page.photoCount(4,true)).toContain('Sin límite de plan');
 });
+
+it('saves selected donor parts before uploading their optional images and reports partial failures', async () => {
+  const file = new File(['fixture'], 'pieza.jpg', {type:'image/jpeg'});
+  const row = page.batchRows[0];
+  Object.assign(row,{selected:true,price:23000,files:[file]});
+  const upload = vi.fn().mockRejectedValue(new Error('offline'));
+  Object.assign(TestBed.inject(AutoClient), {upload});
+  request.mockClear();
+  request.mockResolvedValueOnce({published:1,drafts:0});
+  await page.saveBatch(true);
+  expect(request.mock.calls[0][2].parts[0].files).toBeUndefined();
+  expect(upload).toHaveBeenCalledWith('pieza',row.id,file);
+  expect(page.error()).toContain(row.name);
+  expect(page.batchAuto).toBeNull();
+});

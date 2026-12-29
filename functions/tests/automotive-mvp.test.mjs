@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql"]:[]),
           ]
         : []),
     ],
@@ -1329,9 +1329,10 @@ import { ratings, submitRating, changeRating } from '../lib/automotive/customer-
 test('customer ratings protect evidence, moderate publication and resolve owner appeals',async context=>{
   const {service,actors:{admin,buyer,vendor,other}}=await fixture(context);
   const photo=(await sharp({create:{width:200,height:160,channels:3,background:'red'}}).jpeg().toBuffer()).toString('base64');
-  const input={photo,store:'store',stars:4,body:'La pieza llegó a tiempo y en buen estado.',experience:'Compra',confirmed:true};
+  const input={authorName:'Daniela R.',photo,store:'store',stars:4,body:'La pieza llegó a tiempo y en buen estado.',experience:'Compra',confirmed:true};
   const visible=()=>ratings(service,'public',{store:'store'});
-  await assert.rejects(submitRating(service,buyer,{...input,photo:''}));
+  await assert.rejects(submitRating(service,buyer,{...input,authorName:' '}));
+  await assert.rejects(submitRating(service,buyer,{...input,photo:'invalid'}));
   await assert.rejects(submitRating(service,vendor,input));
   const {id}=await submitRating(service,buyer,input);
   await assert.rejects(submitRating(service,buyer,input));
@@ -1350,6 +1351,12 @@ test('customer ratings protect evidence, moderate publication and resolve owner 
   await changeRating(service,admin,id,{action:'hide',reason:'Negocio equivocado.'},true);
   assert.equal((await visible()).total,0);
   assert.equal((await ratings(service,'seller',{},vendor)).items[0].decision,'Negocio equivocado.');
+  const plain=await submitRating(service,buyer,{...input,photo:undefined,consent:true});
+  await changeRating(service,admin,plain.id,{action:'approve',publishPhoto:true},true);
+  const [review]=(await visible()).items;
+  assert.equal(review.author_name,'Daniela R.');
+  assert.equal(review.photo,null);
+  assert.equal(review.author_id,undefined);
 });
 async function storePhotos(service, owner) {
   const data=await sharp({create:{width:640,height:480,channels:3,background:'white'}}).png().toBuffer();
@@ -1756,7 +1763,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");

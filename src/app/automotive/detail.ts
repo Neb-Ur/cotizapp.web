@@ -70,14 +70,14 @@ import { A11yModule } from '@angular/cdk/a11y';
           }
           @for (part of value.listedParts || value.parts || []; track part.id) {
             <div class="donor-row">
-              <label>
+              <div class="part-choice">
                 @if (kind === 'autos' && value.store?.profile?.whatsapp && part.available !== false) {
-                  <input type="checkbox" [checked]="selection.has(part.id)" (change)="toggle(part)" />
+                  <input type="checkbox" [id]="'select-'+part.id" [checked]="selection.has(part.id)" (change)="toggle(part)" />
                 }
-                <span>{{part.name}} @if (part.partNumber) { · {{part.partNumber}} }
+                <label [attr.for]="'select-'+part.id">{{part.name}} @if (part.partNumber) { · {{part.partNumber}} }
                   <small>{{part.available === false ? 'Sin stock' : part.price ? (part.price | currency:'CLP':'symbol-narrow':'1.0-0') : 'Consultar precio'}}</small>
-                </span>
-              </label>
+                </label>
+              </div>
               @if (value.id === part.id) { <small>Actual</small> }
               @else {
                 <a [routerLink]="['/piezas',part.id,slug(part.name)]" [attr.aria-label]="'Ver pieza ' + part.name">→</a>
@@ -583,7 +583,7 @@ export class DetailPage extends AsyncPage implements OnInit {
   template: `<section class="container section">
     <span class="eyebrow">Chile</span>
     <h1>Negocios para encontrar tu repuesto</h1>
-    <p>Te recomendamos preferir negocios verificados por Trovio. El sello acredita la revisión del negocio, sin garantizar la compra.</p>
+    <p>El sello indica que revisamos el negocio. Trovio no garantiza la pieza ni la compra. <a href="/ayuda#verificacion">Qué revisamos</a></p>
     @if (error()) {
       <p class="alert error" role="alert">{{ error() }}</p>
       <button class="button secondary" (click)="load()">Reintentar</button>
@@ -601,40 +601,25 @@ export class DetailPage extends AsyncPage implements OnInit {
         </div>
         <p role="status">{{ visible().length }} {{ visible().length === 1 ? 'negocio' : 'negocios' }}</p>
       }
-      <div class="card-grid space-top">
+      <div class="business-directory">
         @for (store of visible(); track store.id) {
-          <article class="donor-card">
-            @if (store.logo) {
-              <img
-                class="store-logo"
-                [src]="store.logo"
-                alt=""
-                loading="lazy"
-              />
-            }
-            <store-seal [verified]="store.verified" [founder]="!!store.founder" [date]="store.verifiedAt" [criteria]="true" />
-            <h2>
-              <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
-                store.name
-              }}</a>
-            </h2>
-            <p>@if(store.rating?.total){★ {{store.rating.average}} / 5 · {{store.rating.total}} reseña(s)}@else{Sin reseñas}</p>
-            <p>
-              {{
-                store.type === 'repuestera'
-                  ? 'Tienda de repuestos'
-                  : store.type === 'otros'
-                    ? 'Otros'
-                    : 'Desarmaduría'
-              }}
-              · {{ store.commune }}
-            </p>
-            <p>{{ store.city }} · {{ store.region }}</p>
-            <a
-              class="text-link"
-              [routerLink]="['/negocios', store.id, slug(store.name)]"
-              >Ver inventario y contacto →</a
-            >
+          <article class="directory-row">
+            <div class="business-art">
+              @if (cover(store); as banner) {
+                <img class="directory-cover" [src]="banner" loading="lazy" alt="" />
+              }
+              @if (store.logo) {
+                <img class="directory-logo" [src]="store.logo" loading="lazy" alt="" />
+              } @else { <span aria-hidden="true">{{store.name.slice(0,1)}}</span> }
+            </div>
+            <div class="directory-info">
+              <store-seal [overlay]="true" [compact]="true" [verified]="store.verified" [founder]="!!store.founder" />
+              <h2><a [routerLink]="['/negocios', store.id, slug(store.name)]">{{store.name}}</a></h2>
+              <p>{{store.type === 'repuestera' ? 'Repuestera' : store.type === 'otros' ? 'Otros' : 'Desarmaduría'}} · {{store.commune}}</p>
+              <p>@if (store.city && store.city!==store.commune) { {{store.city}} @if (store.region) { · } }{{store.region}}</p>
+              <small>@if(store.rating?.total){★ {{store.rating.average}} / 5 · {{store.rating.total}} reseña(s)}@else{Sin reseñas}</small>
+            </div>
+            <span class="directory-open" aria-hidden="true">→</span>
           </article>
         } @empty {
           <div class="empty">
@@ -656,6 +641,9 @@ export class DetailPage extends AsyncPage implements OnInit {
 })
 export class DirectoryPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
+  cover(store:any) {
+    return store.profile?.gallery?.find((image:any)=>image.kind==='portada')?.url;
+  }
   stores = signal<any[]>([]);
   term = signal('');
   type = signal('');

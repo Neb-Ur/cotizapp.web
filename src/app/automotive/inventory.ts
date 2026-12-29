@@ -1374,6 +1374,12 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
                 detalles: describe el desgaste o daño. Para reparar o repuestos:
                 explica qué necesita reparación.
               </p>
+              @if (p.donorId) {
+                <p>La foto de la pieza es opcional. Si no subes una, se mostrará la foto del auto de origen cuando esté disponible.</p>
+                @if (!p.media.length && donorImage(p.donorId); as origin) {
+                  <img width="100" [src]="origin.thumbnail_url || origin.url" alt="Auto de origen" />
+                }
+              }
               <div class="photos">
                 @for (image of p.media || []; track image.id) {
                   <div>
@@ -1442,7 +1448,7 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
             <button class="text-link" (click)="closeEditor()">Cerrar</button>
           </div>
           <p class="batch-intro">
-            Selecciona las piezas que quieres publicar y completa sus datos.
+            Las fotos son opcionales. Si no subes una foto de la pieza, se usará la del auto en desarme cuando esté disponible, sin ocupar cupo.
           </p>
           <p class="muted">Las piezas de este auto no consumen los cupos de piezas sueltas. Publica el auto para que sus repuestos sean visibles.</p>
           <label class="batch-search"
@@ -1540,6 +1546,17 @@ import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functio
                             maxlength="1200"
                         /></label>
                       }
+                      <div class="batch-full batch-photos">
+                        <label>Fotos de la pieza (opcional)
+                          <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple
+                            [disabled]="busy() || !row.selected || row.files?.length >= photoLimit()"
+                            (change)="pickImages(row,$event)" />
+                        </label>
+                        <small>{{row.files?.length || 0}} seleccionadas · {{photoLimit() === unlimited ? 'Sin límite de plan' : 'Disponibles: ' + (photoLimit() - (row.files?.length || 0))}}</small>
+                        @for (file of row.files; track $index) {
+                          <button type="button" class="text-link" [disabled]="busy()" (click)="row.files.splice($index,1)">Quitar {{file.name}}</button>
+                        }
+                      </div>
                       <label class="batch-availability"
                         >Disponible para venta<input
                           type="checkbox"
@@ -2227,6 +2244,19 @@ export class InventoryPage extends AsyncPage implements OnInit {
   needsDescription(p: any) {
     return !['nuevo', 'buen_estado'].includes(p.condition);
   }
+  readonly unlimited = Infinity;
+  pickImages(row:any,event:Event) {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files || []);
+    input.value = '';
+    this.error.set('');
+    const next = [...(row.files || []), ...files];
+    if (next.length > this.photoLimit()) {
+      this.error.set('Superas el cupo de fotos de esta pieza.');
+    } else if (files.some(file=>file.size>8*1024*1024 || !['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))) {
+      this.error.set('Usa fotos JPG, PNG, WebP o AVIF de hasta 8 MB.');
+    } else row.files = next;
+  }
   async saveBatch(publish = true) {
     if (!this.batch.length) return;
     if (this.batch.length > 100) {
@@ -2264,8 +2294,9 @@ export class InventoryPage extends AsyncPage implements OnInit {
       }
     }
     await this.task(async () => {
+      const uploads = this.batch.flatMap(row => (row.files || []).map((file:File) => ({file,id:row.id,name:row.name})));
       const parts = this.batch.map(
-        ({ selected, expanded, custom, available, ...p }) => ({
+        ({ selected, expanded, custom, available, files, ...p }) => ({
           ...p,
           usage: 'Usada',
           stock: available ? 1 : 0,
@@ -2281,7 +2312,13 @@ export class InventoryPage extends AsyncPage implements OnInit {
       );
       this.batchRows = [];
       this.batchAuto = null;
+      const failed = new Set<string>();
+      for (const upload of uploads) {
+        try { await this.client.upload('pieza', upload.id, upload.file); }
+        catch { failed.add(upload.name); }
+      }
       await this.refresh();
+      if (failed.size) this.error.set('Piezas guardadas. Reintenta las fotos desde Editar pieza en ' + [...failed].join(', '));
       this.notice.set(
         `${result.published} piezas publicadas y ${result.drafts} borradores guardados.`,
       );

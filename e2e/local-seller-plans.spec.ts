@@ -74,7 +74,7 @@ test('registration defers plan selection until email verification', async ({
 }) => {
   await page.goto('/registro');
   await expect(page.locator('seller-plans')).toHaveCount(0);
-  await expect(page.getByText(/Al confirmar tu correo podrás publicar/)).toBeVisible();
+  await expect(page.getByText(/confirma tu correo para publicar/)).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Crear mi negocio gratis' }),
   ).toBeVisible();
@@ -105,11 +105,18 @@ test('directory transitions from loading to error and retries into results', asy
   await expect(page.getByText('Estamos incorporando negocios')).toHaveCount(0);
   await page.unroute('**/api/auto/stores');
   await page.route('**/api/auto/stores', (route) =>
-    route.fulfill({ json: { ok: true, data: [part.store] } }),
+    route.fulfill({ json: { ok: true, data: [{...part.store,logo:'/assets/trovio-mark.svg',profile:{gallery:[{kind:'portada',url:'/assets/icons/car.svg'}]}}] } }),
   );
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByRole('link', { name: part.store.name })).toBeVisible();
   await expect(page.getByText('Cargando negocios…')).toHaveCount(0);
+  await expect(page.locator('.directory-logo')).toHaveCount(1);
+  await expect(page.locator('.directory-cover')).toHaveCount(1);
+  for (const width of [320,375,390,768,1360]) {
+    await page.setViewportSize({width,height:850});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await page.locator('.directory-row').screenshot({path:'tmp/shops-'+width+'.png'});
+  }
 });
 
 test('search card title opens no-photo detail and its placeholder stays inside its column', async ({
@@ -149,7 +156,7 @@ test('search card title opens no-photo detail and its placeholder stays inside i
       () => document.documentElement.scrollWidth <= innerWidth + 1,
     ),
   ).toBe(true);
-  await page.getByRole('button', { name: /Reportar/ }).click();
+  await page.getByRole('button', { name: /Denunciar publicación/ }).click();
   await expect(page).toHaveURL(/\/login\?next=/);
 });
 

@@ -30,10 +30,10 @@ import { errorText, slug } from './client';
       } @else {
         <span class="image-placeholder">Sin foto de esta pieza</span>
       }
-      <span class="image-label">{{ condition(part.condition) }}</span></a
+      <span class="image-label">{{ part.donorPhoto ? 'Foto del auto' : condition(part.condition) }}</span></a
     >
     </div><div class="part-body">
-      @if (part.donorPhoto) { <small>Foto del auto de origen</small> }
+
       @if (part.sponsored) {
         <span class="pill">Patrocinado</span>
       } @else if (part.featured) {
@@ -42,7 +42,7 @@ import { errorText, slug } from './client';
       @if (part.store?.demo) {
         <span class="pill demo-label">DEMO · Pieza de ejemplo</span>
       }
-      @if (part.condition !== 'nuevo' && part.details?.usage) {
+      @if (!compact && part.condition !== 'nuevo' && part.details?.usage) {
         <span class="pill">{{ part.details.usage }}</span>
       }
       <h3>
@@ -58,11 +58,13 @@ import { errorText, slug } from './client';
       <p class="muted">
         {{ part.vehicle?.make }} {{ part.vehicle?.model }}
         {{ part.vehicle?.year }}
+        @if (compact && part.donorPhoto) { · {{condition(part.condition)}} }
+        @if (compact && !part.donor && part.details?.usage) { · {{part.details.usage}} }
       </p>
       @if (compact) {
         @if (part.donor; as car) {
           <a class="part-origin" [routerLink]="['/autos', car.id, slug(car.make + ' ' + car.model + ' ' + car.year)]">
-            Ver auto en desarme →
+            Auto en desarme →
           </a>
         } @else {
           <span class="loose-label">Pieza suelta</span>
@@ -84,9 +86,9 @@ import { errorText, slug } from './client';
       <p class="availability">
         {{ availability(part.availability) }}
       </p>
-      @if(part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
+      @if(!compact && part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
       @if (compact && part.store) {
-        <div class="seller-line">{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</div>
+        <div class="seller-line">@if (part.store.logo) {<img [src]="part.store.logo" alt="" loading="lazy" />}<span>{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</span></div>
       }
 
       @if (!compact) {
