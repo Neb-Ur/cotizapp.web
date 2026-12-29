@@ -112,7 +112,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               <span class="pill">{{ value.details.usage || 'Uso sin informar' }}</span>
             }
             <h1>{{ value.name }}</h1>
-            <store-seal [verified]="value.store?.verified" [date]="value.store?.verifiedAt" [criteria]="true" />
+            <store-seal [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" />
             <p class="detail-price">
               @if (value.fromPrice && value.price && !chosen()) {
                 Desde
@@ -266,7 +266,7 @@ import { A11yModule } from '@angular/cdk/a11y';
       } @else if (kind === 'autos') {
         <span class="eyebrow">Auto donante · Piezas por consultar</span>
         <h1>{{ value.make }} {{ value.model }} {{ value.year }}</h1>
-        <store-seal [verified]="value.store?.verified" [date]="value.store?.verifiedAt" [criteria]="true" />
+        <store-seal [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" />
         <p>
           {{ value.engine || 'Motor no informado' }} ·
           {{ value.details.transmission || 'Transmisión no informada' }}
@@ -311,7 +311,7 @@ import { A11yModule } from '@angular/cdk/a11y';
         }
         @if (value.verified && value.profile.verificationMethod) {
           <details>
-            <summary><store-seal [verified]="true" /> ¿Qué significa?</summary>
+            <summary><store-seal [verified]="true" [founder]="!!value.founder" /> ¿Qué significa?</summary>
             <p>
               Trovio comprobó el establecimiento, su ubicación, el contacto comercial y la relación del
               responsable con el negocio mediante
@@ -324,7 +324,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               garantiza el inventario ni las transacciones.
             </p>
           </details>
-        } @else { <store-seal [verified]="false" /> }
+        } @else { <store-seal [verified]="false" [founder]="!!value.founder" /> }
         <h1>{{ value.name }}</h1>
         <p>
           {{
@@ -586,7 +586,7 @@ export class DetailPage extends AsyncPage implements OnInit {
                 loading="lazy"
               />
             }
-            <store-seal [verified]="store.verified" [date]="store.verifiedAt" [criteria]="true" />
+            <store-seal [verified]="store.verified" [founder]="!!store.founder" [date]="store.verifiedAt" [criteria]="true" />
             <h2>
               <a [routerLink]="['/negocios', store.id, slug(store.name)]">{{
                 store.name

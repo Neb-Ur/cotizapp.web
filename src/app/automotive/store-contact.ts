@@ -25,7 +25,7 @@ import { slug } from './client';
           @if (business.branchName && business.branchName !== business.name) {
             <p>{{ business.branchName }}</p>
           }
-          <store-seal [verified]="business.verified" />
+          <store-seal [verified]="business.verified" [founder]="!!business.founder" />
         </div>
       </div>
       <div class="store-contact-actions">

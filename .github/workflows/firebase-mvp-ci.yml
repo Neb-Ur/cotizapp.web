@@ -88,11 +88,13 @@ jobs:
             echo "## Trovio pipeline"
             if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
               echo "- Requested action: ${{ inputs.action }}"
+            elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
+              echo "- Requested action: publish automatically after successful CI"
             else
               echo "- Requested action: validate"
             fi
-            echo "- Push behavior: validate only"
-            echo "- Production deploy: npm run deploy:local or manual publish"
+            echo "- Push to main: deploy after successful tests"
+            echo "- Manual options: validate or publish; pull requests never deploy"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
@@ -100,7 +102,8 @@ jobs:
     if: >-
       needs.ci.result == 'success' &&
       github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && inputs.action == 'publish'
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.action == 'publish'))
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 45

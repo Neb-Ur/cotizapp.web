@@ -1,6 +1,6 @@
 import { resources, type EventType } from './billing-webhook.js';
 import { problem } from './domain.js';
-import { entitlementPlans, SELLER_PLANS } from './seller-plans.js';
+import { entitlementPlans, SELLER_PLANS, FOUNDER, isFounder } from './seller-plans.js';
 export type PaidPlan = (typeof SELLER_PLANS)[1 | 2 | 3];
 export type Subscription = {
   reference: string;
@@ -47,6 +47,9 @@ export function currentSellerPlan(subscription?: Subscription) {
     ? entitlementPlans.find((plan) => plan.id === subscription.planId) ||
         SELLER_PLANS[0]
     : SELLER_PLANS[0];
+}
+export function storeSellerPlan(data: any) {
+  return isFounder(data) ? FOUNDER : currentSellerPlan(data?.subscription);
 }
 export function publicSubscription(subscription?: Subscription) {
   if (!subscription) return null;

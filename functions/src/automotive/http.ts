@@ -364,6 +364,7 @@ export function createAutoApp(
       return service.deletion(actor(res));
     }),
   );
+  router.post('/business/founder-seen', auth(), run((_,res)=>service.acknowledgeFounder(actor(res))));
   router.post(
     '/business/plans-seen',
     auth(),

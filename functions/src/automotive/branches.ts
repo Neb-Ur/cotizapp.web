@@ -9,7 +9,7 @@ import {
   hash,
   partInput,
 } from './domain.js';
-import { BUSINESS } from './seller-plans.js';
+import { BUSINESS, founderSql, isFounder } from './seller-plans.js';
 const denied = () =>
   problem('BRANCH_ACCESS', 'No tienes acceso a esta sucursal.', 403);
 const stale = () =>
@@ -19,7 +19,7 @@ const stale = () =>
     409,
   );
 const paid =
-  "s.auto_private->'subscription'->>'planId'='business' AND (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()";
+  `(${founderSql} OR (s.auto_private->'subscription'->>'planId'='business' AND (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()))`;
 const validRole = (role: string) =>
   requireFields(['encargado', 'analista', 'vendedor'].includes(role));
 export async function branches(
@@ -43,6 +43,7 @@ export async function branches(
   )
     return denied();
   if (!a.verified) return denied();
+  let founderQuota: {store: string; before: number} | undefined;
   const perform = async (c: Connection) => {
     const rows = async (sql: string, ...args: any[]) =>
       (await c.query(sql, args)).rows;
@@ -74,11 +75,14 @@ export async function branches(
           )?.store_id
         : text(input.storeId, 160);
     const s = await one(
-      `SELECT s.owner_id FROM findi.stores s WHERE s.id=$1 AND ${service.eligible()} AND ${paid} FOR UPDATE`,
+      `SELECT s.owner_id,s.auto_private FROM findi.stores s WHERE s.id=$1 AND ${service.eligible()} AND ${paid} FOR UPDATE`,
       store,
     );
     if (!s) return denied();
     const owner = s.owner_id === a.uid;
+    const founder = isFounder(s.auto_private);
+    if (founder && !connection && ["piece","offers","movement","create","edit"].includes(action))
+      founderQuota = {store,before:await service.founderLooseCount(store,c)};
     const audit = async (resource: string, details: any) =>
       service.audit(
         a,
@@ -147,7 +151,7 @@ export async function branches(
       requireFields(
         Array.isArray(input.roles) &&
           input.roles.length > 0 &&
-          input.roles.length <= 5 &&
+          input.roles.length <= (founder ? 100 : 5) &&
           input.roles.every((r: any) => r && typeof r.branchId === 'string') &&
           new Set(input.roles.map((r: any) => r.branchId)).size ===
             input.roles.length,
@@ -230,7 +234,7 @@ export async function branches(
           (!branch?.is_primary || status === 'active'),
       );
       if (
-        status === 'active' &&
+        !founder && status === 'active' &&
         list.filter(
           (b) => (action === 'create' || b !== branch) && b.status === 'active',
         ).length >= BUSINESS.branchLimit
@@ -409,7 +413,7 @@ export async function branches(
     requireFields(
       Array.isArray(edits) &&
         (edits.length || (owner && ('price' in input || 'blocked' in input))) &&
-        edits.length <= 5 &&
+        edits.length <= (founder ? 100 : 5) &&
         edits.every((e: any) => e && typeof e.branchId === 'string') &&
         new Set(edits.map((e: any) => e.branchId)).size === edits.length,
     );
@@ -609,5 +613,9 @@ export async function branches(
     }
     return { saved: true };
   };
-  return connection ? perform(connection) : service.tx(perform);
+  return connection ? perform(connection) : service.tx(async c => {
+    const result = await perform(c);
+    if (founderQuota) await service.enforceFounderQuota(founderQuota.store,founderQuota.before,c);
+    return result;
+  });
 }

@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql"]:[]),
           ]
         : []),
     ],
@@ -150,7 +150,7 @@ test('free launch disables checkout and plan welcome even when billing is config
   assert.equal((await service.account(actors.buyer)).showPlanWelcome,false);
   const {sellerPlan,subscription} = await service.inventory(actors.buyer);
   assert.ok(!subscription);
-  assert.deepEqual([sellerPlan.id,sellerPlan.activeLimit,sellerPlan.photoLimit,sellerPlan.featuredLimit,sellerPlan.statsDays],['gratis',50,1,0,7]);
+  assert.deepEqual([sellerPlan.id,sellerPlan.activeLimit,sellerPlan.photoLimit,sellerPlan.featuredLimit,sellerPlan.statsDays],['gratis',100,1,0,7]);
 });
 
 test("Chilean vehicle reference excludes unverified global and seller-entered options without changing listings", async (t) => {
@@ -909,7 +909,8 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     {
       id: "gratis",
       name: "Gratis",
-      activeLimit: 50,
+      activeLimit: 100,
+      donorLimit: 5,
       photoLimit: 1,
       featuredLimit: 0,
       homepage: false,
@@ -922,6 +923,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "crecimiento",
       name: "Crecimiento",
       activeLimit: 250,
+      donorLimit: 25,
       photoLimit: 5,
       featuredLimit: 5,
       homepage: false,
@@ -934,6 +936,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
       id: "profesional",
       name: "Profesional",
       activeLimit: 1000,
+      donorLimit: 100,
       photoLimit: 10,
       featuredLimit: 15,
       homepage: true,
@@ -1750,7 +1753,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -2429,14 +2432,14 @@ test("each business manages its own reusable catalog without changing existing i
 test("free seller quota counts active listings, handles batch rollback, reactivation and competing requests", async (t) => {
   const { service, actors, query } = await fixture(t);
   const vendor = actors.vendor;
-  const initial = Array.from({ length: 49 }, () => piece({ stock: 10 }));
+  const initial = Array.from({ length: 99 }, () => piece({ stock: 10 }));
   await service.saveParts(vendor, initial);
   const usage = async () => (await service.inventory(vendor)).sellerPlan;
-  assert.equal((await usage()).activeCount, 49);
-  assert.equal((await usage()).activeLimit, 50);
+  assert.equal((await usage()).activeCount, 99);
+  assert.equal((await usage()).activeLimit, 100);
   const last = piece();
   await service.saveParts(vendor, [last]);
-  assert.equal((await usage()).activeCount, 50);
+  assert.equal((await usage()).activeCount, 100);
   const extra = piece();
   const draft = piece({ state: "borrador" });
   await assert.rejects(service.saveParts(vendor, [draft, extra]), {
@@ -2457,7 +2460,7 @@ test("free seller quota counts active listings, handles batch rollback, reactiva
     piece({ state: "pausado" }),
     piece({ availability: "vendida", stock: 0 }),
   ]);
-  assert.equal((await usage()).activeCount, 50);
+  assert.equal((await usage()).activeCount, 100);
   await service.saveParts(vendor, [{ ...last, revision: 1, price: 12000 }]);
   await assert.rejects(
     service.saveParts(vendor, [{ ...draft, revision: 1, state: "publicado" }]),
@@ -2468,7 +2471,7 @@ test("free seller quota counts active listings, handles batch rollback, reactiva
     { ...draft, revision: 1, state: "publicado" },
     { ...last, revision: 2, state: "pausado" },
   ]);
-  assert.equal((await usage()).activeCount, 50);
+  assert.equal((await usage()).activeCount, 100);
   await assert.rejects(service.saveParts(vendor, [{ ...last, revision: 3 }]), {
     code: "ACTIVE_LISTING_LIMIT",
   });
@@ -2481,7 +2484,7 @@ test("free seller quota counts active listings, handles batch rollback, reactiva
       stock: 0,
     },
   ]);
-  assert.equal((await usage()).activeCount, 49);
+  assert.equal((await usage()).activeCount, 99);
   const attempts = await Promise.allSettled([
     service.saveParts(vendor, [{ ...last, revision: 3 }]),
     service.saveParts(vendor, [piece()]),
@@ -2491,7 +2494,7 @@ test("free seller quota counts active listings, handles batch rollback, reactiva
     attempts.find((a) => a.status === "rejected").reason.code,
     "ACTIVE_LISTING_LIMIT",
   );
-  assert.equal((await usage()).activeCount, 50);
+  assert.equal((await usage()).activeCount, 100);
   await service.saveParts(actors.other, [piece()]);
   assert.equal(
     (await service.inventory(actors.other)).sellerPlan.activeCount,
@@ -2499,17 +2502,130 @@ test("free seller quota counts active listings, handles batch rollback, reactiva
   );
 });
 
+test("independent free quotas: 100 loose pieces, 5 donors and unlimited linked listings", async (t) => {
+  const { service, actors } = await fixture(t);
+  const a = actors.vendor;
+  const loose = Array.from({ length: 100 }, () => piece());
+  await service.saveParts(a, loose);
+  const car = () => ({id:randomUUID(), make:"Toyota", model:"Yaris", year:2014, state:"publicado"});
+  const donors = Array.from({length:5}, car);
+  for (const d of donors) await service.saveDonor(a,d);
+  const extra = car();
+  await assert.rejects(service.saveDonor(a,extra), {code:"ACTIVE_DONOR_LIMIT"});
+  await service.saveDonor(a,{...extra,state:"borrador"});
+  await assert.rejects(service.saveParts(a,[piece({donorId:extra.id})]), {code:"DONOR_NOT_PUBLISHED"});
+  const linked = Array.from({length:101}, (_,i)=>piece({donorId:donors[i%5].id}));
+  await service.saveParts(a,linked.slice(0,100));
+  await service.saveParts(a,linked.slice(100));
+  const usage = (await service.inventory(a)).sellerPlan;
+  assert.equal(usage.activeCount,100);
+  assert.equal(usage.donorCount,5);
+  assert.equal(usage.linkedCount,101);
+  assert.equal((await service.part(linked[0].id)).donor.id,donors[0].id);
+  assert.equal((await service.part(loose[0].id)).id,loose[0].id);
+  await assert.rejects(service.saveParts(a,[{...linked[0],revision:1,donorId:null}]), {code:"ACTIVE_LISTING_LIMIT"});
+  await assert.rejects(service.saveParts(a,[piece()]), {code:"ACTIVE_LISTING_LIMIT"});
+  await service.saveDonor(a,{...donors[0],revision:1,state:"archivado",archiveParts:true});
+  await service.saveDonor(a,{...extra,revision:1});
+  assert.equal((await service.inventory(a)).sellerPlan.donorCount,5);
+});
+test("public badges follow independent founder and verification states on stores, pieces and donor cars", async (t) => {
+  const { service, actors, query } = await fixture(t);
+  const a = actors.vendor;
+  const car = { id: randomUUID(), make: "Toyota", model: "Yaris", year: 2014, state: "publicado" };
+  await service.saveDonor(a, car);
+  const part = piece({ donorId: car.id });
+  await service.saveParts(a, [part]);
+  async function assertBadges(founder, verified) {
+    const store = await service.store("store");
+    const catalog = await service.catalog({ storeId: "store" });
+    const donor = await service.donor(car.id);
+    for (const target of [
+      store,
+      (await service.part(part.id)).store,
+      catalog.items.find(p => p.id === part.id)?.store,
+      catalog.donors.find(d => d.id === car.id),
+      donor.store,
+      donor.parts.find(p => p.id === part.id)?.store,
+    ]) {
+      assert.ok(target, "Public item must still be visible");
+      assert.equal(target.founder, founder);
+      assert.equal(target.verified, verified);
+    }
+  }
+  await assertBadges(false, true);
+  await service.adminStore(actors.admin, "store", { founder: true, reason: "Pilot founder" });
+  await assertBadges(true, true);
+  // Losing manual verification does not remove the founder benefit or email eligibility.
+  await query("UPDATE findi.stores SET auto_email_verified_at=now(),auto_verified_at=NULL WHERE id='store'");
+  await assertBadges(true, false);
+  await service.adminStore(actors.admin, "store", { founder: false, reason: "Test revocation" });
+  await assertBadges(false, false);
+});
+
+test("founder admin grant is permanent, welcome is acknowledged, and quotas include all branches", async (t) => {
+  const {service, actors, query}=await fixture(t);
+  const a=actors.vendor;
+  const {branches}=await import("../lib/automotive/branches.js");
+  const run=(action,data={})=>branches(service,a,action,{storeId:"store",...data});
+  await assert.rejects(service.adminStore(a,"store",{founder:true,reason:"test"}),{code:"ADMIN_REQUIRED"});
+  await service.adminStore(actors.admin,"store",{founder:true,reason:"Pilot founder"});
+  let inv=await service.inventory(a);
+  assert.equal(inv.sellerPlan.id,"fundador");
+  assert.equal(inv.sellerPlan.monthlyClp,0);
+  assert.equal(inv.sellerPlan.activeLimit,200);
+  assert.equal(inv.sellerPlan.donorLimit,10);
+  assert.equal(inv.sellerPlan.photoLimit,null);
+  assert.equal(inv.sellerPlan.featuredLimit,null);
+  assert.equal(inv.showFounderWelcome,true);
+  assert.equal((await service.account(a)).showFounderWelcome,true);
+  await service.acknowledgeFounder(a);
+  await service.adminStore(actors.admin,"store",{founder:true,reason:"Repeated grant"});
+  assert.equal((await service.inventory(a)).showFounderWelcome,false);
+  assert.equal((await service.store("store")).founder,true);
+  assert.equal((await service.adminOverview(actors.admin)).stores.find(s=>s.id==="store").billing.amount,0);
+  assert.equal((await service.statistics(a)).days,365);
+  assert.ok((await run("list")).length);
+  const local=await run("create",{name:"Quilicura",commune:"Quilicura",city:"Quilicura",phone:"56912345678"});
+  const loose=Array.from({length:200},()=>piece());
+  await service.saveParts(a,loose.slice(0,100));
+  await service.saveParts(a,loose.slice(100,199));
+  const localPiece=piece({name:"Local"});
+  await run("piece",{branchId:local.id,piece:localPiece});
+  assert.equal((await service.part(localPiece.id)).store.founder,true);
+  await assert.rejects(run("piece",{branchId:local.id,piece:piece()}),{code:"ACTIVE_LISTING_LIMIT"});
+  await assert.rejects(service.saveParts(a,[piece()]),{code:"ACTIVE_LISTING_LIMIT"});
+  const cars=Array.from({length:10},()=>({id:randomUUID(),make:"Toyota",model:"Yaris",year:2014,state:"publicado"}));
+  for(const car of cars) await service.saveDonor(a,car);
+  await assert.rejects(service.saveDonor(a,{...cars[0],id:randomUUID()}),{code:"ACTIVE_DONOR_LIMIT"});
+  const linked=piece({donorId:cars[9].id});
+  await service.saveParts(a,[linked]);
+  await service.featurePart(a,linked.id,true);
+  assert.equal((await service.part(linked.id)).featured,true);
+  inv=await service.inventory(a);
+  assert.equal(inv.sellerPlan.activeCount,200);
+  assert.equal(inv.sellerPlan.linkedCount,1);
+  assert.equal(inv.sellerPlan.donorCount,10);
+  await service.adminStore(actors.admin,"store",{founder:false,reason:"Test revocation"});
+  inv=await service.inventory(a);
+  assert.equal(inv.sellerPlan.id,"gratis");
+  assert.equal(inv.donors.length,10);
+  assert.equal(inv.donors.filter(d=>d.overLimit).length,5);
+  assert.equal(inv.parts.length,201);
+  assert.equal('founder' in (await service.store("store")),true);
+  assert.equal((await service.store("store")).founder,false);
+});
 test("existing over-quota inventory stays intact and registration cannot activate paid plans", async (t) => {
   const { service, actors, query } = await fixture(t);
   const vendor = actors.vendor;
-  const pieces = Array.from({ length: 50 }, () => piece());
+  const pieces = Array.from({ length: 100 }, () => piece());
   await service.saveParts(vendor, pieces);
   const legacy = piece();
   await query(
     `INSERT INTO findi.auto_parts (id,store_id,name,system,state,published,availability,stock,condition,vehicle_make,vehicle_model,vehicle_year) VALUES($1,'store','Pieza histórica','Otros','publicado',true,'disponible',1,'buen_estado','Toyota','Yaris',2014)`,
     [legacy.id],
   );
-  assert.equal((await service.inventory(vendor)).sellerPlan.activeCount, 51);
+  assert.equal((await service.inventory(vendor)).sellerPlan.activeCount, 101);
   await service.saveParts(vendor, [
     { ...pieces[0], revision: 1, price: 10000 },
   ]);
@@ -2519,7 +2635,7 @@ test("existing over-quota inventory stays intact and registration cannot activat
   await service.saveParts(vendor, [
     { ...pieces[0], revision: 2, state: "pausado" },
   ]);
-  assert.equal((await service.inventory(vendor)).sellerPlan.activeCount, 50);
+  assert.equal((await service.inventory(vendor)).sellerPlan.activeCount, 100);
   await assert.rejects(
     service.registerBusiness(actors.buyer, business({ phone: "000000000" })),
     { code: "PHONE_INVALID" },
@@ -2613,7 +2729,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   assert.match(checkout.checkoutUrl, /^https:\/\/www\.mercadopago\.cl/);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   await service.startSubscription(actors.vendor, "crecimiento");
   assert.equal(creations, 1);
@@ -2625,14 +2741,14 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   paymentStatus = "approved";
   paymentAmount = 19990;
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   paymentAmount = 9990;
   await service.refreshSubscription(actors.vendor);
@@ -2642,7 +2758,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   );
   assert.equal(
     (await service.inventory(actors.other)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   const cancelled = await service.refreshSubscription(actors.vendor, true);
   assert.equal(cancelled.subscription.status, "cancelled");
@@ -2654,7 +2770,7 @@ test("Mercado Pago subscription confirms the individual payment before increasin
   await service.refreshSubscription(actors.vendor);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
 });
 
@@ -2860,7 +2976,7 @@ test("card plan, explicit rejection, token reuse, lost response and recovery", a
   await service.refreshSubscription(actors.vendor);
   const inv = await service.inventory(actors.vendor);
   assert.equal(inv.subscription.status, "authorized");
-  assert.equal(inv.sellerPlan.activeLimit, 50);
+  assert.equal(inv.sellerPlan.activeLimit, 100);
   const persisted = JSON.stringify(
     (await query("select auto_private from findi.stores")).rows,
   );
@@ -3033,7 +3149,7 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
   );
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   assert.ok(!mp.paths.some((p) => p.includes("arbitrary")));
   mp.add(1);
@@ -3059,7 +3175,7 @@ test("signed webhook queues before GET, quarantines unsigned IDs, retries, and i
   await dispatchOutbox(service);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeLimit,
-    50,
+    100,
   );
   assert.equal(await send({ type: "payment", id: "1", rid: "late" }), 200);
   assert.equal((await dispatchOutbox(service)).sent, 0);
@@ -3549,14 +3665,14 @@ test("R01 reversal drops quota without deleting active inventory; editing and pa
   await service.startSubscription(actors.vendor, "crecimiento");
   mp.add(1);
   await service.refreshSubscription(actors.vendor);
-  const items = Array.from({ length: 51 }, () => piece());
-  await service.saveParts(actors.vendor, items.slice(0, 50));
-  await service.saveParts(actors.vendor, items.slice(50));
+  const items = Array.from({ length: 101 }, () => piece());
+  await service.saveParts(actors.vendor, items.slice(0, 100));
+  await service.saveParts(actors.vendor, items.slice(100));
   mp.payments[1].status = "charged_back";
   await service.refreshSubscription(actors.vendor);
   const inv = await service.inventory(actors.vendor);
-  assert.equal(inv.sellerPlan.activeLimit, 50);
-  assert.equal(inv.sellerPlan.activeCount, 51);
+  assert.equal(inv.sellerPlan.activeLimit, 100);
+  assert.equal(inv.sellerPlan.activeCount, 101);
   await assert.rejects(service.saveParts(actors.vendor, [piece()]), {
     code: "ACTIVE_LISTING_LIMIT",
   });
@@ -3568,7 +3684,7 @@ test("R01 reversal drops quota without deleting active inventory; editing and pa
   ]);
   assert.equal(
     (await service.inventory(actors.vendor)).sellerPlan.activeCount,
-    50,
+    100,
   );
 });
 
@@ -4415,14 +4531,14 @@ test("MVP benefits enforce paid access, photo caps, feature quotas, statistics a
   await feature(15);
   await service.saveParts(
     a,
-    Array.from({ length: 35 }, () => piece()),
+    Array.from({ length: 85 }, () => piece()),
   );
   await plan("profesional", -1);
   assert.equal(
     (await service.inventory(a)).parts.filter((p) => p.overLimit).length,
     1,
   );
-  assert.equal((await service.catalog({ page: 3 })).items.length, 2);
+  assert.equal((await service.catalog({ page: 5 })).items.length, 4);
   assert.equal(
     (await service.catalog()).items.filter((p) => p.featured).length,
     0,

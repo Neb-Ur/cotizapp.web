@@ -77,7 +77,7 @@ import { errorText, slug } from './client';
       @if (compact && part.store) {
         <div class="seller-line">{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</div>
       }
-      <store-seal [verified]="part.store?.verified" [criteria]="true" />
+      <store-seal [verified]="part.store?.verified" [founder]="!!part.store?.founder" [compact]="true" [criteria]="true" />
       @if (!compact) {
         <a
           class="store-link"

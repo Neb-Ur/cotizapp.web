@@ -35,10 +35,11 @@ import {
   effectiveAvailability,
   normalize,
 } from './domain.js';
-import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled } from './seller-plans.js';
+import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled, FOUNDER, isFounder, founderSql, storePlanSql, anyActiveOfferSql } from './seller-plans.js';
 import {
   MercadoPagoBilling,
   currentSellerPlan,
+  storeSellerPlan,
   needsSettlement,
   publicSubscription,
   type Subscription,
@@ -132,12 +133,14 @@ export class AutoService {
       [a.uid],
     );
     const store = await this.one(
-      "SELECT id,business_name,business_type,auto_status,auto_registration_method,auto_verified_at,coalesce(auto_private->'planWelcomePending'='true'::jsonb,false) AS pending FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera','otros')",
+      "SELECT id,business_name,business_type,auto_status,auto_registration_method,auto_verified_at,coalesce(auto_private->'planWelcomePending'='true'::jsonb,false) AS pending,coalesce(auto_private->'founderWelcomePending'='true'::jsonb,false) AS founder_pending FROM findi.stores WHERE owner_id=$1 AND business_type IN ('desarmaduria','repuestera','otros')",
       [a.uid],
     );
     const pending = store?.pending;
-    if (store) delete store.pending;
+    const founderPending = store?.founder_pending;
+    if (store) { delete store.pending; delete store.founder_pending; }
     return {
+      showFounderWelcome: !!(a.verified && founderPending && store.auto_status === 'activo'),
       showPlanWelcome: this.salesEnabled && !!(a.verified && pending && store.auto_status === 'activo'),
       uid: a.uid,
       email: a.email,
@@ -166,6 +169,12 @@ export class AutoService {
        AND auto_status='activo' AND auto_private ? 'planWelcomePending'`,
       [a.uid],
     );
+    return { acknowledged: true };
+  }
+  async acknowledgeFounder(a: Actor) {
+    if (!a.verified) problem('EMAIL_UNVERIFIED','Verifica tu correo para continuar.',403);
+    await this.pool.query(`UPDATE findi.stores SET auto_private=auto_private-'founderWelcomePending'
+      WHERE owner_id=$1 AND jsonb_typeof(auto_private->'founderAt')='string'`,[a.uid]);
     return { acknowledged: true };
   }
   async activateRegisteredStore(a: Actor) {
@@ -332,6 +341,7 @@ export class AutoService {
       city: s.city || s.commune,
       phone: s.public_phone,
       verified: s.approved === true,
+      founder: s.founder === true || isFounder(s.auto_private),
       verifiedAt: s.approved ? s.auto_verified_at : null,
       emailVerified: !!(s.auto_email_verified_at || s.approved),
       profile: Object.fromEntries(
@@ -473,13 +483,31 @@ export class AutoService {
       featured: !!p.promoted,
       media: (p.public_media || (await this.mediaFor('pieza', p.id, c))).slice(
         0,
-        p.photo_limit ?? 1,
+        p.photo_limit === null ? undefined : p.photo_limit ?? 1,
       ),
       legacyPhoto:
         p.photo && !p.public_media?.length
           ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
           : null,
     };
+  }
+  // Only a published donor within the store's independent entitlement can expose linked parts.
+  // Stable id order preserves data and avoids hidden cars changing on edit after a downgrade.
+  publicDonorCondition() {
+    const limits = entitlementPlans.filter(p => p.donorLimit !== null)
+      .map(p => `WHEN '${p.id}' THEN ${p.donorLimit}`).join(' ');
+    const limit = `CASE (${storePlanSql}) ${limits} ELSE NULL END`;
+    return `d.state='publicado' AND ((${limit}) IS NULL
+      OR (SELECT count(*) FROM findi.auto_donors visible WHERE visible.store_id=d.store_id AND visible.state='publicado' AND visible.id<=d.id) <= (${limit}))`;
+  }
+  async founderLooseCount(storeId: string, c: Connection) {
+    return (await this.one(`SELECT count(*)::int AS n FROM findi.auto_parts p
+      WHERE p.store_id=$1 AND p.donor_id IS NULL AND ${anyActiveOfferSql('p')}`, [storeId], c)).n;
+  }
+  async enforceFounderQuota(storeId: string, before: number, c: Connection) {
+    const after = await this.founderLooseCount(storeId, c);
+    if (after > FOUNDER.activeLimit && after > before)
+      problem('ACTIVE_LISTING_LIMIT', `Tu plan Fundador permite hasta ${FOUNDER.activeLimit} piezas sueltas activas en todas tus sedes.`, 409);
   }
   partSelect(idsOnly = false, filter = 'true', projection?: string) {
     const benefits = entitlementPlans
@@ -493,7 +521,7 @@ export class AutoService {
            CASE o.price_mode WHEN 'inherit' THEN p.price WHEN 'fixed' THEN o.price_override_clp END AS price
            FROM findi.auto_part_offers o JOIN findi.auto_branches br ON br.id=o.branch_id
            WHERE o.part_id=p.id AND o.store_id=p.store_id AND o.state='publicado' AND o.stock>0
-           AND br.status='active' AND NOT br.suspended AND (br.is_primary OR b.plan_id='business')
+           AND br.status='active' AND NOT br.suspended AND (br.is_primary OR b.plan_id IN ('business','fundador'))
         ) x WHERE ${filter}`;
     const fields =
       projection ??
@@ -501,26 +529,25 @@ export class AutoService {
         ? 'p.id,p.name,p.donor_id'
         : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
       ${this.ratingSummary},
-      (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) AS promoted,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at,${this.approved()} AS approved`);
+      (p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)) AS promoted,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at,(${founderSql}) AS founder,${this.approved()} AS approved`);
     return `SELECT ${fields} FROM findi.auto_parts p
       LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id
       JOIN findi.stores s ON s.id=p.store_id
       JOIN (VALUES ${benefits}) AS b(plan_id,photo_limit,feature_limit,homepage,active_limit)
-        ON b.plan_id=CASE WHEN (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()
-          AND s.auto_private->'subscription'->>'planId' IN ('basica','crecimiento','profesional','business')
-          THEN s.auto_private->'subscription'->>'planId' ELSE 'gratis' END
+        ON b.plan_id=${storePlanSql}
       JOIN LATERAL (
         SELECT max(1) AS locations,min(x.price) AS price
         ${offers}
       ) loc ON true
       LEFT JOIN (
-        SELECT id, row_number() OVER (PARTITION BY store_id ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id) AS feature_order,
-          row_number() OVER (PARTITION BY store_id ORDER BY confirmed_at DESC,id) AS recent_order
-        FROM findi.auto_parts WHERE state='publicado' AND stock>0 AND availability='disponible'
+        SELECT p.id, row_number() OVER (PARTITION BY store_id ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,p.id) AS feature_order,
+          row_number() OVER (PARTITION BY store_id, (donor_id IS NULL) ORDER BY confirmed_at DESC,p.id) AS recent_order,
+          row_number() OVER (PARTITION BY store_id, (donor_id IS NULL) ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,p.id) AS loose_feature_order
+        FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE CASE WHEN ${founderSql} THEN ${anyActiveOfferSql('p')} ELSE p.state='publicado' AND p.stock>0 AND p.availability='disponible' END
       ) rank ON rank.id=p.id
-      WHERE ${this.eligible()} AND NOT p.globally_blocked AND (loc.locations IS NOT NULL OR (p.state='publicado' AND p.stock=0 AND EXISTS(SELECT FROM findi.auto_branches main WHERE main.store_id=p.store_id AND main.is_primary AND NOT main.suspended))) AND (rank.feature_order IS NULL OR
-        (b.active_limit IS NULL OR CASE WHEN b.feature_limit>0 THEN rank.feature_order ELSE rank.recent_order END<=b.active_limit))`;
+      WHERE ${this.eligible()} AND NOT p.globally_blocked AND (loc.locations IS NOT NULL OR (p.state='publicado' AND p.stock=0 AND EXISTS(SELECT FROM findi.auto_branches main WHERE main.store_id=p.store_id AND main.is_primary AND NOT main.suspended))) AND (p.donor_id IS NULL OR (${this.publicDonorCondition()})) AND (p.donor_id IS NOT NULL OR rank.feature_order IS NULL OR
+        (b.active_limit IS NULL OR CASE WHEN b.feature_limit IS NULL OR b.feature_limit>0 THEN rank.loose_feature_order ELSE rank.recent_order END<=b.active_limit))`;
   }
   async catalog(q: any = {}, measure?: { exclude: string }) {
     const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
@@ -593,7 +620,7 @@ export class AutoService {
     );
     const showcase = q.showcase === '1';
     if (showcase)
-      sql += " AND b.homepage AND p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)";
+      sql += " AND b.homepage AND p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)";
     const conditions = sql;
     const filter = filters.join(' AND ') || 'true';
     sql = this.partSelect(false, filter) + conditions;
@@ -641,7 +668,7 @@ export class AutoService {
           filter,
           `p.id,p.store_id,b.plan_id plan,
         (CASE WHEN ${this.approved()} THEN 0 ELSE 3 END + CASE WHEN ${exact} THEN 0 WHEN ${direct} THEN 1 ELSE 2 END) tier,
-        (p.featured_at IS NOT NULL AND (b.plan_id='business' OR rank.feature_order<=b.feature_limit)) promoted`,
+        (p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)) promoted`,
         ) + conditions;
       const day = bind(new Date(Number(rotation.split('-')[0])));
       const limit = offset + 25;
@@ -732,12 +759,12 @@ export class AutoService {
     const rows = (
       await this.pool.query(
         `SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,s.business_name,s.region,s.city,s.commune,
-        ${this.approved()} AS verified,
+        ${this.approved()} AS verified,coalesce(${founderSql},false) AS founder,
         (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
         coalesce(counts.total,0) AS part_count FROM findi.auto_donors d
         JOIN findi.stores s ON s.id=d.store_id
         LEFT JOIN (SELECT donor_id, count(*)::int total FROM (${this.partSelect(true)} AND loc.locations IS NOT NULL AND p.donor_id IS NOT NULL) visible GROUP BY donor_id) counts ON counts.donor_id=d.id
-        WHERE d.state='publicado' AND ${this.eligible()} ORDER BY verified DESC,d.updated_at DESC,d.id LIMIT 500`,
+        WHERE ${this.publicDonorCondition()} AND ${this.eligible()} ORDER BY verified DESC,d.updated_at DESC,d.id LIMIT 500`,
       )
     ).rows;
     const terms = normalize(q.q).split(' ').filter(Boolean);
@@ -745,6 +772,7 @@ export class AutoService {
       .filter(
         (d) =>
           (!q.storeId || d.store_id === q.storeId) &&
+          (!q.donorId || d.id === q.donorId) &&
           (!q.region || d.region === q.region) &&
           (!q.city || normalize(d.city) === normalize(q.city)) &&
           (!q.commune || d.commune === q.commune) &&
@@ -766,7 +794,7 @@ export class AutoService {
   }
   async donor(donorId: string) {
     const d = await this.one(
-      `SELECT d.*,s.*,${this.approved()} AS approved,d.id AS donor_id FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.id=$1 AND d.state='publicado' AND ${this.eligible()}`,
+      `SELECT d.*,s.*,${this.approved()} AS approved,d.id AS donor_id FROM findi.auto_donors d JOIN findi.stores s ON s.id=d.store_id WHERE d.id=$1 AND ${this.publicDonorCondition()} AND ${this.eligible()}`,
       [id(donorId)],
     );
     if (!d) problem('DONOR_NOT_FOUND', 'El auto no está publicado.', 404);
@@ -1073,6 +1101,7 @@ export class AutoService {
     if (plan.id === 'basica' && card)
       return problem('PLAN_INVALID', 'Usa el enlace de Mercado Pago.');
     const owned = await this.owner(a);
+    if (isFounder(owned.auto_private)) problem('PLAN_INVALID','El plan Fundador ya incluye las funcionalidades disponibles.',409);
     const checkConsent = (verified: boolean) => {
       if (!verified && beforeVerification !== true)
         problem('VERIFICATION_CONSENT_REQUIRED', 'Verifica tu negocio gratis o acepta expresamente el cobro antes de la verificación.', 409);
@@ -1551,7 +1580,7 @@ export class AutoService {
     );
     return this.tx(async (c) => {
       const store = await this.owner(a, undefined, true, c);
-      const plan = currentSellerPlan(store.auto_private.subscription);
+      const plan = storeSellerPlan(store.auto_private);
       const part = await this.one(
         "SELECT p.*,EXISTS(SELECT FROM findi.auto_part_offers o JOIN findi.auto_branches b ON b.id=o.branch_id WHERE o.part_id=p.id AND o.stock>0 AND o.state='publicado' AND b.status='active' AND NOT b.suspended) AS has_stock FROM findi.auto_parts p WHERE id=$1 AND store_id=$2 FOR UPDATE",
         [id(partId), store.id],
@@ -1560,14 +1589,14 @@ export class AutoService {
       if (!part) return problem('PART_NOT_FOUND', 'Pieza no encontrada.', 404);
       // A downgrade may leave older selections beyond the current limit.
       // Retire those first so removing one actually frees a slot.
-      await c.query(
+      if (plan.featuredLimit !== null) await c.query(
         `UPDATE findi.auto_parts SET featured_at=NULL WHERE id IN (
         SELECT id FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL
         ORDER BY featured_at DESC,confirmed_at DESC,id OFFSET $2)`,
         [store.id, plan.featuredLimit],
       );
       if (enabled) {
-        if (!plan.featuredLimit)
+        if (plan.featuredLimit === 0)
           return problem(
             'PLAN_REQUIRED',
             'Tu plan no incluye destacados.',
@@ -1576,17 +1605,17 @@ export class AutoService {
         requireFields(
           store.auto_status === 'activo' &&
             !part.globally_blocked &&
-            (plan.id === 'business' ? part.has_stock : isActiveListing(part)),
+            ((plan.id === 'business' || plan.id === 'fundador') ? part.has_stock : isActiveListing(part)),
           'Solo puedes destacar piezas publicadas y disponibles.',
         );
         const { n } = await this.one(
-          plan.id === 'business'
+          (plan.id === 'business' || plan.id === 'fundador')
             ? 'SELECT count(*)::int n FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL AND id<>$2'
             : "SELECT count(*)::int n FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL AND id<>$2 AND state='publicado' AND availability='disponible' AND stock>0",
           [store.id, part.id],
           c,
         );
-        if (n >= plan.featuredLimit)
+        if (plan.featuredLimit !== null && n >= plan.featuredLimit)
           return problem(
             'FEATURE_LIMIT',
             'Quita otro destacado antes de continuar.',
@@ -1602,7 +1631,7 @@ export class AutoService {
   }
   async statistics(a: Actor) {
     const store = await this.owner(a);
-    const plan = currentSellerPlan(store.auto_private.subscription);
+    const plan = storeSellerPlan(store.auto_private);
     const days = plan.statsDays;
     const result = await this.pool.query(
       `
@@ -1656,7 +1685,7 @@ export class AutoService {
       today,
       days,
       totals,
-      ...(plan.id === 'business'
+      ...((plan.id === 'business' || plan.id === 'fundador')
         ? {
             inventory: await this.one(
               `SELECT count(DISTINCT o.part_id)::int AS products,coalesce(sum(o.stock),0)::bigint::text AS units
@@ -1676,6 +1705,8 @@ export class AutoService {
   }
   async inventory(a: Actor) {
     const s = await this.owner(a);
+    const plan = storeSellerPlan(s.auto_private);
+    const active = plan.id === 'fundador' ? anyActiveOfferSql('p') : "state='publicado' AND stock>0 AND availability='disponible'";
     const donors = (
       await this.pool.query(
         'SELECT * FROM findi.auto_donors WHERE store_id=$1 ORDER BY updated_at DESC,id',
@@ -1684,13 +1715,14 @@ export class AutoService {
     ).rows;
     const parts = (
       await this.pool.query(
-        `SELECT p.*, row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible') ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id)::int AS position,
-        row_number() OVER (PARTITION BY (state='publicado' AND stock>0 AND availability='disponible') ORDER BY confirmed_at DESC,id)::int AS recent_position
+        `SELECT p.*, (${active}) AS plan_active, row_number() OVER (PARTITION BY (${active}) ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id)::int AS position,
+        row_number() OVER (PARTITION BY (${active}), (donor_id IS NULL) ORDER BY confirmed_at DESC,id)::int AS recent_position,
+        row_number() OVER (PARTITION BY (${active}), (donor_id IS NULL) ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,id)::int AS loose_position
       FROM findi.auto_parts p WHERE store_id=$1 ORDER BY updated_at DESC,id`,
         [s.id],
       )
     ).rows;
-    const plan = currentSellerPlan(s.auto_private.subscription);
+    const visibleDonors = new Set(donors.filter(d => d.state === 'publicado').map(d => d.id).sort().slice(0, plan.donorLimit ?? undefined));
     const allMedia = (
       await this.pool.query(
         'SELECT id,target_type,target_id,url,thumbnail_url FROM findi.auto_media WHERE store_id=$1 AND NOT private ORDER BY created_at,id',
@@ -1723,32 +1755,35 @@ export class AutoService {
         featuredCount: parts.filter(
           (p) =>
             p.featured_at &&
-            p.position <= plan.featuredLimit &&
-            isActiveListing(p),
+            (plan.featuredLimit === null || p.position <= plan.featuredLimit) &&
+            p.plan_active,
         ).length,
         available: true,
-        activeCount: parts.filter(isActiveListing).length,
+        activeCount: parts.filter(p => !p.donor_id && p.plan_active).length,
+        donorCount: donors.filter(d => d.state === 'publicado').length,
+        linkedCount: parts.filter(p => p.donor_id && p.plan_active).length,
       },
+      showFounderWelcome: plan.id === 'fundador' && s.auto_private.founderWelcomePending === true,
       subscription: publicSubscription(s.auto_private.subscription),
       catalog: s.auto_private.catalog || [],
       donors: await Promise.all(
         donors.map(async (d) => ({
           ...d,
+          overLimit: d.state === 'publicado' && !visibleDonors.has(d.id),
           media: images('auto', d.id),
         })),
       ),
       parts: await Promise.all(
         parts.map(async (p) => ({
           ...p,
-          overLimit:
-            plan.activeLimit !== null &&
-            isActiveListing(p) &&
-            (plan.featuredLimit ? p.position : p.recent_position) >
-              plan.activeLimit,
+          overLimit: p.donor_id
+            ? p.plan_active && !visibleDonors.has(p.donor_id)
+            : plan.activeLimit !== null && p.plan_active &&
+              (plan.featuredLimit !== 0 ? p.loose_position : p.recent_position) > plan.activeLimit,
           featured:
             !!p.featured_at &&
-            p.position <= plan.featuredLimit &&
-            isActiveListing(p),
+            (plan.featuredLimit === null || p.position <= plan.featuredLimit) &&
+            p.plan_active,
           media: images('pieza', p.id),
           legacyPhoto: p.photo?.url
             ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
@@ -1791,6 +1826,12 @@ export class AutoService {
         );
       if (!prior && Number(input.revision || 0) !== 0)
         problem('REVISION_CONFLICT', 'Recarga antes de guardar.', 409);
+      const plan = storeSellerPlan(s.auto_private);
+      if (state === 'publicado' && prior?.state !== 'publicado' && plan.donorLimit !== null) {
+        const { count } = await this.one("SELECT count(*)::int AS count FROM findi.auto_donors WHERE store_id=$1 AND state='publicado'", [s.id], c);
+        if (count >= plan.donorLimit)
+          problem('ACTIVE_DONOR_LIMIT', `Tu plan ${plan.name} permite hasta ${plan.donorLimit} autos en desarme activos. Archiva otro auto o guarda como borrador.`, 409);
+      }
       car = { ...car, ...(await this.rememberVehicle(car, c)) };
       const details = {
         version: car.version,
@@ -1855,12 +1896,13 @@ export class AutoService {
       // All inventory mutations acquire the same store row lock. Evaluate the
       // whole batch together so pauses and publications can be combined safely.
       const { count: activeBefore } = await this.one(
-        "SELECT count(*)::int AS count FROM findi.auto_parts WHERE store_id=$1 AND state='publicado' AND availability='disponible' AND stock>0",
+        "SELECT count(*)::int AS count FROM findi.auto_parts WHERE store_id=$1 AND donor_id IS NULL AND state='publicado' AND availability='disponible' AND stock>0",
         [s.id],
         c,
       );
       let activeAfter = activeBefore;
-      const sellerPlan = currentSellerPlan(s.auto_private.subscription);
+      const sellerPlan = storeSellerPlan(s.auto_private);
+      const founderBefore = sellerPlan.id === 'fundador' ? await this.founderLooseCount(s.id,c) : null;
       const primary = parts.some((p) => p.offers !== undefined)
         ? await this.one(
             'SELECT id FROM findi.auto_branches WHERE store_id=$1 AND is_primary FOR UPDATE',
@@ -1884,7 +1926,7 @@ export class AutoService {
           problem('REVISION_CONFLICT', 'Recarga antes de guardar.', 409);
         if (p.offers !== undefined) {
           requireFields(
-            sellerPlan.id === 'business' &&
+            (sellerPlan.id === 'business' || sellerPlan.id === 'fundador') &&
               primary &&
               Array.isArray(p.offers) &&
               p.offers.length > 0,
@@ -1914,7 +1956,7 @@ export class AutoService {
         }
         if (p.donorId) {
           const donor = await this.one(
-            'SELECT make,model,year FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
+            'SELECT make,model,year,state FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
             [p.donorId, s.id],
             c,
           );
@@ -1924,6 +1966,8 @@ export class AutoService {
               'El auto pertenece a otro negocio.',
               403,
             );
+          if (p.state === 'publicado' && donor.state !== 'publicado')
+            problem('DONOR_NOT_PUBLISHED', 'Publica el auto en desarme antes de publicar sus piezas.', 409);
           p.vehicle = vehicle(donor, false);
         }
         if (p.state === 'publicado')
@@ -1938,8 +1982,8 @@ export class AutoService {
         p.details = { ...prior?.details, ...p.details };
         p.details.internalCode ||= `PZA-${p.id.slice(0, 8).toUpperCase()}`;
         activeAfter +=
-          Number(isActiveListing(p)) -
-          Number(!!prior && isActiveListing(prior));
+          Number(!p.donorId && isActiveListing(p)) -
+          Number(!!prior && !prior.donor_id && isActiveListing(prior));
         await c.query(
           `INSERT INTO findi.auto_parts(id,store_id,donor_id,name,system,part_number,description,price,stock,condition,published,state,availability,details,vehicle_make,vehicle_model,vehicle_year) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(id) DO UPDATE SET featured_at=CASE WHEN excluded.state='publicado' AND excluded.stock>0 AND excluded.availability='disponible' THEN findi.auto_parts.featured_at END,donor_id=$3,name=$4,system=$5,part_number=$6,description=$7,price=$8,stock=$9,condition=$10,published=$11,state=$12,availability=$13,details=$14,vehicle_make=$15,vehicle_model=$16,vehicle_year=$17,revision=findi.auto_parts.revision+1,confirmed_at=now(),updated_at=now()`,
           [
@@ -1986,14 +2030,15 @@ export class AutoService {
           );
         }
       }
-      if (
+      if (founderBefore !== null) await this.enforceFounderQuota(s.id,founderBefore,c);
+      else if (
         sellerPlan.activeLimit !== null &&
         activeAfter > sellerPlan.activeLimit &&
         activeAfter > activeBefore
       )
         problem(
           'ACTIVE_LISTING_LIMIT',
-          `Tu plan ${sellerPlan.name} permite hasta ${sellerPlan.activeLimit} piezas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
+          `Tu plan ${sellerPlan.name} permite hasta ${sellerPlan.activeLimit} piezas sueltas activas. Tienes ${activeBefore}; pausa o marca como vendidas otras piezas, o guarda como borrador.`,
           409,
         );
       await this.audit(a, 'save_parts', s.id, String(parts.length), c);
@@ -2549,8 +2594,8 @@ export class AutoService {
         const end = sub?.paidUntil
           ? Date.parse(sub.paidUntil)
           : Math.max(...ends);
-        const plan = currentSellerPlan(sub);
-        const paid = plan.id !== 'gratis';
+        const plan = storeSellerPlan({...store.auto_private,subscription:sub});
+        const paid = currentSellerPlan(sub).id !== 'gratis';
         let collected = 0;
         for (const item of [...(history ?? []), sub] as (
           Subscription | undefined
@@ -2573,6 +2618,7 @@ export class AutoService {
         return {
           ...store,
           ...reviewFor(store),
+          founder: isFounder(store.auto_private),
           billing: {
             plan: plan.name,
             requested: entitlementPlans.find((p) => p.id === sub?.planId)?.name,
@@ -2606,6 +2652,25 @@ export class AutoService {
       problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
     return this.tx(async (c) => {
       const s = await this.owner(a, storeId, false, c);
+      if ('founder' in input) {
+        requireFields(typeof input.founder === 'boolean' && text(input.reason,600),'Indica el beneficio y el motivo.');
+        await c.query("SELECT pg_advisory_xact_lock(hashtext('founder-program'))");
+        const current = await this.one('SELECT auto_private,business_type,auto_status FROM findi.stores WHERE id=$1 FOR UPDATE',[s.id],c);
+        if (input.founder === isFounder(current.auto_private)) return {saved:true};
+        if (input.founder) {
+          requireFields(current.business_type === 'desarmaduria' && current.auto_status === 'activo','El beneficio requiere una desarmaduría activa.');
+          const sub = current.auto_private.subscription;
+          if (sub && (sub.status !== 'cancelled' || currentSellerPlan(sub).id !== 'gratis' || needsSettlement(sub)))
+            problem('BILLING_ALREADY_EXISTS','Resuelve primero la suscripción existente.',409);
+          const {n} = await this.one("SELECT count(*)::int n FROM findi.stores WHERE jsonb_typeof(auto_private->'founderAt')='string'",[],c);
+          if (n >= 20) problem('FOUNDER_LIMIT','Ya hay 20 negocios fundadores asignados.',409);
+          await c.query(`UPDATE findi.stores SET auto_private=auto_private || jsonb_build_object('founderAt',now()::text,'founderWelcomePending',true),auto_revision=auto_revision+1 WHERE id=$1`,[s.id]);
+        } else {
+          await c.query("UPDATE findi.stores SET auto_private=auto_private-'founderAt'-'founderWelcomePending',auto_revision=auto_revision+1 WHERE id=$1",[s.id]);
+        }
+        await this.audit(a,input.founder?'grant_founder':'revoke_founder',s.id,input.reason,c);
+        return {saved:true};
+      }
       if (input.branchId) {
         requireFields(
           typeof input.suspended === 'boolean' && text(input.reason, 600),

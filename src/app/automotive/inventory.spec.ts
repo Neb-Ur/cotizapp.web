@@ -14,6 +14,7 @@ const auto = {
   make: 'Toyota',
   model: 'Yaris',
   year: 2014,
+  state: 'publicado',
   details: {},
   media: [],
 };
@@ -215,37 +216,28 @@ it('adds personal catalog entries to inventory selectors and donor batches', asy
   );
 });
 
-it('shows the free plan usage and allows saving drafts when active quota is full', async () => {
+it('allows publishing linked parts even when the loose quota is full', async () => {
   page.data.update((data) => ({
     ...data,
     sellerPlan: {
-      id: 'gratis',
-      name: 'Gratis',
-      activeLimit: 50,
-      activeCount: 50,
-      monthlyClp: 0,
-      available: true,
+      id: 'gratis', name: 'Gratis', activeLimit: 100, activeCount: 100,
+      donorLimit: 5, donorCount: 1, linkedCount: 0, monthlyClp: 0, available: true,
     },
   }));
   fixture.detectChanges();
-  expect(fixture.nativeElement.textContent).toContain('0 cupos disponibles');
-  expect(fixture.nativeElement.querySelector('.seller-plan-usage')).toBeNull();
+  expect(fixture.nativeElement.textContent).toContain('no consumen los cupos de piezas sueltas');
   page.tab = 'subscription';
   fixture.detectChanges();
-  expect(fixture.nativeElement.textContent).toContain('50 de 50 piezas');
+  expect(fixture.nativeElement.textContent).toContain('100 de 100 piezas sueltas');
   page.tab = 'inventory';
   fixture.detectChanges();
   Object.assign(page.batchRows[0], { selected: true, price: 10000 });
   request.mockClear();
+  request.mockResolvedValueOnce({ published: 1, drafts: 0 });
   await page.saveBatch(true);
-  expect(request).not.toHaveBeenCalled();
-  expect(page.error()).toContain('50 piezas activas');
-  request.mockResolvedValueOnce({ published: 0, drafts: 1 });
-  await page.saveBatch(false);
-  expect(
-    request.mock.calls.find((c) => c[0] === '/inventory/parts')![2].parts[0]
-      .state,
-  ).toBe('borrador');
+  const sent = request.mock.calls.find((c) => c[0] === '/inventory/parts')![2].parts[0];
+  expect(sent.state).toBe('publicado');
+  expect(sent.donorId).toBe(auto.id);
 });
 
 it('does not warn on closing a saved piece until another change is made', async () => {
@@ -385,4 +377,19 @@ it('keeps billing controls and checkout consent out of inventory', () => {
   page.tab = 'subscription';
   fixture.detectChanges();
   expect(panel().consent()).toBe(false);
+});
+
+
+it('shows the founder congratulations and acknowledges it only on button click', async () => {
+  page.closeEditor(false);
+  page.data.update(d=>({...d,showFounderWelcome:true,sellerPlan:{
+    id:'fundador',name:'Fundador',activeLimit:200,activeCount:0,donorLimit:10,donorCount:0,featuredLimit:null,photoLimit:null,monthlyClp:0,available:true
+  }}));
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent).toContain('¡Felicitaciones! Eres parte del plan Fundador');
+  request.mockClear();
+  await page.acknowledgeFounder();
+  fixture.detectChanges();
+  expect(request).toHaveBeenCalledWith('/business/founder-seen','POST',{},true);
+  expect(fixture.nativeElement.textContent).not.toContain('¡Felicitaciones! Eres parte del plan Fundador');
 });

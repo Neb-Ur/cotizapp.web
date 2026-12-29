@@ -153,7 +153,7 @@ export class AccessPage extends AsyncPage implements OnInit {
         return;
       }
       if (
-        this.client.profile()?.showPlanWelcome ||
+        this.client.profile()?.showFounderWelcome || this.client.profile()?.showPlanWelcome ||
         (this.client.profile()?.store &&
           !this.route.snapshot.queryParamMap.has('next'))
       )
@@ -182,7 +182,7 @@ export class AccessPage extends AsyncPage implements OnInit {
     await this.task(async () => {
       if (await this.client.checkVerification())
         await this.router.navigateByUrl(
-          this.client.profile()?.showPlanWelcome ? '/mi-negocio' : this.next,
+          (this.client.profile()?.showFounderWelcome || this.client.profile()?.showPlanWelcome) ? '/mi-negocio' : this.next,
         );
       else
         this.notice.set(

@@ -123,7 +123,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
-      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql",
+      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql",
     ],
   });
   let next = Promise.resolve();
@@ -466,7 +466,7 @@ async function run(mobile, scenario) {
       await expect(usage.locator("h2")).toHaveText("Plan " + names[key]);
       await expect(usage).toContainText(
         "0 de " +
-          { gratis: 50, crecimiento: 250, profesional: 1000 }[key] +
+          { gratis: 100, crecimiento: 250, profesional: 1000 }[key] +
           " piezas",
       );
       assert(

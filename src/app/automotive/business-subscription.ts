@@ -267,18 +267,26 @@ import {
               >
             }
           </div>
+          @if (plan.id === 'fundador') { <p>Plan gratuito permanente · Acceso anticipado a todas las funcionalidades.</p><a routerLink="/sucursales" class="button small">Sucursales y equipo</a> }
           <p>
             <strong
               >{{ plan.activeCount
               }}{{
                 plan.activeLimit === null ? '' : ' de ' + plan.activeLimit
               }}
-              piezas activas</strong
+              piezas sueltas activas</strong
             >
             @if (plan.activeLimit !== null) {
               · {{ remainingListings(plan) }} disponibles
             }
           </p>
+          @if (plan.donorLimit != null) {
+            <p><strong>{{ plan.donorCount || 0 }} de {{ plan.donorLimit }} autos en desarme activos</strong></p>
+            @if ((plan.donorCount || 0) > plan.donorLimit) {
+              <p class="alert">Los autos que exceden el límite y sus piezas se conservan ocultos en el inventario.</p>
+            }
+          }
+          <p>{{ plan.linkedCount || 0 }} piezas vinculadas a autos, sin consumir cupos de piezas sueltas.</p>
           @if (plan.activeLimit) {
             <progress
               aria-label="Cupos usados"
@@ -524,7 +532,7 @@ import {
               quieras y conserva el período pagado.
             </p>
             <p>
-              Hasta {{ selected.activeLimit }} piezas activas ·
+              Hasta {{ selected.activeLimit }} piezas sueltas activas ·
               {{ selected.photoLimit }} fotos por pieza ·
               {{ selected.featuredLimit || 0 }} destacados · estadísticas de
               {{ selected.statsDays }} días.
