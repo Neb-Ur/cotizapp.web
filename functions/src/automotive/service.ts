@@ -486,6 +486,7 @@ export class AutoService {
         0,
         p.photo_limit === null ? undefined : p.photo_limit ?? 1,
       ),
+      donorPhoto: !p.public_media?.length && !p.photo?.url ? p.donor_photo ?? null : null,
       legacyPhoto:
         p.photo && !p.public_media?.length
           ? { url: p.photo.url, thumbnail_url: p.photo.thumbnailUrl }
@@ -531,7 +532,10 @@ export class AutoService {
         : `p.*, (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.price NULLS LAST,x.id) ${offers}) AS locations, b.photo_limit, b.homepage,
       ${this.ratingSummary},
       (p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)) AS promoted,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at,(${founderSql}) AS founder,${this.approved()} AS approved`);
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url) ORDER BY m.created_at,m.id),'[]'::jsonb) FROM findi.auto_media m WHERE m.target_type='pieza' AND m.target_id=p.id AND NOT m.private) AS public_media,
+      (SELECT jsonb_build_object('id',m.id,'url',m.url,'thumbnail_url',m.thumbnail_url)
+        FROM findi.auto_media m WHERE m.store_id=p.store_id AND m.target_type='auto'
+        AND m.target_id=d.id AND NOT m.private ORDER BY m.created_at,m.id LIMIT 1) AS donor_photo,d.make,d.model,d.year,d.engine,s.id AS business_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,s.auto_revision,s.auto_verified_at,s.auto_email_verified_at,(${founderSql}) AS founder,${this.approved()} AS approved`);
     return `SELECT ${fields} FROM findi.auto_parts p
       LEFT JOIN findi.auto_donors d ON d.id=p.donor_id AND d.store_id=p.store_id
       JOIN findi.stores s ON s.id=p.store_id
@@ -814,12 +818,18 @@ export class AutoService {
     }).map(({ linked, on_page, ...car }) => car);
     return { donors, moreCars: directCount > 24 };
   }
+  private async listedParts(donorId: string) {
+    // Use the public visibility rules, without limiting the checklist to one catalog page.
+    const sql = this.partSelect(false, 'true',
+      'p.id,p.name,p.part_number AS "partNumber",loc.price,loc.locations IS NOT NULL AS available');
+    return (await this.pool.query(sql + ' AND p.donor_id=$1 ORDER BY p.name,p.id', [donorId])).rows;
+  }
   async part(partId: string) {
     const p = await this.one(this.partSelect() + ' AND p.id=$1', [id(partId)]);
     if (!p) problem('PART_NOT_FOUND', 'La pieza no está publicada.', 404);
     const result = await this.publicPart(p);
     result.store.id = p.business_id;
-    return result;
+    return p.donor_id ? { ...result, listedParts: await this.listedParts(p.donor_id) } : result;
   }
   async donor(donorId: string) {
     const d = await this.one(
@@ -839,6 +849,7 @@ export class AutoService {
       media: await this.mediaFor('auto', d.donor_id),
       parts: inventory.items.filter(p => p.donor?.id === d.donor_id),
       hasMoreParts: inventory.hasMore,
+      listedParts: await this.listedParts(d.donor_id),
     };
   }
   async store(storeId: string) {
@@ -1984,6 +1995,7 @@ export class AutoService {
           );
         }
         if (p.donorId) {
+          if (p.condition !== 'nuevo') p.details.usage = 'Usada';
           const donor = await this.one(
             'SELECT make,model,year,state FROM findi.auto_donors WHERE id=$1 AND store_id=$2',
             [p.donorId, s.id],

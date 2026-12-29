@@ -11,6 +11,7 @@ import { errorText, slug } from './client';
   standalone: true,
   imports: [StoreSeal, CommonModule, RouterLink],
   template: ` <article class="part-card" [class.compact-part]="compact">
+    <div class="badge-frame"><div class="photo-seals"><store-seal [overlay]="true" [verified]="part.store?.verified" [founder]="!!part.store?.founder" [compact]="true"  /></div>
     <a
       class="part-image"
       [routerLink]="['/piezas', part.id, slug(part.name)]"
@@ -18,10 +19,10 @@ import { errorText, slug } from './client';
         part.offers?.length === 1 ? { sede: part.offers[0].id } : null
       "
     >
-      @if (part.media?.[0] || part.legacyPhoto; as photo) {
+      @if (part.media?.[0] || part.legacyPhoto || part.donorPhoto; as photo) {
         <img
           [src]="photo.thumbnail_url || photo.url"
-          [alt]="part.name"
+          [alt]="part.donorPhoto ? 'Auto de origen de ' + part.name : part.name"
           loading="lazy"
           width="480"
           height="320"
@@ -31,7 +32,8 @@ import { errorText, slug } from './client';
       }
       <span class="image-label">{{ condition(part.condition) }}</span></a
     >
-    <div class="part-body">
+    </div><div class="part-body">
+      @if (part.donorPhoto) { <small>Foto del auto de origen</small> }
       @if (part.sponsored) {
         <span class="pill">Patrocinado</span>
       } @else if (part.featured) {
@@ -86,7 +88,7 @@ import { errorText, slug } from './client';
       @if (compact && part.store) {
         <div class="seller-line">{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</div>
       }
-      <store-seal [verified]="part.store?.verified" [founder]="!!part.store?.founder" [compact]="true" [criteria]="true" />
+
       @if (!compact) {
         <a
           class="store-link"

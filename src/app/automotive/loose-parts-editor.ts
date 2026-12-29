@@ -454,7 +454,7 @@ import {
                     }
                   </div>
                   <p class="muted">
-                    {{ sellerPlan?.id === 'fundador' ? 'Fotos sin límite de plan.' : 'Hasta ' + photoSlots.length + (photoSlots.length === 1 ? ' foto.' : ' fotos.') }} Puedes
+                    {{row.photos.length}} fotos seleccionadas · {{sellerPlan?.id === 'fundador' ? 'Sin límite de plan.' : 'Disponibles: ' + (photoSlots.length - row.photos.length) + ' de ' + photoSlots.length + '.'}} Puedes
                     publicar sin fotografías. Se subirán al guardar.
                   </p>
                   @if (sellerPlan?.id === 'gratis') {

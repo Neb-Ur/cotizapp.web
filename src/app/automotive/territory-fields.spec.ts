@@ -35,24 +35,24 @@ it('requires a complete location and clears stale values when the region changes
   const form = fixture.debugElement
     .query(By.directive(NgForm))
     .injector.get(NgForm);
-  const [region, commune] = fixture.nativeElement.querySelectorAll('select');
-  const city = fixture.nativeElement.querySelector('input');
+  const [region, city, commune] = fixture.nativeElement.querySelectorAll('select');
+
   async function enter(
     field: HTMLSelectElement | HTMLInputElement,
     value: string,
   ) {
     field.value = value;
-    field.dispatchEvent(new Event(field === city ? 'input' : 'change'));
+    field.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.whenStable();
   }
   expect(form.valid).toBe(false);
   expect(commune.disabled).toBe(true);
   await enter(region, 'La Araucanía');
+  expect(commune.disabled).toBe(true);
+  await enter(city, 'Labranza');
   expect(commune.options.length).toBe(2);
   await enter(commune, 'Temuco');
-  expect(city.value).toBe('Temuco');
-  await enter(city, 'Labranza');
   expect(form.valid).toBe(true);
   expect(form.value).toEqual({
     region: 'La Araucanía',

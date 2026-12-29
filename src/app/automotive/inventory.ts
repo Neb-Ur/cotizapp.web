@@ -17,7 +17,7 @@ import {
 } from './piece-fields';
 import { A11yModule } from '@angular/cdk/a11y';
 import {
-  ChangeDetectorRef,
+  Input, ChangeDetectorRef,
   Component,
   inject,
   signal,
@@ -35,9 +35,10 @@ import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
 import { BusinessLocationInput } from './business-location';
 import { remainingListings, UpcomingAction } from './seller-plans';
-import { subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
+import { branchSignupsEnabled, subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
 
 @Component({
+  selector: 'business-account',
   standalone: true,
   imports: [
     PieceUsage,
@@ -60,6 +61,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
       <page-placeholder />
     }
     <section class="container section merchant" [hidden]="!data() && busy()">
+    @if (!account) {
     <div class="section-heading">
       <div>
         <h1>{{ data()?.store.name || 'Mi negocio' }}</h1>
@@ -164,48 +166,10 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
         ><span>Suscripción</span></a
       >
       }
-      <a
-        routerLink="/mi-negocio"
-        [queryParams]="{ tab: 'profile' }"
-        [class.active]="tab === 'profile'"
-        [attr.aria-current]="tab === 'profile' ? 'page' : null"
-        aria-label="Mi negocio"
-        title="Mi negocio"
-        ><svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M4 10v11h16V10M3 10l2-7h14l2 7H3ZM9 21v-7h6v7" /></svg
-        ><span>Perfil</span></a
-      >
-      @if ((data()?.sellerPlan?.branchLimit || 1) > 1) {
-        <a
-          routerLink="/sucursales"
-          aria-label="Sucursales y equipo"
-          title="Sucursales y equipo"
-          ><svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M4 21V3h10v18M14 9h6v12H2M8 7h2M8 11h2M8 15h2" /></svg
-          ><span>Sedes</span></a
-        >
-      }
+      <a routerLink="/mi-negocio" [queryParams]="{tab:'branches'}" [class.active]="tab === 'branches'" [attr.aria-current]="tab === 'branches' ? 'page' : null"><span>Mis sucursales</span></a>
+      <a routerLink="/mi-negocio" [queryParams]="{tab:'team'}" [class.active]="tab === 'team'" [attr.aria-current]="tab === 'team' ? 'page' : null"><span>Mis cuentas</span></a>
     </nav>
+    }
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
       @if (!data()) {
@@ -236,7 +200,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
         </p>
       }
       @if(!d.store.verified && d.store.status==='activo' && tab!=='profile'){
-        <div class="trust-notice"><span>Puedes publicar sin sello. {{d.store.verificationNotice || 'Verifica tu negocio gratis para aparecer primero en las recomendaciones.'}}</span><a routerLink="/mi-negocio" [queryParams]="{tab:'profile'}">Verificar negocio →</a></div>
+        <div class="trust-notice"><span>Puedes publicar sin sello. {{d.store.verificationNotice || 'Verifica tu negocio gratis para aparecer primero en las recomendaciones.'}}</span><a routerLink="/cuenta" fragment="negocio">Verificar negocio →</a></div>
       }
       @if (tab === 'statistics') {
         <seller-statistics />
@@ -247,21 +211,38 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           [billingReturn]="billingReturn"
           [reload]="reloadBusiness"
         />
+      } @else if (tab === 'branches' || tab === 'team') {
+        <section class="panel management">
+          @if (tab === 'branches') {
+            <h2>Mis sucursales</h2>
+            <p>{{d.sellerPlan?.branchLimit || 1}} {{d.sellerPlan?.branchLimit > 1 ? 'locales incluidos' : 'local incluido'}} · Cada pieza ocupa un solo cupo entre todas las sucursales. El stock se registra por local.</p>
+            <strong>{{d.store.name}}</strong><p>{{d.store.commune}} · {{d.store.city}}</p>
+          } @else {
+            <h2>Mis cuentas</h2>
+            <p>Administras todas las sucursales de este negocio. Cada sede contempla una persona adicional con acceso asignado.</p>
+            <strong>Administrador</strong><p>{{d.store.email}}</p>
+          }
+          @if (d.sellerPlan?.branchLimit > 1) {
+            <a class="button" routerLink="/sucursales" [queryParams]="{seccion:tab}">{{tab === 'team' ? 'Gestionar equipo' : 'Gestionar sucursales'}}</a>
+          }
+          @if (!signups || !(d.sellerPlan?.branchLimit > 1)) {
+            <upcoming-action [label]="tab === 'team' ? 'Agregar persona por sucursal' : 'Agregar sucursal'" />
+          }
+        </section>
       } @else if (tab === 'inventory') {
-        @if (d.sellerPlan?.id === 'gratis' || d.sellerPlan?.id === 'fundador') {
-          <p class="muted">{{d.sellerPlan.name}} · {{d.sellerPlan.activeCount}} de {{d.sellerPlan.activeLimit}} piezas sueltas activas · {{d.sellerPlan.donorCount || 0}} de {{d.sellerPlan.donorLimit}} autos en desarme · Las piezas vinculadas no usan cupos</p>
-          @if (d.sellerPlan.id === 'fundador') { <p class="muted">Negocio fundador · Acceso anticipado a todas las funcionalidades.</p> } @else {
-          <div class="actions" style="flex-wrap:wrap">
-            <upcoming-action label="Ampliar cupos" />
-            <upcoming-action label="Destacar en portada" />
-          </div> }
-        }
         @if (d.sellerPlan; as plan) {
-          <p class="muted">{{ plan.branchLimit || 1 }} {{ plan.branchLimit > 1 ? 'sucursales incluidas' : 'sucursal incluida' }} · Cupo de piezas compartido y stock por local. Próximamente podrás asignar una persona por sucursal.</p>
-          <div class="actions" style="flex-wrap:wrap">
-            <upcoming-action label="Agregar sucursal" />
-            <upcoming-action label="Agregar persona por sucursal" />
-          </div>
+          <section class="quota-bar" aria-label="Uso del plan">
+            <strong>Plan {{plan.name}}</strong>
+            <span>Piezas sueltas <b>{{plan.activeCount}} / {{plan.activeLimit ?? '∞'}}</b></span>
+            <span>Autos en desarme <b>{{plan.donorCount || 0}} / {{plan.donorLimit ?? '∞'}}</b></span>
+            @if (plan.id === 'gratis') {
+              <details><summary>Opciones del plan</summary>
+                <upcoming-action label="Ampliar cupos" />
+                <upcoming-action label="Destacar en portada" />
+                <upcoming-action label="Fotos adicionales" />
+              </details>
+            }
+          </section>
         }
         <div class="actions inventory-add">
           <button class="button" [disabled]="!canEdit()" (click)="openDonor()">
@@ -417,7 +398,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                       *ngTemplateOutlet="
                         thumbnail;
                         context: {
-                          $implicit: p.media[0] || p.legacyPhoto,
+                          $implicit: p.media[0] || p.legacyPhoto || donorImage(p.donor_id),
                           label: p.name || 'Pieza',
                         }
                       "
@@ -1188,13 +1169,13 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
               <label class="file-label"
                 >Tomar o agregar una foto real del auto
                 <small
-                  >{{data()?.sellerPlan?.id === 'fundador' ? 'Sin límite de fotos del plan' : 'Hasta tres'}} · JPG, PNG, WebP o AVIF. Al seleccionar una foto
+                  >{{photoCount(auto.media?.length || 0, true)}} · JPG, PNG, WebP o AVIF. Al seleccionar una foto
                   se guarda inmediatamente y, si el auto es nuevo, se crea como
                   borrador.</small
                 ><input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
-                  (change)="photo('auto', $event)"
+                  [disabled]="busy() || auto.media?.length >= photoLimit(true)" (change)="photo('auto', $event)"
               /></label>
               <div class="actions editor-actions">
                 <button class="button secondary" [disabled]="busy()">
@@ -1320,12 +1301,12 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                     auto donante.
                   </p>
                 }
-                @if (p.condition !== 'nuevo') {
+                @if (!p.donorId && p.condition !== 'nuevo') {
                   <piece-usage [(usage)]="p.usage" [disabled]="busy()" />
                 }
                 <label
                   >Condición<select name="condition" [(ngModel)]="p.condition">
-                    <option value="nuevo">Nuevo</option>
+                    @if (!p.donorId || p.condition === 'nuevo') { <option value="nuevo">Nuevo</option> }
                     <option value="buen_estado">Buen estado</option>
                     <option value="en_desarme">En desarme</option>
                     <option value="con_detalles">Con detalles</option>
@@ -1418,7 +1399,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
               <label class="file-label"
                 >Agregar foto real de esta unidad
                 <small
-                  >{{data()?.sellerPlan?.id === 'fundador' ? 'Fotos sin límite de plan' : 'Hasta ' + (data()?.sellerPlan?.photoLimit || 1) + ' por pieza'}} ·
+                  >{{photoCount(p.media.length)}} ·
                   se puede publicar sin foto. Al seleccionar una foto se guarda
                   inmediatamente y, si la pieza es nueva, se crea como
                   borrador.</small
@@ -1540,9 +1521,6 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
                           max="2000000000"
                           placeholder="$ 0"
                       /></label>
-                      @if (row.condition !== 'nuevo') {
-                        <piece-usage [(usage)]="row.usage" [disabled]="busy()" />
-                      }
                       <label
                         >Estado<app-inventory-select
                           [label]="'Estado de ' + row.name"
@@ -1639,6 +1617,20 @@ export class InventoryPage extends AsyncPage implements OnInit {
   data = signal<any>(null);
   remainingListings = remainingListings;
   private savedEditor = '';
+  @Input() account = false;
+  readonly signups = branchSignupsEnabled;
+  photoLimit(auto = false) {
+    const plan = this.data()?.sellerPlan;
+    return plan?.id === 'fundador' ? Infinity : auto ? 3 : plan?.photoLimit ?? 1;
+  }
+  photoCount(count: number, auto = false) {
+    const max = this.photoLimit(auto);
+    return max === Infinity ? `${count} fotos · Sin límite de plan` :
+      `${count} de ${max} fotos · Disponibles para subir: ${Math.max(0,max-count)}`;
+  }
+  donorImage(id: string) {
+    return id && this.data()?.donors.find((a:any)=>a.id === id)?.media?.[0];
+  }
   tab = 'inventory';
   query = '';
   origin = '';
@@ -1655,7 +1647,6 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   transmissions = ['Manual', 'Automática', 'Mixta'];
   conditions = [
-    'nuevo',
     'buen_estado',
     'en_desarme',
     'con_detalles',
@@ -1750,13 +1741,14 @@ export class InventoryPage extends AsyncPage implements OnInit {
   ngOnInit() {
     if (typeof window === 'undefined') return;
     this.route.queryParams.subscribe((params) => {
+      if (this.account) { this.tab = 'profile'; return; }
       this.billingReturn = params['billing'] === 'return';
       const next = this.billingReturn ? 'subscription' : params['tab'];
       if (next === 'subscription' && this.data() && !this.canManageSubscription()) {
         this.tab = 'inventory';
         return;
       }
-      this.tab = ['profile', 'catalog', 'subscription', 'statistics'].includes(
+      this.tab = ['profile', 'catalog', 'subscription', 'statistics', 'team', 'branches'].includes(
         next,
       )
         ? next
@@ -2275,6 +2267,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
       const parts = this.batch.map(
         ({ selected, expanded, custom, available, ...p }) => ({
           ...p,
+          usage: 'Usada',
           stock: available ? 1 : 0,
           availability: available ? 'disponible' : 'vendida',
           state: publish ? 'publicado' : 'borrador',

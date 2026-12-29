@@ -43,7 +43,7 @@ export function mapsUrl(
     </button>
     <p class="muted">
       Puedes registrarte sin GPS. Para solicitar el sello de negocio verificado,
-      captura el punto desde el local. Si estás fuera, hazlo después en Mi negocio → Perfil.
+      captura el punto desde el local. Si estás fuera, hazlo después en Mi cuenta → Perfil del negocio.
       Solo se guarda el punto elegido.
     </p>
     @if (location) {

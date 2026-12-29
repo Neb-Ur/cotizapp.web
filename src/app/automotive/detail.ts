@@ -62,6 +62,31 @@ import { A11yModule } from '@angular/cdk/a11y';
       </div>
     }
     @if (item(); as value) {
+      <ng-template #checklist>
+        <section class="donor-list">
+          <h2>Piezas de este auto</h2>
+          @if (kind === 'autos' && value.store?.profile?.whatsapp && value.parts?.length) {
+            <p>Selecciona las piezas para consultarlas juntas por WhatsApp.</p>
+          }
+          @for (part of value.listedParts || value.parts || []; track part.id) {
+            <div class="donor-row">
+              <label>
+                @if (kind === 'autos' && value.store?.profile?.whatsapp && part.available !== false) {
+                  <input type="checkbox" [checked]="selection.has(part.id)" (change)="toggle(part)" />
+                }
+                <span>{{part.name}} @if (part.partNumber) { · {{part.partNumber}} }
+                  <small>{{part.available === false ? 'Sin stock' : part.price ? (part.price | currency:'CLP':'symbol-narrow':'1.0-0') : 'Consultar precio'}}</small>
+                </span>
+              </label>
+              @if (value.id === part.id) { <small>Actual</small> }
+              @else {
+                <a [routerLink]="['/piezas',part.id,slug(part.name)]" [attr.aria-label]="'Ver pieza ' + part.name">→</a>
+              }
+            </div>
+          } @empty { <p>No hay piezas publicadas para este auto.</p> }
+          @if (selection.size) { <p role="status">Piezas para consultar · {{selection.size}}</p> }
+        </section>
+      </ng-template>
       @if (value.demo || value.store?.demo) {
         <p class="alert demo-notice" role="note">
           DEMO · Publicación ficticia para pruebas. Sin venta ni retiro real.
@@ -69,7 +94,9 @@ import { A11yModule } from '@angular/cdk/a11y';
       }
       @if (kind === 'piezas') {
         <div class="detail-grid">
-          <div class="gallery product-gallery">
+          <div class="gallery product-gallery badge-frame">
+            <div class="photo-seals"><store-seal [overlay]="true" [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" /></div>
+
             @if (photos().length) {
               <a
                 class="product-main-photo"
@@ -111,8 +138,9 @@ import { A11yModule } from '@angular/cdk/a11y';
             @if (value.condition !== 'nuevo') {
               <span class="pill">{{ value.details.usage || 'Uso sin informar' }}</span>
             }
+            @if (value.donorPhoto) { <p class="muted">Foto del auto de origen</p> }
             <h1>{{ value.name }}</h1>
-            <store-seal [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" />
+
             <p class="detail-price">
               @if (value.fromPrice && value.price && !chosen()) {
                 Desde
@@ -184,6 +212,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                 </p>
               </div>
             }
+            @if (!value.donor) {
             <div class="info-block vehicle-reference">
               <img src="/assets/icons/car.svg" alt="" class="contact-icon" />
               <strong>Vehículo de referencia</strong>
@@ -195,6 +224,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                 Confirma con el negocio que esta pieza sirve para tu vehículo.
               </p>
             </div>
+            } @else { <ng-container *ngTemplateOutlet="checklist" /> }
             @if (value.offers?.length > 1) {
               <fieldset>
                 <legend>Elige una sucursal para contactar</legend>
@@ -266,33 +296,24 @@ import { A11yModule } from '@angular/cdk/a11y';
       } @else if (kind === 'autos') {
         <span class="eyebrow">Auto en desarme</span>
         <h1>{{ value.make }} {{ value.model }} {{ value.year }}</h1>
-        <store-seal [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" />
+
         <p>
           {{ value.engine || 'Motor no informado' }} ·
           {{ value.details.transmission || 'Transmisión no informada' }}
         </p>
-        <div class="gallery horizontal">
+        <div class="badge-frame"><div class="photo-seals"><store-seal [overlay]="true" [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" /></div><div class="gallery horizontal">
           @for (photo of value.media; track photo.id) {
             <img [src]="photo.url" [alt]="value.make + ' ' + value.model" />
-          }
+          } @empty { <div class="image-placeholder">Auto sin fotos</div> }
         </div>
-        <p>{{ value.details.notes }}</p>
-        <h2 class="space-top">Piezas de este auto</h2>
-        @if (value.parts.length) {
-          <p>Confirma con el negocio la disponibilidad y compatibilidad de cada pieza.</p>
-          <a class="text-link" routerLink="/buscar" [queryParams]="{ donorId: value.id }">
-            {{ value.hasMoreParts ? 'Ver todas las piezas de este auto' : 'Buscar dentro de este auto' }} →
-          </a>
+        </div><p>{{ value.details.notes }}</p>
+        <ng-container *ngTemplateOutlet="checklist" />
+        @if (value.parts?.length) {
+          <a class="text-link" routerLink="/buscar" [queryParams]="{ donorId: value.id }">Buscar dentro de este auto →</a>
         }
-        <div class="card-grid">
-          @for (part of value.parts; track part.id) {
-            <auto-part-card [part]="part" />
-          } @empty {
-            <p>
-              No hay piezas publicadas para este auto. Consulta al negocio por la que necesitas.
-            </p>
-          }
-        </div>
+        @if (store(); as business) {
+          <store-contact [business]="business" [message]="message()" (contact)="client.event('contact', business.id)" />
+        }
       } @else {
         @for (photo of value.profile.gallery; track photo.id) {
           @if (photo.kind === 'portada') {
@@ -409,15 +430,11 @@ import { A11yModule } from '@angular/cdk/a11y';
           }
         </div>
       }
+      @if (value.store?.verified) {
+        <p class="muted">El sello verifica al negocio. Trovio no garantiza la pieza ni la compra. <a href="/ayuda#verificacion">Qué revisamos</a></p>
+      }
       <fraud-report [target]="kind" [targetId]="value.id" [title]="value.name || [value.make,value.model,value.year].join(' ')" />
       @if (store(); as business) {<customer-ratings [store]="business.id" />}
-      @if (kind === 'autos' && store()) {
-        <store-contact
-          [business]="store()"
-          [message]="message()"
-          (contact)="client.event('contact', store().id)"
-        />
-      }
       @if (notice()) {
         <p role="status" class="alert success">{{ notice() }}</p>
       }
@@ -455,6 +472,10 @@ export class DetailPage extends AsyncPage implements OnInit {
   }
   item = signal<any>(null);
   store = signal<any>(null);
+  selection = new Map<string,string>();
+  toggle(part: any) {
+    if (!this.selection.delete(part.id)) this.selection.set(part.id, [part.name, part.partNumber].filter(Boolean).join(' · '));
+  }
   selectedPhoto = signal(0);
   expanded = signal(false);
   photos() {
@@ -463,7 +484,7 @@ export class DetailPage extends AsyncPage implements OnInit {
       ? value.media
       : value?.legacyPhoto
         ? [value.legacyPhoto]
-        : [];
+        : value?.donorPhoto ? [value.donorPhoto] : [];
   }
   @HostListener('document:keydown.escape') closePhoto() {
     this.expanded.set(false);
@@ -476,6 +497,7 @@ export class DetailPage extends AsyncPage implements OnInit {
   }
   ngOnInit() {
     this.route.params.subscribe(() => {
+      this.selection.clear();
       this.item.set(null);
       this.selectedPhoto.set(0);
       this.expanded.set(false);
@@ -538,6 +560,8 @@ export class DetailPage extends AsyncPage implements OnInit {
   availability = availabilityLabel;
   message() {
     const value = this.item();
+    if (this.kind === 'autos' && this.selection.size)
+      return `Hola, ¿me confirman precio y disponibilidad para ${value.make} ${value.model} ${value.year}?\n• ${[...this.selection.values()].join('\n• ')}\n${location.origin}${location.pathname}`;
     return `Hola, consulto por ${value.name || [value.make, value.model, value.year].filter(Boolean).join(' ')}${value.partNumber ? ' · Referencia ' + value.partNumber : ''}. ¿Me confirman precio, disponibilidad y aplicación? ${this.store()?.branchName || ''} ${location.origin}${location.pathname}${this.chosen() ? '?sede=' + this.chosen() : ''}`;
   }
   isWhatsapp(link: string) {

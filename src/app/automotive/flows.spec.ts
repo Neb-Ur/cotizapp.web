@@ -105,7 +105,7 @@ it('loads models on brand selection and clears the previous model when switching
   expect(model.disabled).toBe(true);
 });
 
-it.each([false, true])('submits publicAddress=%s and keeps registration when email fails', async (publicAddress) => {
+it('submits a public business address and keeps registration when email fails', async () => {
   const { BusinessRegistrationPage } = await import('./business-registration');
   const api: any = client();
   api.user.set(null);
@@ -150,17 +150,10 @@ it.each([false, true])('submits publicAddress=%s and keeps registration when ema
   expect(fixture.componentInstance.error()).toContain('teléfono');
   fixture.componentInstance.value.phone = '+56 9 1234 5678';
   await fixture.componentInstance.submit();
-  expect(api.createBusinessAccount).not.toHaveBeenCalled();
-  expect(api.request).not.toHaveBeenCalled();
-  fixture.detectChanges();
-  await fixture.whenStable();
-  fixture.nativeElement.querySelectorAll('input[name=publicAddress]')[Number(publicAddress)].click();
-  expect(fixture.componentInstance.value.publicAddress).toBe(publicAddress);
-  await fixture.componentInstance.submit();
   expect(api.request).toHaveBeenCalledWith(
     '/business/register',
     'POST',
-    expect.objectContaining({ responsibleRut: '12345678-5', publicAddress }),
+    expect.objectContaining({ responsibleRut: '12345678-5', publicAddress: true }),
     true,
   );
   expect(navigate).toHaveBeenCalledWith(['/verificar-correo'], {
@@ -355,9 +348,7 @@ it('distinguishes registration sessions and does not preselect a public location
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('Crea tu cuenta');
   const choices = fixture.nativeElement.querySelectorAll('input[name=publicAddress]');
-  choices[0].click();
-  expect(fixture.componentInstance.value.publicAddress).toBe(false);
-  choices[1].click();
+  expect(choices.length).toBe(0);
   expect(fixture.componentInstance.value.publicAddress).toBe(true);
 });
 

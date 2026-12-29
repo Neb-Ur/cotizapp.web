@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const fixture = JSON.parse(readFileSync('e2e/fixtures/store-contact.json', 'utf8')).data;
-const store = {...fixture.store, name: 'Repuestos del Sur', demo: false, verified: true, founder: true};
+const store = {...fixture.store, profile:{whatsapp:true}, name: 'Repuestos del Sur', demo: false, verified: true, founder: true};
 const car = {
   id: 'car-1', make: 'Toyota', model: 'Yaris', year: 2014, business_name: store.name,
   commune: 'Maipú', part_count: 3, verified: true, founder: true,
@@ -29,7 +29,7 @@ test('mixed results link a car once and show only its own parts on detail and sc
       return ok({ items, donors: [car], hasMore:false });
     }
     if (u.pathname.endsWith('/donors/car-1')) return ok({...car,store,parts:linked,media:[],details:{}});
-    if (u.pathname.endsWith('/parts/1')) return ok(linked[0]);
+    if (u.pathname.endsWith('/parts/1')) return ok({...linked[0], listedParts:linked,donorPhoto:{url:'/assets/icons/car.svg'}});
     if (u.pathname.endsWith('/ratings')) return ok({items:[],total:0});
     return ok({makes:[],vehicles:[],suggestions:{}});
   });
@@ -50,8 +50,23 @@ test('mixed results link a car once and show only its own parts on detail and sc
   await page.locator('.catalog-car').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:'Piezas de este auto'})).toBeVisible();
-  await expect(page.locator('.part-card')).toHaveCount(3);
-  await expect(page.getByText('Radiador',{exact:true})).toBeVisible();
+  await expect(page.locator('.donor-row')).toHaveCount(3);
+  await expect(page.locator('.part-card')).toHaveCount(0);
+  await page.locator('.donor-row input').first().check();
+  await page.locator('.donor-row input').last().check();
+  await page.evaluate(()=>{window.open=(url)=>{(window as any).target=String(url);return null;};});
+  await page.getByRole('button',{name:'Contactar por WhatsApp'}).first().click();
+  await page.getByRole('button',{name:'Acepto e ir a WhatsApp'}).click();
+  const message = await page.evaluate(()=>new URL((window as any).target).searchParams.get('text'));
+  expect(message).toContain('Radiador');
+  expect(message).toContain('Foco derecho');
+  expect(message).not.toContain('Foco izquierdo');
+  await page.getByRole('link',{name:'Ver pieza Foco derecho'}).click();
+  await expect(page.locator('.donor-row')).toHaveCount(3);
+  await expect(page.locator('.product-main-photo > img')).toHaveAttribute('src','/assets/icons/car.svg');
+  await page.locator('.info-block a[href*="/autos/"]').click();
+  await expect(page.locator('.donor-row input')).toHaveCount(3);
+  await expect(page.locator('.donor-row input:checked')).toHaveCount(0);
   await expect(page.getByText('Foco suelto')).toHaveCount(0);
   await page.getByText('Buscar dentro de este auto',{exact:false}).click();
   await expect(page).toHaveURL(/donorId=car-1/);

@@ -5294,7 +5294,11 @@ test("mixed catalog links only matching public parts to their own car and keeps 
   const radiator = piece({name:"Radiador",donorId:car.id});
   const hidden = piece({name:"Parabrisas",donorId:other.id,state:"borrador"});
   await service.saveParts(actors.vendor,[left,right,loose,radiator,hidden]);
+  await service.pool.query("INSERT INTO findi.auto_media(id,owner_id,store_id,target_type,target_id,private,url,thumbnail_url) VALUES($1,'vendor','store','auto',$2,false,$3,$3)",[randomUUID(),car.id,'/qa/auto.webp']);
   const results = await service.catalog({q:"farol yaris",sort:"price"});
+  assert.equal(results.items.find(p=>p.id===left.id).donorPhoto.url,'/qa/auto.webp');
+  assert.equal((await service.part(left.id)).details.usage,'Usada');
+  assert.equal((await service.part(loose.id)).donorPhoto,null);
   assert.deepEqual(results.items.map(p=>p.id),[loose.id,left.id,right.id]);
   assert.deepEqual(results.donors.map(d=>d.id),[car.id]);
   assert.equal(results.donors[0].part_count,3);
@@ -5323,6 +5327,9 @@ test("mixed catalog links only matching public parts to their own car and keeps 
   await service.saveParts(actors.vendor,batch);
   const first = await service.donor(car.id);
   assert.equal(first.parts.length,24);
+  assert.equal(first.listedParts.length,26);
+  assert.ok(!first.listedParts.some(p=>p.id===hidden.id));
+  assert.deepEqual((await service.part(left.id)).listedParts,first.listedParts);
   assert.equal(first.hasMoreParts,true);
   const next = await service.catalog({donorId:car.id,page:2});
   assert.equal(next.items.length,2);

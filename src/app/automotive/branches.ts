@@ -203,7 +203,7 @@ import { AutoClient } from './client';
           </article>
         }
         @if (owner) {
-          <details>
+          <details [open]="showTeam">
             <summary>Equipo</summary>
             @if (signups) {
               <p>
@@ -399,7 +399,8 @@ import { AutoClient } from './client';
                     </div>
                   }
                   <label
-                    >Agregar foto<input
+                    >Agregar foto · {{p.photos?.length || 0}} subidas · {{p.photo_limit == null ? 'Sin límite de plan' : 'Disponibles: ' + remaining(p)}}<input
+                      [disabled]="remaining(p) === 0"
                       type="file"
                       accept="image/*"
                       (change)="upload(p, $event)"
@@ -484,6 +485,7 @@ import { AutoClient } from './client';
   </section>`,
 })
 export class BranchPage {
+  showTeam = typeof window !== "undefined" && new URLSearchParams(location.search).get("seccion") === "team";
   readonly signups = branchSignupsEnabled;
   client = inject(AutoClient);
   draft: any;
@@ -498,6 +500,7 @@ export class BranchPage {
       await this.load();
     });
   }
+  remaining(p: any) { return Math.max(0, (p.photo_limit ?? Infinity) - (p.photos?.length || 0)); }
   upload(p: any, event: Event) {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (file)

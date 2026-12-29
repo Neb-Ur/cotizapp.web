@@ -243,7 +243,7 @@ import { AsyncPage, PartCard } from './shared';
               @if (entry.car; as auto) {
                 <a class="donor-card catalog-car"
                   [routerLink]="['/autos', auto.id, slug(auto.make + ' ' + auto.model + ' ' + auto.year)]">
-                  <div class="car-photo">
+                  <div class="car-photo"><div class="photo-seals"><store-seal [overlay]="true" [verified]="auto.verified" [founder]="!!auto.founder" [compact]="true" /></div>
                     @if (auto.thumbnail_url) {
                       <img [src]="auto.thumbnail_url" alt="" loading="lazy" />
                     } @else {
@@ -257,7 +257,7 @@ import { AsyncPage, PartCard } from './shared';
                     @if (auto.engine) { <p>{{ auto.engine }}</p> }
                     <strong>{{ auto.part_count }} {{ auto.part_count === 1 ? 'pieza publicada' : 'piezas publicadas' }}</strong>
                     <p>{{ auto.business_name }} · {{ auto.commune }}</p>
-                    <store-seal [verified]="auto.verified" [founder]="!!auto.founder" [compact]="true" />
+
                     <span class="car-action">{{ auto.part_count ? 'Ver piezas' : 'Consultar al negocio' }} →</span>
                   </div>
                 </a>

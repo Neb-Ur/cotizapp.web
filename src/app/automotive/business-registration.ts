@@ -152,14 +152,7 @@ import { BusinessLocationInput } from './business-location';
           /></label>
           <h2>3. Ubicación y privacidad</h2>
           <business-location-input [(location)]="value.location" />
-          <fieldset class="privacy-choice">
-            <legend>¿Quién podrá ver la dirección y el punto GPS si lo agregas? (Obligatorio)</legend>
-            <label class="check"><input type="radio" name="publicAddress" required
-              [value]="false" [(ngModel)]="value.publicAddress" />Solo mi negocio y la administración de Trovio</label>
-            <label class="check"><input type="radio" name="publicAddress" required
-              [value]="true" [(ngModel)]="value.publicAddress" />Cualquier visitante de la ficha pública</label>
-            <p>La comuna y la ciudad son públicas. Puedes cambiar esta elección en el perfil de tu negocio.</p>
-          </fieldset>
+          <p class="muted">La dirección comercial y el punto GPS, si lo agregas, serán públicos. Usa solo datos del local. Declarar tu representación no otorga el sello de negocio verificado.</p>
           <label class="site-field"
             >Sitio web o perfil del negocio <small>Opcional</small
             ><input
@@ -221,7 +214,7 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
     location: null,
     region: '',
     city: '',
-    publicAddress: null,
+    publicAddress: true,
     commune: '',
     phone: '',
     whatsapp: false,
@@ -255,8 +248,6 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
       const phone = this.value.phone.trim().replace(/[\s()+-]/g, '');
       if (!/^\d{8,15}$/.test(phone) || /^(56)?0+$/.test(phone))
         throw new ClientError('Revisa el teléfono en formato internacional.');
-      if (typeof this.value.publicAddress !== 'boolean')
-        throw new ClientError('Elige quién podrá ver la dirección y el punto GPS.');
       if (!this.client.user())
         await this.client.createBusinessAccount(
           this.email,
@@ -268,7 +259,7 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
       await this.client.request(
         '/business/register',
         'POST',
-        { ...this.value, legalVersion },
+        { ...this.value, publicAddress: true, legalVersion },
         true,
       );
       await this.client.refreshProfile();

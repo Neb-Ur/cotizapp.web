@@ -158,7 +158,7 @@ it('shows business information first and edits contact and location without obso
   page.openProfileEditor();
   fixture.detectChanges();
   expect(root.querySelector('input[name="profilePhone"]')).not.toBeNull();
-  expect(root.querySelector('input[name="profileCity"]')).not.toBeNull();
+  expect(root.querySelector('select[name="profileCity"]')).not.toBeNull();
   expect(root.querySelector('select[name="profileRegion"]')).not.toBeNull();
   expect(root.querySelector('select[name="profileCommune"]')).not.toBeNull();
   expect(root.querySelector('input[name="profileAddress"]')).not.toBeNull();
@@ -238,6 +238,7 @@ it('allows publishing linked parts even when the loose quota is full', async () 
   const sent = request.mock.calls.find((c) => c[0] === '/inventory/parts')![2].parts[0];
   expect(sent.state).toBe('publicado');
   expect(sent.donorId).toBe(auto.id);
+  expect(sent.usage).toBe('Usada');
 });
 
 it('does not warn on closing a saved piece until another change is made', async () => {
@@ -397,13 +398,25 @@ it('shows the founder congratulations and acknowledges it only on button click',
 it('keeps both branch actions disabled even with unused founder capacity', () => {
   page.tab = 'inventory';
   for (const [id, branchLimit] of [['gratis', 1], ['fundador', 2]]) {
+
     page.data.set({ ...page.data(), sellerPlan: {id, branchLimit, activeCount: 0, activeLimit: 100} });
     fixture.detectChanges();
-    const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('upcoming-action button'));
     for (const label of ['Agregar sucursal', 'Agregar persona por sucursal']) {
+      page.tab = label === 'Agregar sucursal' ? 'branches' : 'team';
+      fixture.detectChanges();
+      const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('upcoming-action button'));
       const button = buttons.find(b => b.textContent?.includes(label));
       expect(button?.disabled).toBe(true);
       expect(button?.textContent).toContain('Próximamente');
     }
   }
+});
+
+it('counts only uploaded photos against the product and car limits', () => {
+  page.data.update(data => ({...data, sellerPlan: {id:'gratis', photoLimit:1}}));
+  expect(page.photoCount(0)).toContain('Disponibles para subir: 1');
+  expect(page.photoCount(1)).toContain('Disponibles para subir: 0');
+  expect(page.photoCount(2,true)).toContain('Disponibles para subir: 1');
+  page.data.update(data => ({...data, sellerPlan: {id:'fundador', photoLimit:null}}));
+  expect(page.photoCount(4,true)).toContain('Sin límite de plan');
 });

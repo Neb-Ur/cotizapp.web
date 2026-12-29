@@ -61,7 +61,7 @@ import {
         }
       </span>
     </span>
-    @if (verified) {
+    @if (verified && !overlay) {
       <span class="scope">Trovio no garantiza la pieza ni la compra.
         @if (date) { Revisión: {{ date | date:'dd/MM/yyyy' }}. }
         @if (criteria) { <a href="/ayuda#verificacion">Qué revisamos</a> }
@@ -141,6 +141,7 @@ import {
 })
 export class StoreSeal {
   @Input() founder = false;
+  @Input() overlay = false;
   @Input() compact = false;
   @Input() date?: string;
   @Input() criteria = false;

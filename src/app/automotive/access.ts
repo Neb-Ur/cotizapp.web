@@ -1,3 +1,4 @@
+import { InventoryPage } from './inventory';
 import { CustomerRatings } from './customer-ratings';
 import { ProfileImages } from './verification';
 import { PasswordEye } from './password-eye';
@@ -200,9 +201,12 @@ export class AccessPage extends AsyncPage implements OnInit {
 
 @Component({
   standalone: true,
-  imports: [ProfileImages, PasswordEye, CommonModule, FormsModule, RouterLink, CustomerRatings],
+  imports: [InventoryPage, ProfileImages, PasswordEye, CommonModule, FormsModule, RouterLink, CustomerRatings],
   template: `<section class="container section narrow">
-    <h1>Tu cuenta</h1>
+    <h1>Mi cuenta</h1>
+    @if (client.profile()?.store && client.profile()?.verified && client.profile()?.accepted) {
+      <div id="negocio">@defer (when true) { <business-account [account]="true" /> }</div>
+    }
     @if(client.profile()?.accepted){<details><summary>Mis reseñas</summary><customer-ratings scope="mine" /></details>}
     @if (client.profile()?.verified && client.profile()?.accepted) {
       <details class="panel">

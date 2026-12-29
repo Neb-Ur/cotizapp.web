@@ -55,12 +55,21 @@ let sequence = 0;
         }
       </select></label
     >
+    @if (!filter) {
+      <label>Ciudad<select [name]="profile ? 'profileCity' : 'city'"
+        [attr.name]="profile ? 'profileCity' : 'city'" required
+        [disabled]="!model.region" [ngModel]="model.city || ''"
+        (ngModelChange)="model.city=$event; model.commune=''">
+        <option value="">Selecciona una ciudad</option>
+        @for (name of cities(); track name) { <option [value]="name">{{name}}</option> }
+      </select></label>
+    }
     <label
       >Comuna<select
         [name]="profile ? 'profileCommune' : 'commune'"
         [attr.name]="profile ? 'profileCommune' : 'commune'"
         [required]="!filter"
-        [disabled]="!filter && !model.region"
+        [disabled]="!filter && !model.city"
         [ngModel]="model.commune || ''"
         (ngModelChange)="changeCommune($event)"
       >
@@ -72,6 +81,7 @@ let sequence = 0;
         }
       </select></label
     >
+    @if (filter) {
     <label
       >Ciudad<input
         [name]="profile ? 'profileCity' : 'city'"
@@ -91,6 +101,7 @@ let sequence = 0;
         <option [value]="name"></option>
       }
     </datalist>
+    }
   `,
 })
 export class TerritoryFields {
@@ -109,23 +120,32 @@ export class TerritoryFields {
   regions() {
     return [...new Set(this.rows.map((row) => row.region))];
   }
+  private matchesCity(row: Territory) {
+    if (this.filter || !this.model.city) return true;
+    if (row.cities.includes(this.model.city)) return true;
+    // Santiago is also the name of the metropolitan urban area.
+    return this.model.city === 'Santiago' && row.region === 'Metropolitana de Santiago' &&
+      'Santiago|Cerrillos|Cerro Navia|Conchalí|El Bosque|Estación Central|Huechuraba|Independencia|La Cisterna|La Florida|La Granja|La Pintana|La Reina|Las Condes|Lo Barnechea|Lo Espejo|Lo Prado|Macul|Maipú|Ñuñoa|Pedro Aguirre Cerda|Peñalolén|Providencia|Pudahuel|Quilicura|Quinta Normal|Recoleta|Renca|San Joaquín|San Miguel|San Ramón|Vitacura|Puente Alto|San Bernardo'.split('|').includes(row.commune);
+  }
   communes() {
     return this.rows
       .filter((row) => !this.model.region || row.region === this.model.region)
+      .filter(row => this.matchesCity(row) || (this.profile && row.commune === this.model.commune))
       .map((row) => row.commune)
       .sort((a, b) => a.localeCompare(b, 'es'));
   }
   cities() {
     const options = this.rows
       .filter((row) =>
-        this.model.commune
+        this.filter && this.model.commune
           ? row.commune === this.model.commune
           : row.region === this.model.region,
       )
       .flatMap((row) => row.cities);
     if (this.model.region === 'Metropolitana de Santiago')
       options.unshift('Santiago');
-    return [...new Set(options)];
+    if (this.profile && this.model.city) options.push(this.model.city);
+    return [...new Set(options)].sort((a,b)=>a.localeCompare(b,"es"));
   }
   changeRegion(region: string) {
     this.model.region = region;
@@ -135,18 +155,9 @@ export class TerritoryFields {
   changeCommune(commune: string) {
     this.model.commune = commune;
     const row = this.rows.find((r) => r.commune === commune);
-    if (!row) {
-      this.model.city = '';
-      return;
-    }
-    this.model.region = row.region;
     if (this.filter) {
+      if (row) this.model.region = row.region;
       this.model.city = '';
-      return;
     }
-    // A suggestion is editable, including when the town differs from the commune.
-    this.model.city =
-      row.cities.find((n) => n === commune) ??
-      (row.cities.length === 1 ? row.cities[0] : '');
   }
 }

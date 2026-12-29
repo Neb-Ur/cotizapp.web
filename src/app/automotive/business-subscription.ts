@@ -320,7 +320,7 @@ import {
                   aquí.
                 </p>
               }
-              <a routerLink="/mi-negocio" [queryParams]="{ tab: 'profile' }"
+              <a routerLink="/cuenta" fragment="negocio"
                 >Verificar mi negocio gratis</a
               >
             </div>
@@ -548,7 +548,7 @@ import {
                   período pagado corre desde el cobro, incluso si la solicitud
                   se rechaza.
                 </p>
-                <a routerLink="/mi-negocio" [queryParams]="{ tab: 'profile' }"
+                <a routerLink="/cuenta" fragment="negocio"
                   >Verificar primero sin pagar</a
                 >
               </div>
