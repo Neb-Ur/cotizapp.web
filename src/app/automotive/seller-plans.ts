@@ -29,6 +29,7 @@ export interface SellerPlan {
   id: string;
   name: string;
   activeLimit: number | null;
+  branchLimit?: number;
   donorLimit?: number | null;
   photoLimit?: number | null;
   featuredLimit?: number | null;
@@ -243,6 +244,7 @@ export function listingLimitMessage(plan: SellerPlanUsage) {
                       ? 'Sin límite'
                       : moneyNumber(plan.activeLimit) + ' piezas sueltas'
                   }}
+                  @if (plan.branchLimit) { · {{ plan.branchLimit }} {{ plan.branchLimit === 1 ? 'sucursal' : 'sucursales' }} }
                   @if (plan.donorLimit != null) { · {{ plan.donorLimit }} autos en desarme }
                   @if (plan.id === currentPlanId) {
                     · Seleccionado

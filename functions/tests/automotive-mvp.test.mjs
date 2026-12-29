@@ -66,7 +66,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
       return { query, release: unlock };
     },
   };
-  const service = new AutoService(pool, undefined, true);
+  const service = new AutoService(pool, undefined, true, true);
   const actors = {};
   for (const [uid, role] of [
     ["buyer", "comprador"],
@@ -908,6 +908,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
   assert.deepEqual(config.sellerPlans, [
     {
       id: "gratis",
+      branchLimit: 1,
       name: "Gratis",
       activeLimit: 100,
       donorLimit: 5,
@@ -921,6 +922,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     },
     {
       id: "crecimiento",
+      branchLimit: 3,
       name: "Crecimiento",
       activeLimit: 250,
       donorLimit: 25,
@@ -934,6 +936,7 @@ test("HTTP rejects anonymous writes, forged tokens, buyer admin escalation and r
     },
     {
       id: "profesional",
+      branchLimit: 5,
       name: "Profesional",
       activeLimit: 1000,
       donorLimit: 100,
@@ -4665,8 +4668,9 @@ test("Business: alternador, herencia, acceso local, venta única y vencimiento",
   ]);
   assert.equal((await service.part(p.id)).offers.length, 2);
   await create("Santiago");
-  const fifth = await Promise.allSettled([create("Renca"), create("Vitacura")]);
-  assert.equal(fifth.filter((v) => v.status === "fulfilled").length, 1);
+  for (const name of ["Renca","Vitacura","Ñuñoa","Providencia","Recoleta"]) await create(name);
+  const tenth = await Promise.allSettled([create("Macul"), create("La Florida")]);
+  assert.equal(tenth.filter((v) => v.status === "fulfilled").length, 1);
   await assert.rejects(
     run("create", {
       name: "Centro",
@@ -5329,4 +5333,69 @@ test("mixed catalog links only matching public parts to their own car and keeps 
   assert.deepEqual(after.items.map(p=>p.id),[loose.id]);
   assert.deepEqual(after.donors,[]);
   await assert.rejects(service.donor(car.id),{code:"DONOR_NOT_FOUND"});
+});
+
+test("Shared branches: production gates, reservation, local stock and one listing per company", async t => {
+  const { service, actors } = await fixture(t);
+  const { branches } = await import("../lib/automotive/branches.js");
+  const closed = new AutoService(service.pool);
+  for (const action of ["create", "invite", "accept"])
+    await assert.rejects(branches(closed, actors.vendor, action, {storeId:"store"}), {code:"BRANCH_COMING_SOON"});
+  await service.adminStore(actors.admin,"store",{founder:true, reason:"Local test"});
+  const run = (action, body={}, actor=actors.vendor) =>
+    branches(service, actor, action, {storeId:"store", ...body});
+  const [main] = await run("list");
+  assert.equal(main.branchLimit,2);
+  const local = {name:"Quilicura",commune:"Quilicura",city:"Quilicura",phone:"56912345678"};
+  const second = await run("create",local);
+  await assert.rejects(run("create",{...local,name:"Centro"}), {code:"BRANCH_LIMIT"});
+  const invite = (a,b) => run("invite",{email:a.email, roles:[{branchId:b.id,role:"encargado"}]});
+  const pending = await invite(actors.other,main);
+  await assert.rejects(invite(actors.buyer,main),{code:"BRANCH_SEAT_LIMIT"});
+  await run("accept",pending,actors.other);
+  await assert.rejects(invite(actors.buyer,main),{code:"BRANCH_SEAT_LIMIT"});
+  await run("accept",await invite(actors.buyer,second),actors.buyer);
+  const draft = piece({state:"borrador"});
+  await service.saveParts(actors.vendor,[draft]);
+  const p = piece({stock:3});
+  await run("piece",{branchId:main.id,piece:p},actors.other);
+  const remote = () => run("stock",{branchId:second.id},actors.buyer);
+  const [card] = await remote();
+  assert.equal(card.id,p.id);
+  assert.equal(card.offers,null);
+  assert.ok(!(await remote()).some(row=>row.id===draft.id));
+  const offer = {branchId:second.id,priceMode:"inherit",state:"publicado",stock:2,revision:0};
+  const save = () => run("offers",{branchId:second.id,partId:p.id,revision:card.revision,offers:[offer]},actors.buyer);
+  await save();
+  await assert.rejects(save(),{code:"BRANCH_CONFLICT"});
+  assert.deepEqual((await remote())[0].offers.map(o=>o.stock),[2]);
+  assert.deepEqual((await service.part(p.id)).offers.map(o=>o.stock).sort(),[2,3]);
+  assert.equal((await service.inventory(actors.vendor)).sellerPlan.activeCount,1);
+  await assert.rejects(run("stock",{branchId:main.id},actors.buyer),{code:"BRANCH_ACCESS"});
+});
+
+test("Shared branches: growth plan, secondary creation and central restocking", async t => {
+  const { service, actors, query } = await fixture(t);
+  const { branches } = await import("../lib/automotive/branches.js");
+  await query("UPDATE findi.stores SET auto_private=$1 WHERE id='store'",
+    [{subscription:{planId:"crecimiento",paidUntil:"2099-01-01"}}]);
+  const run = (action, body={}) => branches(service, actors.vendor, action, {storeId:"store", ...body});
+  const [main] = await run("list");
+  assert.equal(main.branchLimit,3);
+  const create = name => run("create",{name,commune:name,city:name,phone:"56912345678"});
+  const second = await create("Quilicura");
+  const third = await create("Macul");
+  await assert.rejects(create("Providencia"),{code:"BRANCH_LIMIT"});
+  const p = piece({stock:4});
+  await run("piece",{branchId:second.id,piece:p});
+  assert.deepEqual((await service.part(p.id)).offers.map(o=>o.id),[second.id]);
+  const [row] = await run("stock");
+  const mainOffer = row.offers.find(o=>o.branch_id===main.id);
+  assert.equal(mainOffer.stock,0);
+  await run("offers",{partId:p.id,revision:row.revision,offers:[
+    {branchId:main.id,stock:2,state:"publicado",priceMode:"inherit",revision:mainOffer.revision},
+    {branchId:third.id,stock:3,state:"publicado",priceMode:"inherit",revision:0}
+  ]});
+  assert.deepEqual((await service.part(p.id)).offers.map(o=>o.stock).sort(),[2,3,4]);
+  assert.equal((await service.inventory(actors.vendor)).sellerPlan.activeCount,1);
 });

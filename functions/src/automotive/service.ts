@@ -35,7 +35,7 @@ import {
   effectiveAvailability,
   normalize,
 } from './domain.js';
-import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled, FOUNDER, isFounder, founderSql, storePlanSql, anyActiveOfferSql } from './seller-plans.js';
+import { entitlementPlans, SELLER_PLANS, subscriptionSalesEnabled, branchSignupsEnabled as defaultBranchSignups, isFounder, founderSql, storePlanSql, anyActiveOfferSql } from './seller-plans.js';
 import {
   MercadoPagoBilling,
   currentSellerPlan,
@@ -71,6 +71,7 @@ export class AutoService {
     public pool: pg.Pool,
     public billing?: MercadoPagoBilling,
     readonly salesEnabled = subscriptionSalesEnabled,
+    readonly branchSignupsEnabled = defaultBranchSignups,
   ) {}
   async tx<T>(fn: (c: Connection) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
@@ -500,14 +501,14 @@ export class AutoService {
     return `d.state='publicado' AND ((${limit}) IS NULL
       OR (SELECT count(*) FROM findi.auto_donors visible WHERE visible.store_id=d.store_id AND visible.state='publicado' AND visible.id<=d.id) <= (${limit}))`;
   }
-  async founderLooseCount(storeId: string, c: Connection) {
+  async activeLooseCount(storeId: string, c: Connection) {
     return (await this.one(`SELECT count(*)::int AS n FROM findi.auto_parts p
       WHERE p.store_id=$1 AND p.donor_id IS NULL AND ${anyActiveOfferSql('p')}`, [storeId], c)).n;
   }
-  async enforceFounderQuota(storeId: string, before: number, c: Connection) {
-    const after = await this.founderLooseCount(storeId, c);
-    if (after > FOUNDER.activeLimit && after > before)
-      problem('ACTIVE_LISTING_LIMIT', `Tu plan Fundador permite hasta ${FOUNDER.activeLimit} piezas sueltas activas en todas tus sedes.`, 409);
+  async enforceSharedQuota(storeId: string, before: number, c: Connection, limit: number) {
+    const after = await this.activeLooseCount(storeId, c);
+    if (after > limit && after > before)
+      problem('ACTIVE_LISTING_LIMIT', `Tu plan permite hasta ${limit} piezas sueltas activas en todas tus sedes.`, 409);
   }
   partSelect(idsOnly = false, filter = 'true', projection?: string) {
     const benefits = entitlementPlans
@@ -521,7 +522,7 @@ export class AutoService {
            CASE o.price_mode WHEN 'inherit' THEN p.price WHEN 'fixed' THEN o.price_override_clp END AS price
            FROM findi.auto_part_offers o JOIN findi.auto_branches br ON br.id=o.branch_id
            WHERE o.part_id=p.id AND o.store_id=p.store_id AND o.state='publicado' AND o.stock>0
-           AND br.status='active' AND NOT br.suspended AND (br.is_primary OR b.plan_id IN ('business','fundador'))
+           AND br.status='active' AND NOT br.suspended AND (br.is_primary OR b.plan_id IN ('business','fundador','crecimiento','profesional'))
         ) x WHERE ${filter}`;
     const fields =
       projection ??
@@ -544,7 +545,7 @@ export class AutoService {
         SELECT p.id, row_number() OVER (PARTITION BY store_id ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,p.id) AS feature_order,
           row_number() OVER (PARTITION BY store_id, (donor_id IS NULL) ORDER BY confirmed_at DESC,p.id) AS recent_order,
           row_number() OVER (PARTITION BY store_id, (donor_id IS NULL) ORDER BY featured_at DESC NULLS LAST,confirmed_at DESC,p.id) AS loose_feature_order
-        FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE CASE WHEN ${founderSql} THEN ${anyActiveOfferSql('p')} ELSE p.state='publicado' AND p.stock>0 AND p.availability='disponible' END
+        FROM findi.auto_parts p JOIN findi.stores s ON s.id=p.store_id WHERE CASE WHEN (${storePlanSql}) IN ('business','fundador','crecimiento','profesional') THEN ${anyActiveOfferSql('p')} ELSE p.state='publicado' AND p.stock>0 AND p.availability='disponible' END
       ) rank ON rank.id=p.id
       WHERE ${this.eligible()} AND NOT p.globally_blocked AND (loc.locations IS NOT NULL OR (p.state='publicado' AND p.stock=0 AND EXISTS(SELECT FROM findi.auto_branches main WHERE main.store_id=p.store_id AND main.is_primary AND NOT main.suspended))) AND (p.donor_id IS NULL OR (${this.publicDonorCondition()})) AND (p.donor_id IS NOT NULL OR rank.feature_order IS NULL OR
         (b.active_limit IS NULL OR CASE WHEN b.feature_limit IS NULL OR b.feature_limit>0 THEN rank.loose_feature_order ELSE rank.recent_order END<=b.active_limit))`;
@@ -1633,11 +1634,11 @@ export class AutoService {
         requireFields(
           store.auto_status === 'activo' &&
             !part.globally_blocked &&
-            ((plan.id === 'business' || plan.id === 'fundador') ? part.has_stock : isActiveListing(part)),
+            (plan.branchLimit > 1 ? part.has_stock : isActiveListing(part)),
           'Solo puedes destacar piezas publicadas y disponibles.',
         );
         const { n } = await this.one(
-          (plan.id === 'business' || plan.id === 'fundador')
+          (plan.branchLimit > 1)
             ? 'SELECT count(*)::int n FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL AND id<>$2'
             : "SELECT count(*)::int n FROM findi.auto_parts WHERE store_id=$1 AND featured_at IS NOT NULL AND id<>$2 AND state='publicado' AND availability='disponible' AND stock>0",
           [store.id, part.id],
@@ -1713,7 +1714,7 @@ export class AutoService {
       today,
       days,
       totals,
-      ...((plan.id === 'business' || plan.id === 'fundador')
+      ...((plan.branchLimit > 1)
         ? {
             inventory: await this.one(
               `SELECT count(DISTINCT o.part_id)::int AS products,coalesce(sum(o.stock),0)::bigint::text AS units
@@ -1734,7 +1735,7 @@ export class AutoService {
   async inventory(a: Actor) {
     const s = await this.owner(a);
     const plan = storeSellerPlan(s.auto_private);
-    const active = plan.id === 'fundador' ? anyActiveOfferSql('p') : "state='publicado' AND stock>0 AND availability='disponible'";
+    const active = plan.branchLimit > 1 ? anyActiveOfferSql('p') : "state='publicado' AND stock>0 AND availability='disponible'";
     const donors = (
       await this.pool.query(
         'SELECT * FROM findi.auto_donors WHERE store_id=$1 ORDER BY updated_at DESC,id',
@@ -1930,7 +1931,7 @@ export class AutoService {
       );
       let activeAfter = activeBefore;
       const sellerPlan = storeSellerPlan(s.auto_private);
-      const founderBefore = sellerPlan.id === 'fundador' ? await this.founderLooseCount(s.id,c) : null;
+      const sharedBefore = sellerPlan.branchLimit > 1 && sellerPlan.activeLimit !== null ? await this.activeLooseCount(s.id,c) : null;
       const primary = parts.some((p) => p.offers !== undefined)
         ? await this.one(
             'SELECT id FROM findi.auto_branches WHERE store_id=$1 AND is_primary FOR UPDATE',
@@ -1954,7 +1955,7 @@ export class AutoService {
           problem('REVISION_CONFLICT', 'Recarga antes de guardar.', 409);
         if (p.offers !== undefined) {
           requireFields(
-            (sellerPlan.id === 'business' || sellerPlan.id === 'fundador') &&
+            sellerPlan.branchLimit > 1 &&
               primary &&
               Array.isArray(p.offers) &&
               p.offers.length > 0,
@@ -2058,7 +2059,7 @@ export class AutoService {
           );
         }
       }
-      if (founderBefore !== null) await this.enforceFounderQuota(s.id,founderBefore,c);
+      if (sharedBefore !== null && sellerPlan.activeLimit !== null) await this.enforceSharedQuota(s.id,sharedBefore,c,sellerPlan.activeLimit);
       else if (
         sellerPlan.activeLimit !== null &&
         activeAfter > sellerPlan.activeLimit &&

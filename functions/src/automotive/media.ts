@@ -32,7 +32,7 @@ export class AutoMedia {
     if (s.owner_id !== a.uid) {
       if (
         s.auto_status !== 'activo' ||
-        !['business','fundador'].includes(storeSellerPlan(s.auto_private).id) ||
+        storeSellerPlan(s.auto_private).branchLimit <= 1 ||
         !(await this.service.one(
           `SELECT 1 FROM findi.auto_parts p
        JOIN findi.auto_branches b ON b.id=p.origin_branch AND b.store_id=p.store_id JOIN findi.auto_branch_members m ON m.branch_id=b.id

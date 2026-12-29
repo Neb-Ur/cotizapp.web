@@ -267,6 +267,9 @@ import {
               >
             }
           </div>
+          @if (plan.branchLimit) {
+            <p>{{ plan.branchLimit }} {{ plan.branchLimit === 1 ? 'sucursal incluida' : 'sucursales incluidas' }} · Una persona por sede además del administrador. Altas próximamente.</p>
+          }
           @if (plan.id === 'fundador') { <p>Plan gratuito permanente · Acceso anticipado a todas las funcionalidades.</p><a routerLink="/sucursales" class="button small">Sucursales y equipo</a> }
           <p>
             <strong
@@ -460,7 +463,7 @@ import {
                     }
                   </summary>
                   <p>
-                    Piezas sin límite, hasta 5 sucursales, gestión de equipo y
+                    Piezas sin límite, hasta 10 sucursales, gestión de equipo y
                     365 días de estadísticas.
                   </p>
                   @if (plan.id === 'business') {

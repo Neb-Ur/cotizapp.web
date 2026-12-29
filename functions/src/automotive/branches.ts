@@ -9,7 +9,8 @@ import {
   hash,
   partInput,
 } from './domain.js';
-import { BUSINESS, founderSql, isFounder } from './seller-plans.js';
+import { storePlanSql } from './seller-plans.js';
+import { storeSellerPlan } from './billing.js';
 const denied = () =>
   problem('BRANCH_ACCESS', 'No tienes acceso a esta sucursal.', 403);
 const stale = () =>
@@ -18,8 +19,13 @@ const stale = () =>
     'Los datos cambiaron. Actualiza antes de guardar.',
     409,
   );
-const paid =
-  `(${founderSql} OR (s.auto_private->'subscription'->>'planId'='business' AND (s.auto_private->'subscription'->>'paidUntil')::timestamptz>now()))`;
+const paid = `(${storePlanSql}) IN ('fundador','business','crecimiento','profesional')`;
+// Keep sold-out cards discoverable for restocking. Never expose an unpublished draft.
+const shared = `p.donor_id IS NULL AND NOT p.globally_blocked AND EXISTS (
+  SELECT FROM findi.auto_part_offers visible JOIN findi.auto_branches site
+  ON site.id=visible.branch_id AND site.store_id=visible.store_id
+  WHERE visible.part_id=p.id AND visible.store_id=p.store_id AND visible.state='publicado'
+  AND site.status='active' AND NOT site.suspended)`;
 const validRole = (role: string) =>
   requireFields(['encargado', 'analista', 'vendedor'].includes(role));
 export async function branches(
@@ -43,7 +49,9 @@ export async function branches(
   )
     return denied();
   if (!a.verified) return denied();
-  let founderQuota: {store: string; before: number} | undefined;
+  if (!service.branchSignupsEnabled && ['create','invite','accept'].includes(action))
+    return problem('BRANCH_COMING_SOON', 'Las nuevas sucursales e invitaciones estarán disponibles próximamente.', 403);
+  let quota: {store: string; before: number; limit: number} | undefined;
   const perform = async (c: Connection) => {
     const rows = async (sql: string, ...args: any[]) =>
       (await c.query(sql, args)).rows;
@@ -80,9 +88,9 @@ export async function branches(
     );
     if (!s) return denied();
     const owner = s.owner_id === a.uid;
-    const founder = isFounder(s.auto_private);
-    if (founder && !connection && ["piece","offers","movement","create","edit"].includes(action))
-      founderQuota = {store,before:await service.founderLooseCount(store,c)};
+    const plan = storeSellerPlan(s.auto_private);
+    if (plan.activeLimit !== null && !connection && ["piece","offers","movement","create","edit"].includes(action))
+      quota = {store,limit:plan.activeLimit,before:await service.activeLooseCount(store,c)};
     const audit = async (resource: string, details: any) =>
       service.audit(
         a,
@@ -91,6 +99,15 @@ export async function branches(
         JSON.stringify({ store, ...details }),
         c,
       );
+    // The store lock serializes reservations and acceptance across all its branches.
+    const ensureSeat = async (branchId: string, recipient: string) => {
+      if (await one(`SELECT 1 FROM findi.auto_branch_members m JOIN findi.users u ON u.id=m.user_id
+          WHERE m.store_id=$1 AND m.branch_id=$2 AND m.revoked_at IS NULL AND lower(u.email)<>$3
+          UNION ALL SELECT 1 FROM findi.auto_branch_invites i JOIN findi.auto_invite_roles r ON r.invite_id=i.id
+          WHERE i.store_id=$1 AND r.branch_id=$2 AND i.status='pending' AND i.expires_at>now() AND i.email<>$3`,
+          store,branchId,recipient))
+        problem('BRANCH_SEAT_LIMIT','Esta sucursal ya tiene una persona o una invitación pendiente.',409);
+    };
     if (action === 'accept') {
       const invite = await one(
         "UPDATE findi.auto_branch_invites SET status='accepted' WHERE store_id=$1 AND token_hash=$2 AND email=$3 AND status='pending' AND expires_at>now() AND issuer=$4 RETURNING id",
@@ -109,6 +126,7 @@ export async function branches(
         roles.some((r) => r.status !== 'active' || r.suspended)
       )
         return denied();
+      for (const r of roles) await ensureSeat(r.branch_id, a.email.toLowerCase());
       for (const r of roles)
         await rows(
           'INSERT INTO findi.auto_branch_members(store_id,branch_id,user_id,role,granted_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(branch_id,user_id) DO UPDATE SET role=excluded.role,granted_by=excluded.granted_by,accepted_at=now(),revoked_at=NULL',
@@ -133,7 +151,8 @@ export async function branches(
         ? branch.role
         : null;
     if (!role) return denied();
-    if (action === 'list') return owner ? list : [branch];
+    if (action === 'list')
+      return owner ? list.map(b => ({ ...b, branchLimit: plan.branchLimit })) : [branch];
     if (action === 'members' && owner)
       return {
         members: await rows(
@@ -151,7 +170,7 @@ export async function branches(
       requireFields(
         Array.isArray(input.roles) &&
           input.roles.length > 0 &&
-          input.roles.length <= (founder ? 100 : 5) &&
+          input.roles.length <= Math.max(plan.branchLimit, list.length) &&
           input.roles.every((r: any) => r && typeof r.branchId === 'string') &&
           new Set(input.roles.map((r: any) => r.branchId)).size ===
             input.roles.length,
@@ -170,12 +189,14 @@ export async function branches(
       );
       for (const r of input.roles) {
         validRole(r.role);
+        if (recipient === a.email.toLowerCase()) return denied();
         if (
           !list.some(
             (b) => b.id === r.branchId && !b.suspended && b.status === 'active',
           )
         )
           return denied();
+        await ensureSeat(r.branchId, recipient);
         await rows(
           'INSERT INTO findi.auto_invite_roles VALUES($1,$2,$3,$4)',
           store,
@@ -234,12 +255,12 @@ export async function branches(
           (!branch?.is_primary || status === 'active'),
       );
       if (
-        !founder && status === 'active' &&
+        status === 'active' && branch?.status !== 'active' &&
         list.filter(
           (b) => (action === 'create' || b !== branch) && b.status === 'active',
-        ).length >= BUSINESS.branchLimit
+        ).length >= plan.branchLimit
       )
-        return problem('BRANCH_LIMIT', 'Ya tienes cinco sedes activas.', 409);
+        return problem('BRANCH_LIMIT', `Tu plan incluye ${plan.branchLimit} sucursales activas.`, 409);
       const value = { ...branch, ...input };
       const number = (v: any) => {
         const n = text(v, 30).replace(/^\+/, '');
@@ -299,7 +320,7 @@ export async function branches(
     if (action === 'metrics') {
       if (role === 'vendedor') return denied();
       return rows(
-        `SELECT day::text,branch_id,sum(views)::int views,sum(calls)::int calls,sum(whatsapp)::int whatsapp FROM findi.auto_branch_daily WHERE store_id=$1 AND ($2::uuid IS NULL OR branch_id=$2) AND day BETWEEN (now() AT TIME ZONE 'America/Santiago')::date-364 AND (now() AT TIME ZONE 'America/Santiago')::date GROUP BY day,branch_id ORDER BY day DESC`,
+        `SELECT day::text,branch_id,sum(views)::int views,sum(calls)::int calls,sum(whatsapp)::int whatsapp FROM findi.auto_branch_daily WHERE store_id=$1 AND ($2::uuid IS NULL OR branch_id=$2) AND day BETWEEN (now() AT TIME ZONE 'America/Santiago')::date-${plan.statsDays-1} AND (now() AT TIME ZONE 'America/Santiago')::date GROUP BY day,branch_id ORDER BY day DESC`,
         store,
         owner ? null : branch.id,
       );
@@ -387,7 +408,7 @@ export async function branches(
         `SELECT p.id,p.name,p.part_number,p.revision,p.price,p.featured_at,p.condition,p.description,p.details->>'usage' AS usage,p.origin_branch,p.globally_blocked,
  jsonb_build_object('make',p.vehicle_make,'model',p.vehicle_model,'year',p.vehicle_year) vehicle,
  (SELECT jsonb_agg(jsonb_build_object('id',m.id,'url',m.thumbnail_url)) FROM findi.auto_media m WHERE m.store_id=p.store_id AND m.target_id=p.id AND m.target_type='pieza' AND NOT m.private) photos,
- jsonb_agg(to_jsonb(o)-'updated_by' ORDER BY o.branch_id) FILTER(WHERE o.branch_id IS NOT NULL) offers FROM findi.auto_parts p LEFT JOIN findi.auto_part_offers o ON o.part_id=p.id AND ($2::uuid IS NULL OR o.branch_id=$2) WHERE p.store_id=$1 AND ($2::uuid IS NULL OR (o.branch_id IS NOT NULL AND (p.origin_branch IS NULL OR p.origin_branch=$2))) AND (p.name ILIKE $3 OR p.part_number ILIKE $3) AND ($4::uuid IS NULL OR p.id>$4)
+ jsonb_agg(to_jsonb(o)-'updated_by' ORDER BY o.branch_id) FILTER(WHERE o.branch_id IS NOT NULL) offers FROM findi.auto_parts p LEFT JOIN findi.auto_part_offers o ON o.part_id=p.id AND ($2::uuid IS NULL OR o.branch_id=$2) WHERE p.store_id=$1 AND ($2::uuid IS NULL OR (o.branch_id IS NOT NULL AND (p.origin_branch IS NULL OR p.origin_branch=$2)) OR (${shared})) AND (p.name ILIKE $3 OR p.part_number ILIKE $3) AND ($4::uuid IS NULL OR p.id>$4)
  AND (($5::uuid IS NULL AND $6::text IS NULL) OR EXISTS(
  SELECT FROM findi.auto_part_offers local WHERE local.part_id=p.id AND local.store_id=$1
  AND ($2::uuid IS NULL OR local.branch_id=$2) AND ($5::uuid IS NULL OR local.branch_id=$5) AND ($6::text IS NULL OR local.state=$6)))
@@ -413,7 +434,7 @@ export async function branches(
     requireFields(
       Array.isArray(edits) &&
         (edits.length || (owner && ('price' in input || 'blocked' in input))) &&
-        edits.length <= (founder ? 100 : 5) &&
+        edits.length <= Math.max(plan.branchLimit, list.length) &&
         edits.every((e: any) => e && typeof e.branchId === 'string') &&
         new Set(edits.map((e: any) => e.branchId)).size === edits.length,
     );
@@ -494,11 +515,11 @@ export async function branches(
       );
       if (
         !owner &&
-        (!old || (part.origin_branch && part.origin_branch !== b.id))
+        (!old || (part.origin_branch && part.origin_branch !== b.id)) &&
+        !(await one(`SELECT 1 FROM findi.auto_parts p WHERE p.store_id=$1 AND p.id=$2 AND ${shared}`,store,part.id))
       )
         return denied();
       if (
-        owner &&
         part.origin_branch &&
         b.id !== part.origin_branch &&
         (!old || edit.stock > 0 || edit.state === 'publicado')
@@ -615,7 +636,7 @@ export async function branches(
   };
   return connection ? perform(connection) : service.tx(async c => {
     const result = await perform(c);
-    if (founderQuota) await service.enforceFounderQuota(founderQuota.store,founderQuota.before,c);
+    if (quota) await service.enforceSharedQuota(quota.store,quota.before,c,quota.limit);
     return result;
   });
 }

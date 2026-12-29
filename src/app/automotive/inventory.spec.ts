@@ -393,3 +393,17 @@ it('shows the founder congratulations and acknowledges it only on button click',
   expect(request).toHaveBeenCalledWith('/business/founder-seen','POST',{},true);
   expect(fixture.nativeElement.textContent).not.toContain('¡Felicitaciones! Eres parte del plan Fundador');
 });
+
+it('keeps both branch actions disabled even with unused founder capacity', () => {
+  page.tab = 'inventory';
+  for (const [id, branchLimit] of [['gratis', 1], ['fundador', 2]]) {
+    page.data.set({ ...page.data(), sellerPlan: {id, branchLimit, activeCount: 0, activeLimit: 100} });
+    fixture.detectChanges();
+    const buttons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('upcoming-action button'));
+    for (const label of ['Agregar sucursal', 'Agregar persona por sucursal']) {
+      const button = buttons.find(b => b.textContent?.includes(label));
+      expect(button?.disabled).toBe(true);
+      expect(button?.textContent).toContain('Próximamente');
+    }
+  }
+});

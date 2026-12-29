@@ -185,7 +185,7 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           <path d="M4 10v11h16V10M3 10l2-7h14l2 7H3ZM9 21v-7h6v7" /></svg
         ><span>Perfil</span></a
       >
-      @if (data()?.sellerPlan?.id === 'business' || data()?.sellerPlan?.id === 'fundador') {
+      @if ((data()?.sellerPlan?.branchLimit || 1) > 1) {
         <a
           routerLink="/sucursales"
           aria-label="Sucursales y equipo"
@@ -253,9 +253,15 @@ import { subscriptionSalesEnabled } from '../../../functions/src/automotive/sell
           @if (d.sellerPlan.id === 'fundador') { <p class="muted">Negocio fundador · Acceso anticipado a todas las funcionalidades.</p> } @else {
           <div class="actions" style="flex-wrap:wrap">
             <upcoming-action label="Ampliar cupos" />
-            <upcoming-action label="Sucursales y equipo" />
             <upcoming-action label="Destacar en portada" />
           </div> }
+        }
+        @if (d.sellerPlan; as plan) {
+          <p class="muted">{{ plan.branchLimit || 1 }} {{ plan.branchLimit > 1 ? 'sucursales incluidas' : 'sucursal incluida' }} · Cupo de piezas compartido y stock por local. Próximamente podrás asignar una persona por sucursal.</p>
+          <div class="actions" style="flex-wrap:wrap">
+            <upcoming-action label="Agregar sucursal" />
+            <upcoming-action label="Agregar persona por sucursal" />
+          </div>
         }
         <div class="actions inventory-add">
           <button class="button" [disabled]="!canEdit()" (click)="openDonor()">

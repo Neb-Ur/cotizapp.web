@@ -1,3 +1,5 @@
+import { branchSignupsEnabled } from '../../../functions/src/automotive/seller-plans';
+import { UpcomingAction } from './seller-plans';
 import { PieceUsage } from './piece-usage';
 import { TerritoryFields } from './territory-fields';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
@@ -6,7 +8,7 @@ import { AutoClient } from './client';
 
 @Component({
   standalone: true,
-  imports: [PieceUsage, TerritoryFields, FormsModule],
+  imports: [UpcomingAction, PieceUsage, TerritoryFields, FormsModule],
   changeDetection: ChangeDetectionStrategy.Default,
   styles: [
     `
@@ -93,7 +95,8 @@ import { AutoClient } from './client';
     @if (busy) {
       <p role="status">Cargando…</p>
     }
-    @if (token) {
+    @if (token && !signups) { <p role="status">Las invitaciones estarán disponibles próximamente.</p> }
+    @if (token && signups) {
       <button (click)="accept()" [disabled]="busy">
         Aceptar invitación con {{ client.user()?.email }}
       </button>
@@ -116,7 +119,16 @@ import { AutoClient } from './client';
           <article>
             <h2>Datos de contacto</h2>
             @if (owner) {
-              <p>{{ active }} de 5 sedes activas</p>
+              @if (locations.length) {
+                <p>Sucursales activas · {{ active }} de {{ locations[0].branchLimit }} incluidas en el plan</p>
+              }
+            }
+            @if (owner && !signups) {
+              <p>El administrador gestiona todas las sedes del negocio. Se contempla una persona adicional por sucursal.</p>
+              <div class="row">
+                <upcoming-action label="Agregar sucursal" />
+                <upcoming-action label="Agregar persona por sucursal" />
+              </div>
             }
             @for (b of locations; track b.id) {
               <details>
@@ -185,7 +197,7 @@ import { AutoClient } from './client';
                 >
               </details>
             }
-            @if (owner && active < 5 && locations.at(-1)?.id) {
+            @if (owner && signups && active < locations[0]?.branchLimit && locations.at(-1)?.id) {
               <button (click)="add()">Agregar sucursal</button>
             }
           </article>
@@ -193,34 +205,36 @@ import { AutoClient } from './client';
         @if (owner) {
           <details>
             <summary>Equipo</summary>
-            <p>
-              Elige los permisos de cada sede. El enlace vence en 48 horas y
-              reemplaza al anterior.
-            </p>
-            <div class="row">
-              <label>Correo<input type="email" [(ngModel)]="email" /></label>
-              @for (b of locations; track b.id) {
-                @if (b.id && b.status === 'active') {
-                  <label
-                    >{{ b.name
-                    }}<select [(ngModel)]="b.grant">
-                      <option value="">Sin asignar</option>
-                      <option>encargado</option>
-                      <option>vendedor</option>
-                      <option>analista</option>
-                    </select></label
-                  >
+            @if (signups) {
+              <p>
+                Elige los permisos de cada sede. El enlace vence en 48 horas y
+                reemplaza al anterior.
+              </p>
+              <div class="row">
+                <label>Correo<input type="email" [(ngModel)]="email" /></label>
+                @for (b of locations; track b.id) {
+                  @if (b.id && b.status === 'active') {
+                    <label
+                      >{{ b.name
+                      }}<select [(ngModel)]="b.grant">
+                        <option value="">Sin asignar</option>
+                        <option>encargado</option>
+                        <option>vendedor</option>
+                        <option>analista</option>
+                      </select></label
+                    >
+                  }
                 }
+                <button (click)="invite()">Crear invitación</button>
+              </div>
+              @if (link) {
+                <label
+                  >Copiar enlace privado<input
+                    readonly
+                    [value]="link"
+                    (focus)="$any($event.target).select()"
+                /></label>
               }
-              <button (click)="invite()">Crear invitación</button>
-            </div>
-            @if (link) {
-              <label
-                >Copiar enlace privado<input
-                  readonly
-                  [value]="link"
-                  (focus)="$any($event.target).select()"
-              /></label>
             }
             @for (m of team.members; track m) {
               <p>
@@ -273,7 +287,8 @@ import { AutoClient } from './client';
           </details>
         }
         @if (ctx.role !== 'analista') {
-          <h2>Inventario</h2>
+          <h2>Inventario compartido</h2>
+          <p>Busca la pieza antes de crearla. Cada ficha activa ocupa un solo cupo del negocio. Las demás sedes empiezan con cero unidades hasta que registren stock.</p>
           <button
             (click)="
               draft = { vehicle: {}, stock: 1, condition: 'buen_estado' }
@@ -413,7 +428,7 @@ import { AutoClient } from './client';
                 <div class="offer">
                   <strong>{{ name(o.branchId) }}</strong>
                   @if (!o.enabled) {
-                    <button (click)="o.enabled = true">Compartir aquí</button>
+                    <button (click)="o.enabled = true">Registrar stock aquí</button>
                   } @else {
                     <div class="row">
                       <label
@@ -469,10 +484,11 @@ import { AutoClient } from './client';
   </section>`,
 })
 export class BranchPage {
+  readonly signups = branchSignupsEnabled;
   client = inject(AutoClient);
   draft: any;
   edit(p: any) {
-    this.draft = { ...p, vehicle: { ...p.vehicle }, stock: 1 };
+    this.draft = { ...p, partNumber: p.part_number, vehicle: { ...p.vehicle }, stock: 1 };
   }
   saveDraft() {
     return this.task(async () => {
@@ -632,8 +648,7 @@ export class BranchPage {
           .filter(
             (b: any) =>
               b.status === 'active' &&
-              !b.suspended &&
-              (this.owner || !p.origin_branch || p.origin_branch === b.id),
+              !b.suspended,
           )
           .map((b: any) => {
             const o = p.offers?.find((x: any) => x.branch_id === b.id);
@@ -641,7 +656,7 @@ export class BranchPage {
               branchId: b.id,
               enabled: !!o,
               revision: o?.revision || 0,
-              stock: o?.stock ?? null,
+              stock: o?.stock ?? 0,
               priceMode: o?.price_mode || 'inherit',
               priceOverrideClp: o?.price_override_clp,
               state: o?.state || 'publicado',
@@ -683,7 +698,7 @@ export class BranchPage {
         primary
           ? 'Solo ' +
               b.name +
-              ' seguirá pública al vencer Business. ¿Continuar?'
+              ' seguirá pública al volver al plan Gratis. ¿Continuar?'
           : '¿Ocultar las ofertas de ' + b.name + '?',
       )
     )

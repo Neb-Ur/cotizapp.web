@@ -1,7 +1,9 @@
+export const branchSignupsEnabled = false;
 export const subscriptionSalesEnabled = false;
 export const SELLER_PLANS = [
   {
     id: 'gratis',
+    branchLimit: 1,
     name: 'Gratis',
     activeLimit: 100,
     donorLimit: 5,
@@ -15,6 +17,7 @@ export const SELLER_PLANS = [
   },
   {
     id: 'crecimiento',
+    branchLimit: 3,
     name: 'Crecimiento',
     activeLimit: 250,
     donorLimit: 25,
@@ -28,6 +31,7 @@ export const SELLER_PLANS = [
   },
   {
     id: 'profesional',
+    branchLimit: 5,
     name: 'Profesional',
     activeLimit: 1000,
     donorLimit: 100,
@@ -41,6 +45,7 @@ export const SELLER_PLANS = [
   },
   {
     id: 'basica',
+    branchLimit: 1,
     name: 'Básica (prueba)',
     activeLimit: 50,
     donorLimit: null,
@@ -67,7 +72,7 @@ export const BUSINESS = {
   advancedStats: true,
   monthlyClp: 79990,
   available: false,
-  branchLimit: 5,
+  branchLimit: 10,
   team: true,
 } as const;
 // An administrator grants this benefit; it is never a checkout product.
@@ -79,7 +84,7 @@ export const FOUNDER = {
   donorLimit: 10,
   photoLimit: null,
   featuredLimit: null,
-  branchLimit: null,
+  branchLimit: 2,
   monthlyClp: 0,
   earlyAccess: true,
 } as const;
