@@ -4818,11 +4818,16 @@ test("Business HTTP: scopes, invitation replacement, metrics and atomic denials"
     ).status,
     403,
   );
+  for (const change of [{city:"Santiago"},{name:"Nuevo nombre"},{address:"Calle 123"}]) {
+    const response=await api("inventory/branches/" + branchId,
+      {storeId,revision:1,...change},staff,"PATCH");
+    assert.equal(response.status,400);
+  }
   assert.equal(
     (
       await api(
         "inventory/branches/" + branchId,
-        { storeId, revision: 1, phone: "56955554444", city: "Santiago" },
+        { storeId, revision: 1, hours: "9 a 18" },
         staff,
         "PATCH",
       )

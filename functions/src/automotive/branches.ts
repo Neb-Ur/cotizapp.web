@@ -263,12 +263,19 @@ export async function branches(
         ).length >= plan.branchLimit
       )
         return problem('BRANCH_LIMIT', `Tu plan incluye ${plan.branchLimit} sucursales activas.`, 409);
-      if (branch?.slug === 'principal') {
+      const linked = branch?.slug === 'principal';
+      if (linked) {
         requireFields(
           ['name', 'address', 'city', 'commune', 'region'].every(
             key => input[key] === undefined || input[key] === branch[key],
           ),
           'Para cambiar el nombre o la dirección del negocio, contacta a Trovio.',
+        );
+        requireFields(
+          ['phone', 'whatsapp', 'whatsapp_enabled'].every(
+            key => input[key] === undefined || input[key] === branch[key],
+          ),
+          'Edita el teléfono y WhatsApp desde el perfil del negocio.',
         );
       }
       const value = { ...branch, ...input };
@@ -277,17 +284,19 @@ export async function branches(
         requireFields(/^[1-9]\d{7,14}$/.test(n));
         return n;
       };
-      const name = owner && branch?.slug !== 'principal' ? text(value.name, 100) : branch.name;
-      requireFields(
-        name && text(value.commune, 80) && text(value.city, 100).length >= 2,
-      );
-      await service.validateTerritory(value.commune, input.region, c);
+      const name = owner && !linked ? text(value.name, 100) : branch.name;
+      if (!linked) {
+        requireFields(
+          name && text(value.commune, 80) && text(value.city, 100).length >= 2,
+        );
+        await service.validateTerritory(value.commune, input.region, c);
+      }
       const args = [
         store,
         name,
-        branch?.slug === 'principal' ? branch.address : text(value.address, 200),
+        linked ? branch.address : text(value.address, 200),
         value.commune,
-        text(value.city, 100),
+        linked ? branch.city : text(value.city, 100),
         number(value.phone),
         value.whatsapp_enabled === true ? number(value.whatsapp) : null,
         value.whatsapp_enabled === true,
