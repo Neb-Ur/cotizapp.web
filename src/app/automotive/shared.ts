@@ -122,7 +122,7 @@ export class PartCard {
   availability = availabilityLabel;
 }
 export class AsyncPage {
-  private activity = inject(RequestActivity);
+  protected activity = inject(RequestActivity);
   busy = signal(false);
   error = signal('');
   notice = signal('');

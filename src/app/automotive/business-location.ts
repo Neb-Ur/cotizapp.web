@@ -43,7 +43,7 @@ export function mapsUrl(
     </button>
     <p class="muted">
       Puedes registrarte sin GPS. Para solicitar el sello de negocio verificado,
-      captura el punto desde el local. Si estás fuera, hazlo después en Mi cuenta → Perfil del negocio.
+      captura el punto desde el local. Después del registro, contacta a Trovio para agregar o cambiar el GPS.
       Solo se guarda el punto elegido.
     </p>
     @if (location) {
@@ -83,7 +83,7 @@ export class BusinessLocationInput {
     this.error.set('');
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       this.error.set(
-        'Tu navegador no permite usar GPS. Puedes escribir la dirección y completar el GPS desde otro dispositivo.',
+        'Tu navegador no permite usar GPS. Puedes escribir la dirección y solicitar ayuda a Trovio para agregar el GPS.',
       );
       return;
     }
@@ -113,7 +113,7 @@ export class BusinessLocationInput {
         this.locating.set(false);
         this.error.set(
           e.code === 1
-            ? 'No diste permiso para usar GPS. Puedes escribir la dirección y habilitar el GPS antes de solicitar la verificación.'
+            ? 'No diste permiso para usar GPS. Puedes escribir la dirección y solicitar ayuda a Trovio para agregar el GPS.'
             : 'No se pudo obtener tu ubicación. Activa el GPS e inténtalo otra vez en el local.',
         );
       },

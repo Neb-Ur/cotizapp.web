@@ -6,7 +6,7 @@ import { CommonModule, DOCUMENT } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
 import { setPageMeta } from './seo';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AutoClient, slug } from './client';
+import { AutoClient, errorText, slug } from './client';
 import { AsyncPage, PartCard } from './shared';
 import { StoreContact } from './store-contact';
 import { CustomerRatings } from './customer-ratings';
@@ -461,7 +461,7 @@ export class DetailPage extends AsyncPage implements OnInit {
       phone: o.phone,
       whatsappPhone: o.whatsapp,
       branchName: o.name,
-      profile: { address: o.address, whatsapp: !!o.whatsapp },
+      profile: { address: o.address, location: o.location ?? null, whatsapp: !!o.whatsapp },
     });
     if (update)
       history.replaceState(
@@ -495,6 +495,10 @@ export class DetailPage extends AsyncPage implements OnInit {
     super();
     this.busy.set(true);
   }
+  private loadSequence = 0;
+  ngOnDestroy() {
+    ++this.loadSequence;
+  }
   ngOnInit() {
     this.route.params.subscribe(() => {
       this.selection.clear();
@@ -504,19 +508,25 @@ export class DetailPage extends AsyncPage implements OnInit {
       this.store.set(null);
       this.kind = this.route.snapshot.url[0]?.path || 'piezas';
       if (typeof window !== 'undefined') {
-        this.busy.set(false);
+        this.chosen.set(undefined);
         void this.load();
       }
     });
   }
   async load() {
-    await this.task(async () => {
+    const seq = ++this.loadSequence;
+    const finish = this.activity.begin();
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    try {
       const endpoint = (
         { piezas: 'parts', autos: 'donors', negocios: 'stores' } as any
       )[this.kind];
       const value = await this.client.request(
         `/${endpoint}/${this.route.snapshot.paramMap.get('id')}`,
       );
+      if (seq !== this.loadSequence) return;
       this.item.set(value);
       const label =
         this.kind === 'autos'
@@ -554,7 +564,12 @@ export class DetailPage extends AsyncPage implements OnInit {
         value.store?.id ?? this.store()?.id,
         this.chosen(),
       );
-    });
+    } catch (error) {
+      if (seq === this.loadSequence) this.error.set(errorText(error));
+    } finally {
+      if (seq === this.loadSequence) this.busy.set(false);
+      finish();
+    }
   }
   condition = conditionLabel;
   availability = availabilityLabel;

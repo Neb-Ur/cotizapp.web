@@ -2,7 +2,6 @@ import { PieceUsage } from './piece-usage';
 import { CustomerRatings } from './customer-ratings';
 import {StoreVerification} from './verification';
 import { PagePlaceholder } from './page-placeholder';
-import { TerritoryFields } from './territory-fields';
 import {
   conditionLabel,
   conditionConflict,
@@ -33,7 +32,6 @@ import { BusinessSubscription } from './business-subscription';
 import { AsyncPage } from './shared';
 import { InventorySelect } from './inventory-select';
 import { LoosePartsEditor } from './loose-parts-editor';
-import { BusinessLocationInput } from './business-location';
 import { remainingListings, UpcomingAction } from './seller-plans';
 import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../functions/src/automotive/seller-plans';
 
@@ -43,14 +41,12 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
   imports: [
     PieceUsage,
     CustomerRatings,
-    TerritoryFields,
     CommonModule,
     FormsModule,
     RouterLink,
     A11yModule,
     InventorySelect,
     LoosePartsEditor,
-    BusinessLocationInput,
     BusinessSubscription,
     UpcomingAction,
     StoreVerification, SellerStatistics,
@@ -775,15 +771,14 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
               #profileForm="ngForm"
             >
               <fieldset [disabled]="busy() || !canEdit()">
+                <p><strong>{{ profile.name }}</strong><br />
+                  {{ profile.address }} · {{ profile.city }}, {{ profile.commune }}, {{ profile.region }}<br />
+                  {{ profile.location ? 'GPS registrado' : 'Sin GPS registrado' }}
+                </p>
+                <p class="muted">Para cambiar el nombre, la dirección o el GPS del negocio,
+                  <a routerLink="/contacto">contacta a Trovio</a>.
+                </p>
                 <div class="form-grid">
-                  <label
-                    >Nombre del negocio<input
-                      name="businessName"
-                      required
-                      minlength="2"
-                      maxlength="160"
-                      [(ngModel)]="profile.name"
-                  /></label>
                   <label
                     >Tipo de negocio<select
                       name="businessType"
@@ -803,16 +798,6 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
                       placeholder="+56 9 1234 5678"
                       [(ngModel)]="profile.phone"
                   /></label>
-                  <territory-fields [profile]="true" [model]="profile" />
-                  <label
-                    >Dirección del negocio<input
-                      name="profileAddress"
-                      required
-                      minlength="5"
-                      maxlength="300"
-                      autocomplete="street-address"
-                      [(ngModel)]="profile.address"
-                  /></label>
                   <label class="span-2"
                     ><span
                       >Sitio web o perfil del negocio
@@ -824,7 +809,7 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
                       [(ngModel)]="profile.link"
                   /></label>
                 </div>
-                <p class="muted">Cambiar los datos del responsable, el nombre, el contacto o la ubicación requiere una nueva revisión. Mientras tanto las publicaciones estarán ocultas.</p>
+                <p class="muted">Si tu negocio está verificado, cambiar el tipo de negocio, el teléfono o los datos del responsable, o activar WhatsApp, requiere una nueva revisión. Las publicaciones pueden seguir visibles sin el sello.</p>
                 <div class="form-grid">
                   <label>Nombre del responsable<input name="responsibleName" required [(ngModel)]="profile.responsibleName"/></label>
                   <label>RUT del responsable<input name="responsibleRut" required [(ngModel)]="profile.responsibleRut"/></label>
@@ -835,7 +820,6 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
                 <label class="check"><input type="checkbox" name="pickup" [(ngModel)]="profile.pickup"/>Retiro presencial</label>
                 <label class="check"><input type="checkbox" name="delivery" [(ngModel)]="profile.delivery"/>Despacho a domicilio</label>
                 <label class="check"><input type="checkbox" name="shipping" [(ngModel)]="profile.shipping"/>Envíos a regiones</label>
-                <business-location-input [(location)]="profile.location" />
                 <label class="check"
                   ><input
                     type="checkbox"
@@ -848,7 +832,7 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
                     type="checkbox"
                     name="profilePublicAddress"
                     [(ngModel)]="profile.publicAddress"
-                  />Mostrar dirección y ubicación en la ficha pública</label
+                  />Mostrar dirección y GPS en la ficha pública. Ocultarlos conserva el registro privado.</label
                 >
                 <label
                   >Publicación del negocio<select
@@ -1816,10 +1800,11 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   resetProfile() {
     const store = this.data().store;
+    const pending = store.private.pendingIdentity ?? {};
     this.profile = {
       name: store.name,
-      type: store.type,
-      phone: store.phone,
+      type: pending.type ?? store.type,
+      phone: pending.phone ?? store.phone,
       region: store.region || '',
       city: store.city || '',
       commune: store.commune,
@@ -1827,13 +1812,12 @@ export class InventoryPage extends AsyncPage implements OnInit {
       location: store.private.location || store.profile.location || null,
       publicAddress: !!(store.profile.address || store.profile.location),
       link: store.profile.link || '',
-      whatsapp: !!store.profile.whatsapp,
+      whatsapp: pending.whatsapp ?? !!store.profile.whatsapp,
       status: store.status,
       revision: store.revision,
-      responsibleName:store.private.responsibleName,responsibleRut:store.private.responsibleRut,
+      responsibleName: pending.responsibleName ?? store.private.responsibleName,
+      responsibleRut: pending.responsibleRut ?? store.private.responsibleRut,
       description:store.profile.description,hours:store.profile.hours,social:store.profile.social,pickup:store.profile.pickup===true,delivery:store.profile.delivery,shipping:store.profile.shipping,
-      ...store.private.pendingIdentity,
-      ...(store.private.pendingIdentity?{publicAddress:store.private.pendingIdentity.publishLocation}:{}),
     };
   }
   openProfileEditor() {
@@ -2405,10 +2389,11 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   async saveProfile() {
     await this.task(async () => {
+      const { name, address, region, city, commune, location, ...editable } = this.profile;
       await this.client.request(
         '/inventory/profile',
         'PUT',
-        this.profile,
+        editable,
         true,
       );
       await this.refresh();

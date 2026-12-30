@@ -476,6 +476,7 @@ export class AutoService {
               auto_profile: {
                 ...p.auto_profile,
                 address: p.locations[0].address,
+                location: p.locations[0].location ?? null,
                 whatsapp: p.locations.length === 1 && !!p.locations[0].whatsapp,
               },
             }
@@ -518,8 +519,12 @@ export class AutoService {
           `('${plan.id}',${plan.photoLimit},${plan.featuredLimit},${plan.homepage},${plan.activeLimit})`,
       )
       .join(',');
-    const offers = `FROM (SELECT br.id,br.name,br.region,br.commune,br.city,br.address,br.phone,br.hours,
-           CASE WHEN br.whatsapp_enabled THEN br.whatsapp END AS whatsapp,o.stock,
+    const offers = `FROM (SELECT br.id,br.name,br.region,br.commune,br.city,
+           CASE WHEN br.slug='principal' THEN coalesce(s.auto_profile->>'address','') ELSE br.address END AS address,
+           CASE WHEN br.slug='principal' THEN s.auto_profile->'location' END AS location,
+           CASE WHEN br.slug='principal' THEN s.public_phone ELSE br.phone END AS phone,br.hours,
+           CASE WHEN br.slug='principal' THEN CASE WHEN s.auto_profile->>'whatsapp'='true' THEN s.public_phone END
+                WHEN br.whatsapp_enabled THEN br.whatsapp END AS whatsapp,o.stock,
            CASE o.price_mode WHEN 'inherit' THEN p.price WHEN 'fixed' THEN o.price_override_clp END AS price
            FROM findi.auto_part_offers o JOIN findi.auto_branches br ON br.id=o.branch_id
            WHERE o.part_id=p.id AND o.store_id=p.store_id AND o.state='publicado' AND o.stock>0
@@ -2189,16 +2194,21 @@ export class AutoService {
           s.auto_agreement_version === TERMS_VERSION,
         'Completa la verificación con Trovio.',
       );
-      const name = text(input.name ?? s.business_name, 160);
+      const name = s.business_name;
       const type = input.type ?? s.business_type;
-      const city = text(input.city ?? s.city ?? s.commune, 100);
-      const commune = text(input.commune ?? s.commune, 80);
-      const address = text(
-        input.address ?? s.auto_private.address ?? s.auto_profile.address,
-        300,
-      );
-      const location = businessLocation(
-        input.location === undefined ? s.auto_private.location : input.location,
+      const city = s.city ?? s.commune;
+      const commune = s.commune;
+      const region = s.region;
+      const address = s.auto_private.address ?? s.auto_profile.address ?? '';
+      const location = s.auto_private.location ?? s.auto_profile.location ?? null;
+      const point = input.location === undefined ? location : businessLocation(input.location);
+      requireFields(
+        Object.entries({ name, city, commune, region, address }).every(
+          ([key, value]) => input[key] === undefined || input[key] === value,
+        ) &&
+          point?.latitude === location?.latitude &&
+          point?.longitude === location?.longitude,
+        'Para cambiar el nombre, la dirección o el GPS del negocio, contacta a Trovio.',
       );
       const publishLocation =
         input.publicAddress === undefined
@@ -2209,11 +2219,6 @@ export class AutoService {
         name.length >= 2 && ['desarmaduria', 'repuestera', 'otros'].includes(type),
         'Completa el nombre y tipo de negocio.',
       );
-      requireFields(
-        city.length >= 2 && commune && address.length >= 5,
-        'Completa la ciudad, comuna y dirección del negocio.',
-      );
-      const region=await this.validateTerritory(commune, input.region, c);
       requireFields(requestedPhone, 'Indica el teléfono del negocio.');
       const profile = {
         ...s.auto_profile,
@@ -2234,19 +2239,30 @@ export class AutoService {
       if(responsibleRut!==s.auto_responsible_rut)requireFields(!await this.one("SELECT 1 FROM findi.stores WHERE auto_responsible_rut=$1 AND id<>$2",[responsibleRut,s.id],c),'RUT ya registrado.');
       for(const field of ['description','hours','social'])if(input[field]!==undefined)profile[field]=field==='social'?businessLink(input[field]):text(input[field],field==='hours'?200:800);
       for(const field of ['pickup','delivery','shipping'])if(typeof input[field]==='boolean')profile[field]=input[field];
-      const critical=name!==s.business_name||type!==s.business_type||city!==s.city||commune!==s.commune||requestedPhone!==s.public_phone||address!==s.auto_private.address||location?.latitude!==s.auto_private.location?.latitude||location?.longitude!==s.auto_private.location?.longitude||!!profile.whatsapp!==!!s.auto_profile.whatsapp||responsibleName!==s.auto_responsible_name||responsibleRut!==s.auto_responsible_rut;
+      const critical = type !== s.business_type || requestedPhone !== s.public_phone ||
+        (profile.whatsapp && !s.auto_profile.whatsapp) ||
+        responsibleName !== s.auto_responsible_name || responsibleRut !== s.auto_responsible_rut;
       const staged=!!(s.auto_verified_at||s.auto_private.pendingIdentity)&&critical;
       const proposal={name,type,city,commune,region,phone:requestedPhone,whatsapp:profile.whatsapp,address,location,publishLocation,responsibleName,responsibleRut};
       const changed=staged?JSON.stringify(Object.entries(proposal).sort())!==JSON.stringify(Object.entries(s.auto_private.pendingIdentity||{}).sort()):critical||!!s.auto_private.pendingIdentity;
       if(changed)await invalidate(c,s.id);
       if(staged){
-        profile.address=s.auto_profile.address;profile.location=s.auto_profile.location;profile.whatsapp=s.auto_profile.whatsapp;
-        privateData.address=s.auto_private.address;privateData.location=s.auto_private.location;
+        // Una revocación de consentimiento se aplica incluso durante la revisión.
+        profile.whatsapp = profile.whatsapp && !!s.auto_profile.whatsapp;
         privateData.pendingIdentity=proposal;
       }else delete privateData.pendingIdentity;
       await c.query(
-        'UPDATE findi.stores SET business_name=$2,business_type=$3,city=$4,commune=$5,public_phone=$6,auto_profile=$7,auto_private=$8,auto_status=$9,auto_revision=auto_revision+1,auto_responsible_name=$10,auto_responsible_rut=$11,auto_verified_at=CASE WHEN $12 THEN NULL ELSE auto_verified_at END WHERE id=$1',
-        [s.id,staged?s.business_name:name,staged?s.business_type:type,staged?s.city:city,staged?s.commune:commune,staged?s.public_phone:requestedPhone,profile,privateData,status,staged?s.auto_responsible_name:responsibleName,staged?s.auto_responsible_rut:responsibleRut,changed],
+        `UPDATE findi.stores SET business_type=$2,public_phone=$3,auto_profile=$4,
+           auto_private=$5,auto_status=$6,auto_revision=auto_revision+1,
+           auto_responsible_name=$7,auto_responsible_rut=$8,
+           auto_verified_at=CASE WHEN $9 THEN NULL ELSE auto_verified_at END
+         WHERE id=$1`,
+        [
+          s.id, staged ? s.business_type : type, staged ? s.public_phone : requestedPhone,
+          profile, privateData, status,
+          staged ? s.auto_responsible_name : responsibleName,
+          staged ? s.auto_responsible_rut : responsibleRut, changed,
+        ],
       );
       await this.audit(
         a,

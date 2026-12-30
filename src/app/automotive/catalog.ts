@@ -515,7 +515,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
     try {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries({
-        ...this.filters,
+        ...this.submitted,
         page: this.page,
         rotation: this.rotation,
       }))
@@ -525,7 +525,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
       const home =
         this.route.snapshot?.routeConfig?.path === '' &&
         this.page === 1 &&
-        !Object.values(this.filters).some(Boolean);
+        !Object.values(this.submitted).some(Boolean);
       const [, result, promoted] = await Promise.all([
         this.client.loadConfig(true),
         this.results('/catalog?' + query, home),
@@ -566,11 +566,12 @@ export class CatalogPage extends AsyncPage implements OnInit {
     }
   }
   search(page: number, paginating = false) {
+    const filters = paginating ? this.submitted : this.filters;
     void this.router.navigate(['/buscar'], {
       fragment: 'repuestos',
       queryParams: {
-        ...this.filters,
-        q: String(this.filters.q || '').trim(),
+        ...filters,
+        q: String(filters.q || '').trim(),
         page,
         rotation: paginating ? this.rotation : this.newRotation(),
       },

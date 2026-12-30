@@ -228,7 +228,7 @@ export class ProfileImages extends AsyncPage implements OnInit {
       }
       @if (!data.ready) {
         <p>
-          Completa la dirección comercial, la ubicación GPS y los datos del responsable para solicitar la revisión.
+          Para solicitar la revisión, completa los datos del responsable. Si falta la dirección comercial o el GPS, <a href="/contacto">contacta a Trovio</a>.
         </p>
       } @else if (
         !r ||

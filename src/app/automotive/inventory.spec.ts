@@ -146,7 +146,7 @@ it('collapses bulk-selected rows and allows selected rows to collapse without lo
   expect(row).toMatchObject({ selected: true, price: 30000 });
 });
 
-it('shows business information first and edits contact and location without obsolete fields or approval', () => {
+it('shows business information first and allows contact edits while protecting store identity', () => {
   page.closeEditor(false);
   page.tab = 'profile';
   fixture.detectChanges();
@@ -158,10 +158,10 @@ it('shows business information first and edits contact and location without obso
   page.openProfileEditor();
   fixture.detectChanges();
   expect(root.querySelector('input[name="profilePhone"]')).not.toBeNull();
-  expect(root.querySelector('select[name="profileCity"]')).not.toBeNull();
-  expect(root.querySelector('select[name="profileRegion"]')).not.toBeNull();
-  expect(root.querySelector('select[name="profileCommune"]')).not.toBeNull();
-  expect(root.querySelector('input[name="profileAddress"]')).not.toBeNull();
+  for (const name of ['profileCity','profileRegion','profileCommune','profileAddress','businessName'])
+    expect(root.querySelector(`[name="${name}"]`)).toBeNull();
+  expect(root.querySelector('business-location-input')).toBeNull();
+  expect(root.textContent).toContain('contacta a Trovio');
   for (const label of [
     'Horario',
     'Modalidad de retiro',
@@ -174,17 +174,19 @@ it('shows business information first and edits contact and location without obso
   expect(page.profile.phone).toBe('56912345678');
   expect(page.editingProfile).toBe(false);
 });
-it('sends captured GPS and its publication choice when saving an existing business', async () => {
+it('only sends the visibility preference when saving an existing business', async () => {
   page.openProfileEditor();
   const point = { latitude: -33.51, longitude: -70.75 };
   page.profile.location = point;
   page.profile.publicAddress = false;
   request.mockClear();
   await page.saveProfile();
+  for (const key of ['name','address','region','city','commune','location'])
+    expect(request.mock.calls[0][2]).not.toHaveProperty(key);
   expect(request).toHaveBeenCalledWith(
     '/inventory/profile',
     'PUT',
-    expect.objectContaining({ location: point, publicAddress: false }),
+    expect.objectContaining({ publicAddress: false }),
     true,
   );
 });

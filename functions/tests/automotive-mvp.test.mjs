@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql"]:[]),
           ]
         : []),
     ],
@@ -1470,13 +1470,13 @@ test("manual verification covers other businesses, expiry, refusal and identity 
  await photo(service,a,'logo',randomUUID(),data,'image/png');
  assert.equal((await service.store(storeId)).profile.gallery.length,10);
  const old=(await service.inventory(a)).store;
- await service.saveProfile(a,{...business({type:'otros',name:'Cambio solicitado'}),revision:old.revision});
+ await service.saveProfile(a,{...business({type:'repuestera'}),revision:old.revision});
  const next=(await service.inventory(a)).store;
  assert.equal(next.name,old.name);
- assert.equal(next.private.pendingIdentity.name,'Cambio solicitado');
+ assert.equal(next.private.pendingIdentity.type,'repuestera');
  assert.equal((await service.store(storeId)).verified,false);
  await approve(service,actors);
- assert.equal((await service.store(storeId)).name,'Cambio solicitado');
+ assert.equal((await service.store(storeId)).type,'repuestera');
 });
 test("self-service registration activates only verified email, protects personal data and cannot bypass admin blocks", async (t) => {
   const { service, actors, query } = await fixture(t);
@@ -1763,7 +1763,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -2078,9 +2078,9 @@ test("quantity, VIN, strict batch validation and cascading deletion preserve own
   assert.equal((await service.inventory(actors.vendor)).parts.length, 0);
 });
 
-test("owners update the full business profile and phone immediately while private addresses remain private", async (t) => {
+test("owners update editable business fields and phone immediately while private addresses remain private", async (t) => {
   const { service, actors, query } = await fixture(t);
-  const registered = await service.registerBusiness(actors.buyer, business());
+  const registered = await service.registerBusiness(actors.buyer, business({name:"Repuestos del Sur",commune:"Maipú",address:"Avenida de prueba 456"}));
   const before = (await service.inventory(actors.buyer)).store;
   const payload = {
     revision: before.revision,
@@ -2354,16 +2354,14 @@ test("business GPS coordinates persist privately, publish only with consent, and
     assert.doesNotMatch(body, /Calle local 123|-33[.]51012|-70[.]75098/, path);
     if (path.startsWith("/piezas/")) assert.match(body, /Usada/);
   }
-  await service.saveProfile(actors.buyer, {
-    ...input,
-    address: "Dirección manual 123",
-    revision: own.revision,
-    location: null,
-    publicAddress: true,
-  });
-  assert.equal((await service.store(created.storeId)).verified,false);
-  assert.equal((await reviews(service, actors.buyer)).ready, false);
-  await assert.rejects(requestReview(service, actors.buyer,{method:'video'}));
+  for (const change of [{name:"Otra tienda"},{address:"Otra calle 123"},{location:null},
+    {location:{latitude:-34,longitude:-71}},{region:"Maule"},{city:"Otra"},{commune:"Maipú"}]) {
+    await assert.rejects(service.saveProfile(actors.buyer, {
+      ...input, revision: own.revision, ...change,
+    }), /contacta a Trovio/);
+  }
+  assert.equal((await service.store(created.storeId)).verified,true);
+  assert.deepEqual((await service.inventory(actors.buyer)).store.private.location,rounded);
 });
 
 test("each business manages its own reusable catalog without changing existing inventory or the shared reference", async (t) => {
@@ -4895,8 +4893,9 @@ test("Territories: all Chilean communes, registration, profile, branches and pub
  const second={region:"Los Lagos",commune:"Puerto Montt",city:"Alerce"};
  const profile={...business(second),revision:saved.revision};
  await assert.rejects(service.saveProfile(actor,{...profile,region:first.region}),{code:"FIELDS_REQUIRED"});
- await service.saveProfile(actor,profile);
- await approve(service,actors);
+ await assert.rejects(service.saveProfile(actor,profile),{code:"FIELDS_REQUIRED"});
+ assert.deepEqual(location((await service.inventory(actor)).store),first);
+ await query("UPDATE findi.stores SET region=$2,commune=$3,city=$4 WHERE id=$1",[storeId,second.region,second.commune,second.city]);
  assert.deepEqual(location((await service.inventory(actor)).store),second);
  assert.deepEqual(location(await service.store(storeId)),second);
  assert.deepEqual(location((await service.part(part.id)).offers[0]),second);
@@ -5416,4 +5415,48 @@ test("Shared branches: growth plan, secondary creation and central restocking", 
   ]});
   assert.deepEqual((await service.part(p.id)).offers.map(o=>o.stock).sort(),[2,3,4]);
   assert.equal((await service.inventory(actors.vendor)).sellerPlan.activeCount,1);
+});
+
+test("Business hides GPS, address and WhatsApp immediately even during phone review",async t=>{
+  const {service,actors,query}=await fixture(t);
+  const a=actors.buyer;
+  service.branchManagementEnabled=false;
+  const {storeId}=await service.registerBusiness(a,business({publicAddress:true,whatsapp:true}));
+  await assert.rejects(service.saveProfile(a,{revision:(await service.inventory(a)).store.revision,name:'Otra',phone:business().phone}),/contacta a Trovio/);
+  await storePhotos(service,a);
+  await approve(service,actors);
+  const p=piece();
+  await service.saveParts(a,[p]);
+  await query("UPDATE findi.stores SET auto_private=auto_private || $2::jsonb WHERE id=$1",[storeId,{subscription:{planId:'business',paidUntil:'2099-01-01'}}]);
+  assert.deepEqual((await service.part(p.id)).offers[0].location,business().location);
+  const old=(await service.inventory(a)).store;
+  await service.saveProfile(a,{revision:old.revision,phone:'56987654321',publicAddress:false,whatsapp:false});
+  const own=(await service.inventory(a)).store;
+  assert.equal(own.private.pendingIdentity.phone,'56987654321');
+  assert.deepEqual(own.private.location,business().location);
+  for(const item of [await service.store(storeId),await service.part(p.id),await service.catalog({storeId})]){
+    assert.doesNotMatch(JSON.stringify(item),/Calle de prueba 123|-33[.]45|-70[.]66/);
+  }
+  assert.equal((await service.part(p.id)).offers[0].whatsapp,null);
+  assert.equal((await service.store(storeId)).profile.whatsapp,false);
+});
+
+test("pending privacy migration withdraws only explicitly revoked permissions",async t=>{
+  const {service,actors,query,db}=await fixture(t);
+  const {storeId}=await service.registerBusiness(actors.buyer,business({publicAddress:true,whatsapp:true}));
+  const sql=await readFile(new URL("../../sql/findi/047-pending-privacy.sql",import.meta.url),"utf8");
+  await query("UPDATE findi.stores SET auto_private=auto_private || $2::jsonb WHERE id=$1",
+    [storeId,{pendingIdentity:{publishLocation:false,whatsapp:true}}]);
+  await db.exec(sql);
+  const store=(await service.inventory(actors.buyer)).store;
+  assert.deepEqual(store.private.location,business().location);
+  assert.equal(store.profile.location,null);
+  assert.equal(store.profile.address,"");
+  assert.equal(store.profile.whatsapp,true);
+  await query("UPDATE findi.stores SET auto_private=auto_private || $2::jsonb WHERE id=$1",
+    [storeId,{pendingIdentity:{publishLocation:true,whatsapp:false}}]);
+  await db.exec(sql);
+  const after=(await service.inventory(actors.buyer)).store;
+  assert.equal(after.profile.whatsapp,false);
+  assert.equal(after.profile.location,null);
 });

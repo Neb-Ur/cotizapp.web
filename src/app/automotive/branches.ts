@@ -145,12 +145,16 @@ import { AutoClient } from './client';
                   }}
                 </summary>
                 <div class="row">
+                  @if (b.slug === 'principal') {
+                    <p>{{ b.name }} · {{ b.city }}, {{ b.commune }}.
+                      Para cambiar el nombre o la dirección, <a href="/contacto">contacta a Trovio</a>.
+                      Edita el teléfono y WhatsApp en el perfil del negocio.</p>
+                  } @else {
                   <label
                     >Nombre<input [(ngModel)]="b.name" [disabled]="!owner"
                   /></label>
                   <territory-fields [model]="b" />
                   <label>Dirección<input [(ngModel)]="b.address" /></label>
-                  <label>Horario<input [(ngModel)]="b.hours" /></label>
                   <label
                     >Teléfono<input
                       type="tel"
@@ -170,6 +174,8 @@ import { AutoClient } from './client';
                         [(ngModel)]="b.whatsapp"
                     /></label>
                   }
+                  }
+                  <label>Horario<input [(ngModel)]="b.hours" /></label>
                   @if (owner && !b.is_primary) {
                     <label
                       >Estado<select [(ngModel)]="b.status">

@@ -263,13 +263,21 @@ export async function branches(
         ).length >= plan.branchLimit
       )
         return problem('BRANCH_LIMIT', `Tu plan incluye ${plan.branchLimit} sucursales activas.`, 409);
+      if (branch?.slug === 'principal') {
+        requireFields(
+          ['name', 'address', 'city', 'commune', 'region'].every(
+            key => input[key] === undefined || input[key] === branch[key],
+          ),
+          'Para cambiar el nombre o la dirección del negocio, contacta a Trovio.',
+        );
+      }
       const value = { ...branch, ...input };
       const number = (v: any) => {
         const n = text(v, 30).replace(/^\+/, '');
         requireFields(/^[1-9]\d{7,14}$/.test(n));
         return n;
       };
-      const name = owner ? text(value.name, 100) : branch.name;
+      const name = owner && branch?.slug !== 'principal' ? text(value.name, 100) : branch.name;
       requireFields(
         name && text(value.commune, 80) && text(value.city, 100).length >= 2,
       );
@@ -277,7 +285,7 @@ export async function branches(
       const args = [
         store,
         name,
-        text(value.address, 200),
+        branch?.slug === 'principal' ? branch.address : text(value.address, 200),
         value.commune,
         text(value.city, 100),
         number(value.phone),

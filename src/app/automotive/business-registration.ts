@@ -152,7 +152,7 @@ import { BusinessLocationInput } from './business-location';
           /></label>
           <h2>3. Ubicación y privacidad</h2>
           <business-location-input [(location)]="value.location" />
-          <p class="muted">La dirección comercial y el punto GPS, si lo agregas, serán públicos. Usa solo datos del local. Declarar tu representación no otorga el sello de negocio verificado.</p>
+          <p class="muted">La dirección comercial y el punto GPS, si lo agregas, serán públicos. Después del registro, solo Trovio podrá cambiar el nombre, la dirección o el GPS. Usa solo datos del local. Declarar tu representación no otorga el sello de negocio verificado.</p>
           <label class="site-field"
             >Sitio web o perfil del negocio <small>Opcional</small
             ><input
