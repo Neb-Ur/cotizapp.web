@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql"]:[]),
           ]
         : []),
     ],
@@ -1763,7 +1763,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5489,4 +5489,14 @@ test("external catalog: import, search, update and pause",async t=>{
  await call({action:'store',...store,active:false});
  await assert.rejects(service.part(key));
  assert.equal((await service.catalog()).items.length,0);
+});
+
+test('external gallery keeps original order and ignores placeholders, logos and related products',async()=>{
+ const {extractProduct}=await import('../lib/automotive/external.js');
+ const page=new URL('https://shop.test/p/1');
+ const item=extractProduct(`<script type="application/ld+json">{"@type":"Product","image":[{"url":"/a.jpg"},"/b.png","http://shop.test/c.jpg"]}</script>
+ <div class="woocommerce-product-gallery__image"><a href="/a.jpg"></a><a href="/c.webp"></a></div>`,page);
+ assert.deepEqual(item.images,['https://shop.test/a.jpg','https://shop.test/b.png','https://shop.test/c.webp']);
+ assert.deepEqual(extractProduct('<meta property="og:image" content="/logo.png"><div class="pgal-main"><img src="/placeholder.svg"></div><img src="/other.png">',page).images,[]);
+ assert.deepEqual(extractProduct('<meta property="og:image" content="/product.jpg">',page).images,['https://shop.test/product.jpg']);
 });

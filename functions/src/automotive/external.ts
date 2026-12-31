@@ -1,3 +1,4 @@
+import { prepareProductImage } from '../services/image-storage.service.js';
 import { lookup } from 'node:dns/promises';
 import { get } from 'node:https';
 import ipaddr from 'ipaddr.js';
@@ -26,13 +27,13 @@ function url(input: unknown, origin?: string) {
 }
 
 // Pin the validated public address for the TLS request. Do not follow redirects.
-async function html(u: URL) {
+async function readSource(u: URL, image = false) {
   const { address } = await lookup(u.hostname, { family: 4 });
   requireFields(
     ipaddr.parse(address).range() === 'unicast',
     'Dirección no permitida.',
   );
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<{ data: Buffer; type: string }>((resolve, reject) => {
     const req = get(
       u,
       {
@@ -41,7 +42,9 @@ async function html(u: URL) {
         lookup: (_host, _opts, cb) => cb(null, address, 4),
         signal: AbortSignal.timeout(8500),
         headers: {
-          Accept: 'text/html',
+          Accept: image
+            ? 'image/webp,image/jpeg,image/png,image/avif'
+            : 'text/html',
           'User-Agent': 'Trovio/1.0 (+https://trovio.cl)',
         },
       },
@@ -49,7 +52,9 @@ async function html(u: URL) {
         res.on('error', reject);
         if (
           res.statusCode !== 200 ||
-          !res.headers['content-type']?.startsWith('text/html')
+          !res.headers['content-type']?.startsWith(
+            image ? 'image/' : 'text/html',
+          )
         ) {
           res.destroy();
           reject(Error());
@@ -59,17 +64,22 @@ async function html(u: URL) {
         let bytes = 0;
         res.on('data', (chunk: Buffer) => {
           bytes += chunk.length;
-          if (bytes > 2000000) res.destroy(Error());
+          if (bytes > (image ? 8388608 : 2000000)) res.destroy(Error());
           else chunks.push(chunk);
         });
-        res.on('end', () => resolve(Buffer.concat(chunks).toString()));
+        res.on('end', () =>
+          resolve({
+            data: Buffer.concat(chunks),
+            type: res.headers['content-type']!.split(';')[0].trim(),
+          }),
+        );
       },
     );
     req.on('error', reject);
   });
 }
 
-export function extractProduct(body: string) {
+export function extractProduct(body: string, base?: URL) {
   const $ = load(body);
   const meta = (key: string) =>
     $('meta[property="' + key + '"]')
@@ -87,10 +97,40 @@ export function extractProduct(body: string) {
       continue;
     }
   }
+  const gallery = [
+    ...[product?.image]
+      .flat()
+      .map((img) =>
+        typeof img === 'string' ? img : (img?.contentUrl ?? img?.url),
+      ),
+    ...$('.woocommerce-product-gallery__image a')
+      .map((_, el) => $(el).attr('href'))
+      .get(),
+    ...$('.pgal-main img, [itemprop="image"] img, img[itemprop="image"]')
+      .map((_, el) => $(el).attr('data-src') || $(el).attr('src'))
+      .get(),
+  ];
+  const images = new Set<string>();
+  for (const raw of gallery.some(Boolean) ? gallery : [meta('og:image')]) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    try {
+      const candidate = url(new URL(raw, base).href);
+      if (
+        !/placeholder|no[-_]?image|sin[-_]?foto|(?:^|[/_-])logos?(?:[/_.-]|$)|[.]svg$/i.test(
+          candidate.pathname,
+        )
+      )
+        images.add(candidate.href);
+    } catch {
+      continue;
+    }
+    if (images.size >= 6) break;
+  }
   const offer = [product?.offers].flat()[0];
   const currency = offer?.priceCurrency ?? meta('product:price:currency');
   const price = Number(offer?.price ?? meta('product:price:amount'));
   return {
+    images: [...images],
     name: text(
       product?.name ||
         meta('og:title') ||
@@ -119,8 +159,11 @@ export function externalPart(p: any) {
     price: p.price,
     condition: p.condition,
     partNumber: p.part_number,
-    details: p.details,
-    media: [],
+    details: { description: p.details.description },
+    media: (p.details.photos ?? []).map((id: string) => {
+      const url = '/api/auto/external-photos/' + id;
+      return { id, url, thumbnail_url: url + '/thumb', thumb: url + '/thumb' };
+    }),
     offers: [],
     donor: null,
     confirmedAt: p.updated_at,
@@ -133,6 +176,58 @@ export function externalPart(p: any) {
     sponsored: false,
   };
 }
+async function syncPhotos(service: AutoService, a: Actor, partId: string) {
+  const p = await service.one(
+    'SELECT p.url,s.origin FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE p.id=$1',
+    [id(partId)],
+  );
+  requireFields(p, 'Producto desconocido.');
+  const u = url(p.url, p.origin);
+  const { images } = extractProduct((await readSource(u)).data.toString(), u);
+  const photos: { src: string; main: Buffer; thumbnail: Buffer }[] = [];
+  const deadline = Date.now() + 28000;
+  for (const src of images) {
+    if (Date.now() > deadline) break;
+    try {
+      const { data, type } = await readSource(url(src), true);
+      const image = await prepareProductImage(data, type);
+      if (image.width >= 100 && image.height >= 100)
+        photos.push({ src, ...image });
+    } catch {
+      continue;
+    }
+  }
+  // Keep the previous gallery if the shop is unavailable or serves an incomplete response.
+  if (!photos.length) return { count: 0 };
+  return service.tx(async (c) => {
+    const current = await service.one(
+      'SELECT details FROM findi.external_parts WHERE id=$1 FOR UPDATE',
+      [partId],
+      c,
+    );
+    if (photos.length < images.length && current.details.photos?.length)
+      return { count: 0 };
+    await c.query('DELETE FROM findi.external_photos WHERE part_id=$1', [
+      partId,
+    ]);
+    const ids: string[] = [];
+    for (const photo of photos) {
+      const row = await service.one(
+        'INSERT INTO findi.external_photos(part_id,source_url,content,thumbnail) VALUES($1,$2,$3,$4) RETURNING id',
+        [partId, photo.src, photo.main, photo.thumbnail],
+        c,
+      );
+      ids.push(row.id);
+    }
+    await c.query(
+      'UPDATE findi.external_parts SET details=details || $2::jsonb WHERE id=$1',
+      [partId, JSON.stringify({ photos: ids })],
+    );
+    await service.audit(a, 'external_photos', partId, String(ids.length), c);
+    return { count: ids.length };
+  });
+}
+
 export async function external(service: AutoService, a: Actor, b: any) {
   if (!a.admin)
     problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
@@ -149,6 +244,16 @@ export async function external(service: AutoService, a: Actor, b: any) {
         [id(b.storeId), Math.max(0, parseInt(b.offset) || 0)],
       )
     ).rows;
+  if (b.action === 'photos') {
+    try {
+      return await syncPhotos(service, a, b.id);
+    } catch {
+      throw problem(
+        'PHOTO_READ_FAILED',
+        'No se pudieron actualizar las fotos de la ficha.',
+      );
+    }
+  }
   if (b.action === 'preview') {
     const s = await service.one(
       'SELECT origin FROM findi.external_stores WHERE id=$1',
@@ -157,7 +262,10 @@ export async function external(service: AutoService, a: Actor, b: any) {
     requireFields(s);
     const u = url(b.url, s.origin);
     try {
-      return { ...extractProduct(await html(u)), url: u.href };
+      return {
+        ...extractProduct((await readSource(u)).data.toString(), u),
+        url: u.href,
+      };
     } catch {
       throw problem(
         'READ_FAILED',
@@ -215,6 +323,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
     );
     requireFields(s, 'Selecciona una tienda.');
     const seen = new Set<string>();
+    const ids: string[] = [];
     for (const [i, r] of b.rows.entries()) {
       const msg = 'Fila ' + (i + 1) + ': ';
       let link: string;
@@ -245,10 +354,10 @@ export async function external(service: AutoService, a: Actor, b: any) {
           [...CONDITIONS, 'sin_informar'].includes(condition),
         msg + 'revisa nombre, precio CLP, año y condición.',
       );
-      await c.query(
-        `INSERT INTO findi.external_parts(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details)
+      const saved = await service.one(
+        `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
- ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=excluded.details,updated_at=now()`,
+ ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,updated_at=now() RETURNING id`,
         [
           s.id,
           link,
@@ -261,9 +370,11 @@ export async function external(service: AutoService, a: Actor, b: any) {
           year || null,
           { description: text(r.description, 1200) },
         ],
+        c,
       );
+      ids.push(saved.id);
     }
     await service.audit(a, 'external_import', s.id, String(seen.size), c);
-    return { count: seen.size };
+    return { count: seen.size, ids };
   });
 }

@@ -216,6 +216,10 @@ import { AutoClient, ClientError, errorText } from './client';
             }
           }
           <p class="muted">
+            Al guardar, Trovio buscará hasta seis fotos por ficha. Mantén esta
+            pestaña abierta hasta finalizar la carga.
+          </p>
+          <p class="muted">
             Las URL existentes se actualizan con los datos enviados, incluidos
             los campos vacíos. Las fichas nuevas se publican si la tienda está
             activa.
@@ -238,6 +242,20 @@ import { AutoClient, ClientError, errorText } from './client';
           <h2>Productos de {{ shop.name }}</h2>
           @for (p of products.slice(0, 50); track p.id) {
             <div class="line row">
+              @if (p.active && shop.active && p.details.photos?.length) {
+                <img
+                  width="68"
+                  height="68"
+                  loading="lazy"
+                  style="object-fit:contain"
+                  [src]="
+                    '/api/auto/external-photos/' +
+                    p.details.photos[0] +
+                    '/thumb'
+                  "
+                  [alt]="p.name"
+                />
+              }
               <div>
                 <strong>{{ p.name }}</strong> · {{ p.price || 'Sin precio'
                 }}<br />
@@ -249,6 +267,13 @@ import { AutoClient, ClientError, errorText } from './client';
                   >Ficha original ↗</a
                 >
               </div>
+              <button class="button secondary" (click)="photos(p)">
+                {{
+                  p.details.photos?.length
+                    ? 'Actualizar fotos (' + p.details.photos.length + ')'
+                    : 'Buscar fotos'
+                }}
+              </button>
               <button class="button secondary" (click)="edit(p)">Editar</button>
               <button class="button secondary" (click)="toggle(p)">
                 {{ p.active ? 'Ocultar' : 'Mostrar' }}
@@ -352,7 +377,11 @@ export class ExternalAdmin {
         storeId: this.shop.id,
         url: this.draft.url,
       });
-      this.message.set('Revisa los datos extraídos antes de guardar.');
+      this.message.set(
+        'Fotos detectadas: ' +
+          this.draft.images.length +
+          '. Revisa los datos antes de guardar.',
+      );
     });
   }
   edit(p: any) {
@@ -415,14 +444,54 @@ export class ExternalAdmin {
       }
     });
   }
+  photos(product: { id: string }) {
+    this.run(async () => {
+      const result = await this.api('photos', { id: product.id });
+      await this.inventory(this.offset);
+      this.message.set(
+        result.count
+          ? 'Fotos guardadas: ' + result.count
+          : 'No se encontraron fotos utilizables. Se conservaron las anteriores.',
+      );
+    });
+  }
   publish() {
     this.run(async () => {
       const result = await this.api('import', {
         storeId: this.shop.id,
         rows: this.bulk ? this.rows : [this.draft],
       });
+      let photos = 0,
+        missing = 0;
+      for (const [index, id] of result.ids.entries()) {
+        this.message.set(
+          'Productos guardados. Buscando fotos de la ficha ' +
+            (index + 1) +
+            ' de ' +
+            result.count +
+            '…',
+        );
+        try {
+          const response = await this.api('photos', { id });
+          photos += response.count;
+          if (!response.count) missing++;
+        } catch {
+          missing++;
+        }
+      }
       await this.refresh(this.shop.id);
-      this.message.set('Productos guardados: ' + result.count);
+      this.message.set(
+        'Productos guardados: ' +
+          result.count +
+          '. Fotos importadas: ' +
+          photos +
+          '.' +
+          (missing
+            ? ' Fichas sin fotos nuevas: ' +
+              missing +
+              '. Puedes volver a buscarlas desde la lista.'
+            : ''),
+      );
     });
   }
 }
