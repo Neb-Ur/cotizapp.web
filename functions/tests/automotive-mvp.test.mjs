@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql"]:[]),
           ]
         : []),
     ],
@@ -1763,7 +1763,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5464,4 +5464,29 @@ test("pending privacy migration withdraws only explicitly revoked permissions",a
   const after=(await service.inventory(actors.buyer)).store;
   assert.equal(after.profile.whatsapp,false);
   assert.equal(after.profile.location,null);
+});
+
+test("external catalog: import, search, update and pause",async t=>{
+ const {external,extractProduct}=await import('../lib/automotive/external.js');
+ const {service,actors}=await fixture(t);
+ const call=b=>external(service,actors.admin,b);
+ await assert.rejects(external(service,actors.vendor,{action:'list'}));
+ const store=await call({action:'store',name:'Local',origin:'https://local.test',active:true});
+ const data=extractProduct('<script type="application/ld+json">{"@type":"Product","name":"Farol","offers":{"priceCurrency":"CLP","price":3000}}</script>');
+ assert.equal(data.price,3000);
+ const row={...data,url:'https://local.test/1',make:'Toyota',year:2015};
+ const save=rows=>call({action:'import',storeId:store.id,rows});
+ await assert.rejects(save([row,{...row,url:'https://other.test/2'}]));
+ assert.equal((await service.catalog({source:'external'})).items.length,0);
+ await save([row,{...row,url:'https://local.test/2',price:5000}]);
+ const result=await service.catalog({q:'foco',year:2015,maxPrice:4000});
+ assert.equal(result.items.length,1);
+ const key=result.items[0].id;
+ assert.equal((await service.part(key)).externalUrl,row.url);
+ await save([{...row,price:8000}]);
+ assert.deepEqual((await service.catalog({sort:'price'})).items.map(x=>x.price),[5000,8000]);
+ assert.equal((await service.catalog({source:'trovio'})).items.length,0);
+ await call({action:'store',...store,active:false});
+ await assert.rejects(service.part(key));
+ assert.equal((await service.catalog()).items.length,0);
 });

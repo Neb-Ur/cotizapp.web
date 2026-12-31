@@ -84,6 +84,9 @@ import { AsyncPage, PartCard } from './shared';
                   <option value="para_reparar">Para reparar o repuestos</option>
                 </select></label
               >
+              <label>Origen<select name="source" [(ngModel)]="filters.source">
+                <option value="">Todos</option><option value="trovio">Trovio</option><option value="external">Tienda externa</option>
+              </select></label>
               <territory-fields [model]="filters" [filter]="true" />
               <label
                 >Precio mínimo CLP<input
@@ -446,7 +449,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
   advanced() {
     return [
       'year',
-      'condition',
+      'source', 'condition',
       'region',
       'city',
       'commune',
@@ -475,7 +478,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
         'make',
         'model',
         'year',
-        'condition',
+        'source', 'condition',
         'region',
         'city',
         'commune',
@@ -489,13 +492,13 @@ export class CatalogPage extends AsyncPage implements OnInit {
       this.filters.q = String(this.filters.q).trim();
       this.submitted = { ...this.filters };
       const labels: Record<string, string> = {
-        q: 'Pieza', make: 'Marca', model: 'Modelo', year: 'Año', condition: 'Condición',
+        q: 'Pieza', make: 'Marca', model: 'Modelo', year: 'Año', source: 'Origen', condition: 'Condición',
         region: 'Región', city: 'Ciudad', commune: 'Comuna', minPrice: 'Desde $', maxPrice: 'Hasta $',
         storeId: 'Negocio seleccionado', donorId: 'Auto seleccionado',
       };
       this.applied = Object.entries(labels).filter(([key]) => this.submitted[key])
         .map(([key, label]) => ({ key, label: key.endsWith('Id') ? label :
-          label + ' ' + String(this.submitted[key]).replaceAll('_', ' ') }));
+          label + ' ' + (key==='source' ? (this.submitted[key]==='external'?'Tienda externa':'Trovio') : String(this.submitted[key]).replaceAll('_', ' ')) }));
       this.page = Number(params['page']) || 1;
       if (typeof window !== 'undefined') {
         this.rotation =

@@ -1,6 +1,7 @@
 export const conditionLabel = (value: string): string =>
   (
     ({
+      sin_informar: 'Sin informar',
       buen_estado: 'Buen estado',
       con_detalles: 'Con detalles',
       para_reparar: 'Para reparar o repuestos',

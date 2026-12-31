@@ -135,7 +135,7 @@ import { A11yModule } from '@angular/cdk/a11y';
             <span class="piece-condition">{{
               condition(value.condition)
             }}</span>
-            @if (value.condition !== 'nuevo') {
+            @if (!value.externalUrl && value.condition !== 'nuevo') {
               <span class="pill">{{ value.details.usage || 'Uso sin informar' }}</span>
             }
             @if (value.donorPhoto) { <p class="muted">Foto del auto de origen</p> }
@@ -151,6 +151,13 @@ import { A11yModule } from '@angular/cdk/a11y';
                   : 'Consultar precio'
               }}
             </p>
+            @if(value.externalUrl) {
+              <div class="info-block">
+                <span class="pill">Tienda externa</span>
+                <p>Precio registrado el {{value.confirmedAt | date:'dd/MM/yyyy'}}. Confirma precio y disponibilidad en {{value.store.name}}.</p>
+                <a class="button" [href]="value.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{value.store.name}} ↗</a>
+              </div>
+            } @else {
             <div class="product-facts">
               <span
                 ><img
@@ -172,6 +179,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                 {{ value.confirmedAt | date: 'dd/MM/yyyy' }}</span
               >
             </div>
+            }
             @if (value.partNumber) {
               <p class="product-reference">
                 <img
@@ -212,7 +220,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                 </p>
               </div>
             }
-            @if (!value.donor) {
+            @if (!value.donor && (!value.externalUrl || value.vehicle?.make || value.vehicle?.model || value.vehicle?.year)) {
             <div class="info-block vehicle-reference">
               <img src="/assets/icons/car.svg" alt="" class="contact-icon" />
               <strong>Vehículo de referencia</strong>
@@ -542,10 +550,10 @@ export class DetailPage extends AsyncPage implements OnInit {
           ? `Negocio de repuestos en ${value.commune}, ${value.city}, ${value.region}.`
           : `${label}. Confirma condición, disponibilidad y aplicación con el negocio.`,
       );
-      if (value.demo || value.store?.demo) {
+      if (value.externalUrl || value.demo || value.store?.demo) {
         this.meta.updateTag({ name: 'robots', content: 'noindex,follow' });
       }
-      this.store.set(this.kind === 'negocios' ? value : value.store);
+      this.store.set(value.externalUrl ? null : this.kind === 'negocios' ? value : value.store);
       this.chosen.set(undefined);
       if (this.kind === 'piezas' && value.offers?.length) {
         const o =
@@ -558,7 +566,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         if (o) this.choose(o, false);
         else this.store.set(null);
       }
-      this.client.event(
+      if(!value.externalUrl) this.client.event(
         'view',
         value.id,
         value.store?.id ?? this.store()?.id,

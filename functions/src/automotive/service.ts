@@ -1,3 +1,4 @@
+import {externalFrom,externalPart} from './external.js';
 import { prepareProductImage } from '../services/image-storage.service.js';
 import { supportTopics } from './support-topics.js';
 import { rankSearch } from './search-ranking.js';
@@ -427,6 +428,7 @@ export class AutoService {
   }
   async publicPart(p: any, c: Connection = this.pool) {
     return {
+      sourceType: 'trovio',
       id: p.id,
       name: p.name,
       system: p.system,
@@ -566,7 +568,7 @@ export class AutoService {
       ? await this.vehicleModelAliases(q.make, q.model)
       : [];
     const params: any[] = [];
-    let sql = ' AND loc.locations IS NOT NULL';
+    let sql = '';
     const filters: string[] = [];
     const local = (expr: string, val: any) => {
       params.push(val);
@@ -631,9 +633,20 @@ export class AutoService {
     const showcase = q.showcase === '1';
     if (showcase)
       sql += " AND b.homepage AND p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)";
-    const conditions = sql;
+    const externalOnly = q.source === 'external';
+    const includeExternal = !showcase && q.source !== 'trovio' && !q.donorId && !q.storeId && !q.region && !q.city && !q.commune;
+    const conditions = ' AND loc.locations IS NOT NULL' + sql + (externalOnly ? ' AND false' : '');
     const filter = filters.join(' AND ') || 'true';
+    // Use the same search predicates for external products, without claiming branch stock.
+    const externalQuery = (projection:string) => includeExternal
+      ? ` UNION ALL SELECT ${projection} FROM findi.external_parts p
+        JOIN findi.external_stores s ON s.id=p.store_id
+        CROSS JOIN (SELECT NULL::text engine) d
+        WHERE p.active AND s.active ${externalConditions}
+        AND (${filter.replaceAll('x.price','p.price')})` : '';
+    const externalConditions = sql;
     sql = this.partSelect(false, filter) + conditions;
+    let selected: string[] = [];
     const offset = showcase ? 0 : (page - 1) * 24;
     let sponsored = new Set<string>();
     let more = false;
@@ -649,8 +662,12 @@ export class AutoService {
         : q.rotation
           ? now + '-' + randomUUID()
           : String(Math.floor(now / 3600000) * 3600000) + '-0';
-    if (!ranked)
-      sql += ` ORDER BY loc.price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,p.id`;
+    if (!ranked) {
+      const prices = this.partSelect(false,filter,'p.id,loc.price') + conditions + externalQuery('p.id,p.price');
+      const ordered = await this.pool.query(`SELECT id FROM (${prices}) prices ORDER BY price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,id LIMIT 25 OFFSET ${offset}`,params);
+      more = ordered.rows.length>24;
+      selected = ordered.rows.slice(0,24).map(r=>r.id);
+    }
     else {
       const baseCount = params.length;
       const bind = (value: unknown) => {
@@ -679,7 +696,8 @@ export class AutoService {
           `p.id,p.store_id,b.plan_id plan,
         (CASE WHEN ${this.approved()} THEN 0 ELSE 3 END + CASE WHEN ${exact} THEN 0 WHEN ${direct} THEN 1 ELSE 2 END) tier,
         (p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)) promoted`,
-        ) + conditions;
+        ) + conditions + externalQuery(`p.id,p.store_id::text,'external' AS plan,
+            CASE WHEN ${exact} THEN 3 WHEN ${direct} THEN 4 ELSE 5 END AS tier,false AS promoted`);
       const day = bind(new Date(Number(rotation.split('-')[0])));
       const limit = offset + 25;
       // Only transfer narrow candidates. Load offers and photos for the final page.
@@ -698,8 +716,7 @@ export class AutoService {
       more = result.ids.length > offset + 24;
       sponsored = result.sponsored;
       params.length = baseCount;
-      const ids = bind(result.ids.slice(offset, offset + 24));
-      sql += ` AND p.id=ANY(${ids}::uuid[]) ORDER BY array_position(${ids}::uuid[],p.id)`;
+      selected = result.ids.slice(offset,offset+24);
     }
     if (q.showcase === '1') {
       const rows = (await this.pool.query(sql + ' LIMIT 4', params)).rows;
@@ -718,24 +735,23 @@ export class AutoService {
         hasMore: false,
       };
     }
-    if (!ranked) {
-      params.push(offset);
-      sql += ` LIMIT 25 OFFSET $${params.length}`;
+    params.push(selected);
+    const rows = (await this.pool.query(sql + ` AND p.id=ANY($${params.length}::uuid[])`, params)).rows;
+    const byId = new Map<string,any>();
+    for(const p of rows) {
+      const item=await this.publicPart(p);
+      byId.set(p.id,{...item,store:{...item.store,id:p.business_id},
+        sponsored:!!p.promoted && sponsored.has(p.id),
+        match:q.year||q.make||q.model?'referencia':null});
     }
-    const rows = (await this.pool.query(sql, params)).rows;
-    const parts = await Promise.all(
-      rows.slice(0, 24).map((p) =>
-        this.publicPart({ ...p, id: p.id }, this.pool).then((x) => ({
-          ...x,
-          store: { ...x.store, id: p.business_id },
-          sponsored: !!p.promoted && sponsored.has(p.id),
-          match: q.year || q.make || q.model ? 'referencia' : null,
-        })),
-      ),
-    );
+    if(includeExternal && rows.length<selected.length){
+      const offers=await this.pool.query('SELECT p.*,s.name shop'+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
+      for(const p of offers.rows) byId.set(p.id,externalPart(p));
+    }
+    const parts = selected.map(key=>byId.get(key)).filter(Boolean);
     // Only attach cars from offers that survived every filter on this page.
     const linked = [...new Set<string>(parts.flatMap(p => p.donor ? [p.donor.id] : []))];
-    const { donors, moreCars } = q.donorId
+    const { donors, moreCars } = q.donorId || externalOnly
       ? { donors: [], moreCars: false }
       : await this.donorPage(q, modelAliases, linked, offset);
     if (measure && parts.length) {
@@ -745,7 +761,7 @@ export class AutoService {
           pos: offset + i + 1,
           ad: Number(p.sponsored),
         }))
-        .filter((_, i) => parts[i].store.id !== measure.exclude);
+        .filter((_, i) => parts[i].sourceType==='trovio' && parts[i].store.id !== measure.exclude);
       if (records.length)
         await this.pool
           .query(
@@ -831,6 +847,10 @@ export class AutoService {
   }
   async part(partId: string) {
     const p = await this.one(this.partSelect() + ' AND p.id=$1', [id(partId)]);
+    if (!p) {
+      const offer=await this.one('SELECT p.*,s.name shop'+externalFrom+' AND p.id=$1',[partId]);
+      if(offer)return externalPart(offer);
+    }
     if (!p) problem('PART_NOT_FOUND', 'La pieza no está publicada.', 404);
     const result = await this.publicPart(p);
     result.store.id = p.business_id;

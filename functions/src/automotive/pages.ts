@@ -126,6 +126,13 @@ export function publicPages(service: AutoService) {
       if (match) {
         if (match[1] === 'piezas') {
           const p = await service.part(match[2]);
+          if ('externalUrl' in p) {
+            noindex = true;
+            title = p.name;
+            canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
+            description = `${p.name}. Confirma precio y disponibilidad en ${p.store.name}.`;
+            body = `<h1>${escape(p.name)}</h1><p>${escape(description)}</p><a rel="nofollow noreferrer" href="${escape(p.externalUrl)}">Ver en ${escape(p.store.name)}</a>`;
+          } else {
           noindex = p.store.demo || placeholderLabel(p.store.name) || placeholderLabel(p.name);
           title = p.name;
           canonicalPath = `/piezas/${p.id}/${slug(p.name)}`;
@@ -158,6 +165,7 @@ export function publicPages(service: AutoService) {
                   : {}),
               };
         }
+          }
         if (match[1] === 'autos') {
           const d = await service.donor(match[2]);
           noindex = d.store.demo || placeholderLabel(d.store.name);

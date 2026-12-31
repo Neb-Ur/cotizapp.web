@@ -1,3 +1,4 @@
+import {external} from './external.js';
 import { changeRating, ratings, submitRating } from './customer-reviews.js';
 import { accountMail } from './account-mail.js';
 import { photo, reviews, requestReview, decide } from './verification.js';
@@ -223,6 +224,7 @@ export function createAutoApp(
   router.use(limited('general', 1200));
   router.get('/ratings',run(req=>ratings(service,'public',req.query)));
   router.get('/ratings/mine',auth(),run((req,res)=>ratings(service,'mine',req.query,actor(res))));
+  router.post('/admin/external',auth(),admin,limited('external-admin',100),run((req,res)=>external(service,actor(res),req.body??{})));
   router.get('/inventory/ratings',auth(),run((req,res)=>ratings(service,'seller',req.query,actor(res))));
   router.get('/admin/ratings',auth(),admin,run((req,res)=>ratings(service,'admin',req.query,actor(res))));
   router.post('/ratings',auth(),limited('rating',12),run((req,res)=>submitRating(service,actor(res),req.body??{})));

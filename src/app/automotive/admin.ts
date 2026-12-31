@@ -1,3 +1,4 @@
+import {ExternalAdmin} from './external-admin';
 import { CustomerRatings } from './customer-ratings';
 import { FormsModule } from '@angular/forms';
 import { states as verificationStates, methods } from './verification';
@@ -14,7 +15,7 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
+  imports: [ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <div class="section-heading">
@@ -34,7 +35,7 @@ type Month = { key: string; label: string; amount: number; count: number };
         }
       </div>
       <button
-        *ngIf="tab !== 'verification'"
+        *ngIf="tab !== 'verification' && tab !== 'external'"
         class="button secondary"
         [disabled]="busy()"
         (click)="load()"
@@ -86,7 +87,9 @@ type Month = { key: string; label: string; amount: number; count: number };
             · {{ d.submissionAlerts }} avisos de envío por confirmar
           }
         </button>
+        <button [class.active]="tab==='external'" (click)="tab='external'">Tiendas externas</button>
       </nav>
+      @if(tab==='external'){<external-admin />}
       @if (tab === 'verification') {
         <review-panel [search]="reviewCode" (updated)="load()" />
       }
@@ -843,6 +846,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   data = signal<any>(null);
   tab = 'dashboard';
   titles: Record<string, string> = {
+    external: 'Tiendas externas',
     dashboard: 'Resumen general',
     stores: 'Directorio de negocios',
     traffic: 'Visitas al sitio',

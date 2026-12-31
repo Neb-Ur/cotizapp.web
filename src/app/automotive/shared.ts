@@ -62,7 +62,9 @@ import { errorText, slug } from './client';
         @if (compact && !part.donor && part.details?.usage) { · {{part.details.usage}} }
       </p>
       @if (compact) {
-        @if (part.donor; as car) {
+        @if (part.externalUrl) {
+          <a class="part-origin" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en tienda ↗</a>
+        } @else if (part.donor; as car) {
           <a class="part-origin" [routerLink]="['/autos', car.id, slug(car.make + ' ' + car.model + ' ' + car.year)]">
             Auto en desarme →
           </a>
@@ -84,14 +86,16 @@ import { errorText, slug } from './client';
         }}
       </div>
       <p class="availability">
-        {{ availability(part.availability) }}
+        {{ part.externalUrl ? 'Tienda externa' : availability(part.availability) }}
       </p>
       @if(!compact && part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
       @if (compact && part.store) {
         <div class="seller-line">@if (part.store.logo) {<img [src]="part.store.logo" alt="" loading="lazy" />}<span>{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</span></div>
       }
 
-      @if (!compact) {
+      @if (!compact && part.externalUrl) {
+        <a class="store-link" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{part.store.name}} ↗</a>
+      } @else if (!compact) {
         <a
           class="store-link"
           [routerLink]="['/negocios', part.store.id, slug(part.store.name)]"
