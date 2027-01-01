@@ -5576,4 +5576,7 @@ test('catalog filters combine multiple models, year ranges, store locations and 
  for(const exclude of [{year:2023},{model:'Yari'},{city:'Rancagua'},{condition:'nuevo'}])assert.equal((await service.catalog({...q,...exclude})).total,0);
  assert.equal((await service.catalog({...q,year:2020,condition:''})).total,2);
  await assert.rejects(save({...row,years:'2023-2014'}));
+ await service.pool.query("UPDATE findi.external_parts SET vehicle_make='Toyota, Ford',vehicle_model='Yaris, Escape',details=details || $1::jsonb WHERE url=$2",[JSON.stringify({modelsByMake:{toyota:'Yaris',ford:'Escape'}}),row.url]);
+ assert.equal((await service.catalog({...q,model:'Escape'})).total,0);
+ assert.equal((await service.catalog({...q,model:'Escape',make:'Ford'})).total,1);
 });

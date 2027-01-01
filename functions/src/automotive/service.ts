@@ -609,9 +609,15 @@ export class AutoService {
         `(p.search_text LIKE '%' || replace(replace(replace(?::text,'!','!!'),'%','!%'),'_','!_') || '%' ESCAPE '!' OR strpos(findi.auto_normalize(p.details->>'partBrand'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=nullif(regexp_replace(?::text,'[^a-z0-9]','','g'),'') )`,
       );
     if (q.make) add(`${normalizeSql('p.vehicle_make')}=?`, normalize(q.make), 'findi.catalog_keys(p.vehicle_make) && findi.catalog_keys(?::text)');
-    if (q.model)
+    if (q.model) {
+      const makeParam = '$' + params.length;
+      const models = "findi.catalog_keys(array_to_string(?::text[],','))";
+      const paired = q.make
+        ? ` AND (p.details->'modelsByMake' IS NULL OR findi.catalog_keys(p.details->'modelsByMake'->>(${makeParam}::text)) && ${models})`
+        : '';
       add(`${normalizeSql('p.vehicle_model')}=ANY(?::text[])`, modelAliases,
-        "findi.catalog_keys(p.vehicle_model) && findi.catalog_keys(array_to_string(?::text[],','))");
+        `findi.catalog_keys(p.vehicle_model) && ${models}${paired}`);
+    }
     if (q.year) {
       const year = Number(q.year);
       requireFields(

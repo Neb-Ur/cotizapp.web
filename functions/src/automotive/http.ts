@@ -264,7 +264,7 @@ export function createAutoApp(
     run(async () => {
       const vehicles = await service.vehicleOptions();
       const filterVehicles = (await service.pool.query(
-        "SELECT DISTINCT p.vehicle_make AS make,p.vehicle_model AS model"+externalFrom+" AND p.vehicle_make<>''"
+        "SELECT DISTINCT p.vehicle_make AS make,p.vehicle_model AS model,p.details->'modelsByMake' AS pairs"+externalFrom+" AND p.vehicle_make<>''"
       )).rows;
       const territories = (
         await service.pool.query(

@@ -512,7 +512,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
     const result = await c.query(
       `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details,seller_sku)
       SELECT $1,x.link,x.name,x.price,x.condition,x.part,x.make,x.model,x.year,x.details,x.sku FROM ${input}
-      ON CONFLICT(url) DO ${publishing ? 'NOTHING' : 'UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null'} RETURNING id,url`,
+      ON CONFLICT(url) DO ${publishing ? 'NOTHING' : 'UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=(CASE WHEN existing.vehicle_model=excluded.vehicle_model AND existing.vehicle_make=excluded.vehicle_make THEN existing.details ELSE existing.details-$$modelsByMake$$ END) || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null'} RETURNING id,url`,
       params,
     );
     requireFields(

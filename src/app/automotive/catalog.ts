@@ -430,7 +430,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
   }
   models() {
     const config=this.client.config();
-    const extras=(config?.filterVehicles||[]).filter((v:any)=>v.make.split(/[,;|]/).some((m:string)=>normalized(m)===normalized(this.filters.make))).flatMap((v:any)=>v.model.split(/[,;|]/));
+    const extras=(config?.filterVehicles||[]).filter((v:any)=>v.make.split(/[,;|]/).some((m:string)=>normalized(m)===normalized(this.filters.make))).flatMap((v:any)=>(v.pairs?.[normalized(this.filters.make)] ?? v.model).split(/[,;|]/));
     return this.mergeOptions(vehicleModels(config,this.filters.make),extras);
   }
   advanced() {
