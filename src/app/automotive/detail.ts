@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { FraudReport } from './fraud-report';
 import { StoreSeal, WhatsappNotice } from './store-trust';
 import { conditionLabel, availabilityLabel } from './piece-fields';
@@ -14,7 +15,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 
 @Component({
   standalone: true,
-  imports: [FraudReport, StoreSeal, WhatsappNotice, CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
+  imports: [UiIcon, FraudReport, StoreSeal, WhatsappNotice, CommonModule, RouterLink, PartCard, StoreContact, A11yModule, CustomerRatings],
   template: `<section
     class="container section product-detail"
     [class.has-contact-bar]="kind === 'piezas' && store()?.phone"
@@ -152,10 +153,10 @@ import { A11yModule } from '@angular/cdk/a11y';
               }}
             </p>
             @if(value.externalUrl) {
-              <div class="info-block">
-                <span class="pill">Tienda externa</span>
+              <div class="info-block external-offer">
+                <span class="pill"><tv-icon name="shop" /> Tienda externa</span>
                 <p>Precio registrado el {{value.confirmedAt | date:'dd/MM/yyyy'}}. Confirma precio y disponibilidad en {{value.store.name}}.</p>
-                <a class="button" [href]="value.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{value.store.name}} ↗</a>
+                <a class="button" [href]="value.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{value.store.name}} <tv-icon name="external" /></a>
               </div>
             } @else {
             <div class="product-facts">

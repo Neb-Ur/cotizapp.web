@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import {ExternalAdmin} from './external-admin';
 import { CustomerRatings } from './customer-ratings';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +16,7 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
+  imports: [UiIcon, ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <div class="section-heading">
@@ -34,7 +35,7 @@ type Month = { key: string; label: string; amount: number; count: number };
           >
         }
       </div>
-      <a class="button" routerLink="/admin/publicar">Publicar producto externo</a>
+      <a class="button" routerLink="/admin/publicar"><tv-icon name="plus" /> Publicar producto externo</a>
       <button
         *ngIf="tab !== 'verification' && tab !== 'external'"
         class="button secondary"

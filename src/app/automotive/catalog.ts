@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import {CatalogPager,CatalogQuantity} from './catalog-pager';
 import { InventorySelect } from './inventory-select';
 import { catalogHero } from '../../../functions/src/automotive/public-meta';
@@ -15,7 +16,7 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [CatalogPager,CatalogQuantity,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [UiIcon, CatalogPager,CatalogQuantity,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: catalogHero + `
     <section class="container search-wrap">
       <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
@@ -61,7 +62,7 @@ import { AsyncPage, PartCard } from './shared';
         </div>
         <div class="filter-actions">
           <details [open]="advanced()">
-            <summary>Más filtros</summary>
+            <summary><tv-icon name="filter" /> Más filtros</summary>
             <div class="filters">
               <label
                 >Año del vehículo<input
@@ -118,7 +119,7 @@ import { AsyncPage, PartCard } from './shared';
             </button>
           </details>
           <button class="text-link" type="button" (click)="clear()">
-            Limpiar filtros
+            <tv-icon name="clear" /> Limpiar filtros
           </button>
         </div>
       </form>
@@ -145,13 +146,13 @@ import { AsyncPage, PartCard } from './shared';
             <span class="eyebrow">Contacto directo con negocios</span>
             <h2 id="results-title">{{ applied.length ? 'Resultados de búsqueda' : 'Repuestos y autos en desarme' }}</h2>
           </div>
-          <a routerLink="/negocios">Ver negocios →</a>
+          <a routerLink="/negocios">Ver negocios <tv-icon name="arrow" /></a>
         </div>
         @if (applied.length) {
           <div class="applied" aria-label="Filtros aplicados">
             @for (filter of applied; track filter.key) {
               <button type="button" [attr.aria-label]="'Quitar ' + filter.label" (click)="removeApplied(filter.key)">
-                {{ filter.label }} <span aria-hidden="true">×</span>
+                {{ filter.label }} <tv-icon name="close" />
               </button>
             }
           </div>

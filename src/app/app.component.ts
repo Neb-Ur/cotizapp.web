@@ -1,3 +1,4 @@
+import { UiIcon } from './automotive/ui-icon';
 import { branchManagementEnabled } from '../../functions/src/automotive/seller-plans';
 import { catalogOpening, descriptions } from '../../functions/src/automotive/public-meta';
 import { analyticsVersion } from './automotive/traffic-pages';
@@ -20,7 +21,7 @@ import { RequestFeedback } from './automotive/request-feedback';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [
+  imports: [UiIcon,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -90,20 +91,20 @@ import { RequestFeedback } from './automotive/request-feedback';
         </svg>
         Negocios
       </a>
-      <a routerLink="/contacto" routerLinkActive="nav-current" ariaCurrentWhenActive="page">Soporte</a>
+      <a routerLink="/contacto" routerLinkActive="nav-current" ariaCurrentWhenActive="page"><tv-icon name="support" /> Soporte</a>
       @if (client.user()) {
         @if (client.profile()?.store) {
-          <a routerLink="/mi-negocio">Mi negocio</a>
+          <a routerLink="/mi-negocio"><tv-icon name="shop" /> Mi negocio</a>
         }
         @if (branchManagementEnabled && client.profile()?.contexts?.length) {
-          <a routerLink="/sucursales">Sucursales</a>
+          <a routerLink="/sucursales"><tv-icon name="shop" /> Sucursales</a>
         }
         @if (client.profile()?.admin) {
-          <a routerLink="/admin">Administración</a>
+          <a routerLink="/admin"><tv-icon name="grid" /> Administración</a>
         }
-        <a routerLink="/cuenta">@if(client.profile()?.avatar){<img class="store-logo" alt="" [src]="'data:image/webp;base64,'+client.profile().avatar"/>} Mi cuenta</a>
+        <a routerLink="/cuenta">@if (!client.profile()?.avatar) { <tv-icon name="account" /> }@if(client.profile()?.avatar){<img class="store-logo" alt="" [src]="'data:image/webp;base64,'+client.profile().avatar"/>} Mi cuenta</a>
         <button class="text-link" [disabled]="signingOut()" (click)="logout()">
-          {{ signingOut() ? 'Cerrando sesión…' : 'Salir' }}
+          <tv-icon name="exit" /> {{ signingOut() ? 'Cerrando sesión…' : 'Salir' }}
         </button>
       } @else if (!client.initializing()) {
         <a class="button small" routerLink="/login">Ingresar</a>

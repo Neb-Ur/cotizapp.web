@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { StoreSeal } from './store-trust';
 import { RequestActivity } from './request-activity';
 import { conditionLabel, availabilityLabel } from './piece-fields';
@@ -9,7 +10,7 @@ import { errorText, slug } from './client';
 @Component({
   selector: 'auto-part-card',
   standalone: true,
-  imports: [StoreSeal, CommonModule, RouterLink],
+  imports: [UiIcon, StoreSeal, CommonModule, RouterLink],
   template: ` <article class="part-card" [class.compact-part]="compact">
     <div class="badge-frame"><div class="photo-seals"><store-seal [overlay]="true" [verified]="part.store?.verified" [founder]="!!part.store?.founder" [compact]="true"  /></div>
     <a
@@ -30,7 +31,7 @@ import { errorText, slug } from './client';
       } @else {
         <span class="image-placeholder">Sin foto de esta pieza</span>
       }
-      <span class="image-label">{{ part.donorPhoto ? 'Foto del auto' : condition(part.condition) }}</span></a
+      @if (part.donorPhoto || (part.condition && part.condition !== 'sin_informar')) { <span class="image-label">{{ part.donorPhoto ? 'Foto del auto' : condition(part.condition) }}</span> }</a
     >
     </div><div class="part-body">
 
@@ -62,14 +63,12 @@ import { errorText, slug } from './client';
         @if (compact && !part.donor && part.details?.usage) { · {{part.details.usage}} }
       </p>
       @if (compact) {
-        @if (part.externalUrl) {
-          <a class="part-origin" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en tienda ↗</a>
-        } @else if (part.donor; as car) {
+        @if (part.donor; as car) {
           <a class="part-origin" [routerLink]="['/autos', car.id, slug(car.make + ' ' + car.model + ' ' + car.year)]">
             Auto en desarme →
           </a>
         } @else {
-          <span class="loose-label">Pieza suelta</span>
+          @if (!part.externalUrl) { <span class="loose-label">Pieza suelta</span> }
         }
       }
       @if (!compact && part.details?.description) {
@@ -85,14 +84,17 @@ import { errorText, slug } from './client';
             : 'Consultar precio'
         }}
       </div>
-      <p class="availability">
+      @if (!compact || !part.externalUrl) { <p class="availability">
         {{ part.externalUrl ? 'Tienda externa' : availability(part.availability) }}
-      </p>
+      </p> }
       @if(!compact && part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
       @if (compact && part.store) {
-        <div class="seller-line">@if (part.store.logo) {<img [src]="part.store.logo" alt="" loading="lazy" />}<span>{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</span></div>
+        <div class="seller-line">@if (part.externalUrl) { <tv-icon name="shop" /> }@if (part.store.logo) {<img [src]="part.store.logo" alt="" loading="lazy" />}<span>{{ part.store.name }} @if (part.store.commune) { · {{ part.store.commune }} }</span></div>
       }
 
+      @if (compact && part.externalUrl) {
+        <a class="part-origin offer-link" [attr.aria-label]="'Ver en tienda externa · ' + part.store?.name" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en tienda <tv-icon name="external" /></a>
+      }
       @if (!compact && part.externalUrl) {
         <a class="store-link" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{part.store.name}} ↗</a>
       } @else if (!compact) {

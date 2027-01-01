@@ -1,3 +1,4 @@
+@use "sass:meta";
 @import "@angular/cdk/overlay-prebuilt.css";
 @font-face {
   font-family: Manrope;
@@ -3731,3 +3732,4 @@ business-account .merchant {min-height:auto;width:100%;padding:12px 0}
   .catalog-grid .compact-part .image-label,.catalog-grid .car-photo > span {left:4px;top:5px;max-width:calc(100% - 8px);padding:4px;font-size:10px}
 }
 .directory-info h2 a::after {content:"";position:absolute;inset:0;z-index:1}
+@include meta.load-css("./app/automotive/ui");

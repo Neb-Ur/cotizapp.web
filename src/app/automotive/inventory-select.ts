@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { OverlayModule } from '@angular/cdk/overlay';
 import {
   Component,
@@ -12,7 +13,7 @@ let nextId = 0;
 @Component({
   selector: 'app-inventory-select',
   standalone: true,
-  imports: [OverlayModule],
+  imports: [UiIcon, OverlayModule],
   template: `<div
     class="inventory-select"
     cdkOverlayOrigin
@@ -41,7 +42,7 @@ let nextId = 0;
       (keydown)="key($event)"
       (blur)="blur()"
     />
-    <span class="select-chevron" aria-hidden="true">⌄</span>
+    <tv-icon class="select-chevron" name="down" />
     <ng-template
       cdkConnectedOverlay
       [cdkConnectedOverlayOrigin]="origin"
