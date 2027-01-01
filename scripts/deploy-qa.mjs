@@ -192,7 +192,7 @@ try {
     /await this.request\('\/account\/reset-password'.*?;/,
     "await sendPasswordResetEmail(await getFirebaseAuthInstance(),email.trim());",
   );
-  write("functions/src/index.ts", read("functions/src/index.ts") + "\nexport {catalogSyncQA} from './catalog-schedule.js';\n");
+  patch("functions/src/index.ts", "export const catalogSync = catalogSchedule('cotizapp-d71c8');", "export const catalogSyncQA = catalogSchedule('trovio-qa-d71c8');");
   run("npm", "run", "build");
   run(
     "npm",

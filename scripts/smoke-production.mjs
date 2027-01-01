@@ -182,6 +182,15 @@ assert.ok(featured.every(p=>p.sponsored===true));
 assert.ok(Array.isArray(items));
 assert.ok(!options.sellerPlans.some(p=>p.id==='business'&&p.available));
 for(const p of items){
+  if(p.sourceType==='external'){
+    const link=new URL(p.externalUrl);
+    assert.equal(link.protocol,'https:');
+    assert.ok(p.store.name && !p.sponsored && !p.donor);
+    assert.equal(p.offers.length,0);
+    for(const photo of p.media) assert.match(photo.url,/^\/api\/auto\/external-photos\/[a-f0-9-]+$/);
+    continue;
+  }
+  assert.equal(p.sourceType,'trovio');
   assert.ok(p.store.emailVerified && typeof p.store.verified === "boolean" && (!p.store.verified || p.store.profile.verificationMethod));
   assert.ok(p.offers.length>0);
   assert.ok(p.offers.every(o=>o.stock>0&&!('user_id' in o)));
