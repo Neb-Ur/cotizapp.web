@@ -80,7 +80,7 @@ import { AutoClient, ClientError, errorText } from './client';
         >Ver producto publicado</a
       >
     }
-    @if (!quick) {<a class="button secondary" routerLink="/admin/visibilidad">Visibilidad, permisos y exclusiones</a>}
+    @if (!quick) {<a class="button secondary" routerLink="/admin/visibilidad">Visibilidad, revisiones y exclusiones</a>}
     <fieldset [disabled]="busy()">
       <section class="panel">
         <div class="line">
@@ -91,7 +91,7 @@ import { AutoClient, ClientError, errorText } from './client';
               @for (s of stores; track s.id) {
                 <option [value]="s.id" [disabled]="s.excluded_at || s.rights_status==='rejected'">
                   {{ s.name }} · {{ s.total }} fichas
-                  {{ s.excluded_at ? '· Excluida' : s.rights_status==='rejected' ? '· Rechazada' : s.active ? '' : '· Pausada' }}
+                  {{ s.excluded_at ? '· Excluida' : s.rights_status==='rejected' ? '· Restringida' : s.active ? '' : '· Pausada' }}
                 </option>
               }
             </select></label
@@ -121,84 +121,18 @@ import { AutoClient, ClientError, errorText } from './client';
           </div>
         }
       </section>
-      @if (!quick) {
-        <section class="panel">
-          <div class="line">
-            <h2>Sincronización automática</h2>
-            <button class="button secondary" (click)="reload()">
-              Actualizar estado
-            </button>
-          </div>
-          @if (shop.id) {
-            <p>
-              <strong>{{
-                shop.sync_enabled
-                  ? shop.active
-                    ? 'Activada'
-                    : 'En pausa por tienda inactiva'
-                  : 'Desactivada'
-              }}</strong>
-              @if (shop.scanned_at) {
-                · Último mapa leído {{ shop.scanned_at | date: 'dd/MM HH:mm' }}
-              }
-              @if (shop.retry_after && waiting(shop.retry_after)) {
-                · Reintento a partir del
-                {{ shop.retry_after | date: 'dd/MM HH:mm' }}
-              }
-            </p>
-            <label
-              >Mapa de productos (opcional)<input
-                type="url"
-                [(ngModel)]="shop.sitemap"
-                [placeholder]="shop.origin + '/sitemap.xml'"
-            /></label>
-            <p class="muted">
-              Déjalo vacío para revisar solo las fichas existentes. Los
-              productos descubiertos quedan ocultos hasta que los revises y
-              pulses Mostrar.
-            </p>
-            <div class="line">
-              <button class="button" (click)="sync(true)">
-                {{
-                  shop.sync_enabled
-                    ? 'Guardar configuración'
-                    : 'Activar sincronización'
-                }}
-              </button>
-              @if (shop.sync_enabled) {
-                <button class="button secondary" (click)="sync(false)">
-                  Detener sincronización
-                </button>
-              }
-            </div>
-          }
-          <details>
-            <summary>Últimas ejecuciones de todas las tiendas</summary>
-            @for (r of runs; track r.id) {
-              <p class="row">
-                {{ r.started | date: 'dd/MM HH:mm' }} ·
-                @if (r.duration_ms === null) {
-                  Sin cierre registrado
-                } @else {
-                  {{ r.duration_ms / 1000 }} s · {{ r.report.maps }} mapas ·
-                  {{ r.report.checked }} fichas revisadas ·
-                  {{ r.report.changed }} precios actualizados ·
-                  {{ r.report.pending }} nuevas · {{ r.report.review }} por
-                  revisar · {{ r.report.errors }} errores
-                }
-              </p>
-            } @empty {
-              <p>Aún no hay ejecuciones.</p>
-            }
-          </details>
-        </section>
+      <p class="muted">Solo cargas por solicitud. Las tiendas nuevas quedan ocultas.
+        <a routerLink="/admin/visibilidad">Revisar condiciones y visibilidad</a>
+      </p>
+      @if(shop.id && shop.rights_status!=='authorized'){
+        <p>La importación queda bloqueada hasta registrar una revisión favorable.</p>
       }
       @if (quick && shop.id && !shop.active) {
         <p class="alert error">
           La tienda está pausada. Selecciona una tienda activa.
         </p>
       }
-      @if (shop.id && (!quick || shop.active)) {
+      @if (shop.id && shop.rights_status==='authorized' && (!quick || shop.active)) {
         <section class="panel">
           @if (quick) {
             <h2>Ficha del producto</h2>
@@ -381,7 +315,8 @@ import { AutoClient, ClientError, errorText } from './client';
             </button>
           </div>
         </section>
-        @if (!quick) {
+      }
+      @if (shop.id && !quick) {
           <section class="panel">
             <h2>Productos de {{ shop.name }}</h2>
             @for (p of products.slice(0, 50); track p.id) {
@@ -426,8 +361,17 @@ import { AutoClient, ClientError, errorText } from './client';
                     target="_blank"
                     rel="noopener noreferrer"
                     [href]="p.url"
-                    >Ficha original ↗</a
-                  >
+                    >Ficha original ↗</a>
+                  <details (toggle)="hist.open && showHistory(p.id)" #hist>
+                    <summary>Historial de precios</summary>
+                    @if(history()[p.id]; as rows){
+                      @for (r of rows; track $index) {
+                        <p>{{r.changed_at | date:'dd/MM/yyyy HH:mm'}} · {{r.old_price ?? '—'}} → {{r.new_price ?? '—'}} CLP
+                          @if(r.source_url){ <a [href]="r.source_url" target="_blank" rel="noopener noreferrer">Fuente ↗</a> }
+                        </p>
+                      } @empty { <p>Sin registros previos.</p> }
+                    }
+                  </details>
                 </div>
                 @if (shop.photos_enabled) { @if (p.details.photos?.length) {
                   <button class="button secondary" (click)="convert(p.id)">
@@ -444,7 +388,7 @@ import { AutoClient, ClientError, errorText } from './client';
                       : 'Buscar fotos'
                   }}
                 </button>
-                } <button class="button secondary" (click)="edit(p)">
+                } <button class="button secondary" [disabled]="shop.rights_status!=='authorized'" (click)="edit(p)">
                   Editar
                 </button>
                 <button class="button secondary" (click)="toggle(p)">
@@ -467,7 +411,6 @@ import { AutoClient, ClientError, errorText } from './client';
               }
             </div>
           </section>
-        }
       }
     </fieldset>`,
 })
@@ -503,32 +446,17 @@ export class ExternalAdmin {
   busy = signal(false);
   error = signal('');
   message = signal('');
-  runs: any[] = [];
-  waiting(value: string) {
-    return Date.parse(value) > Date.now();
-  }
-  reload() {
-    this.run(() => this.refresh(this.shop.id));
-  }
-  sync(enabled: boolean) {
-    this.run(async () => {
-      await this.api('sync', {
-        id: this.shop.id,
-        enabled,
-        sitemap: enabled
-          ? this.shop.sitemap?.trim()
-          : this.stores.find((s) => s.id === this.shop.id)?.sitemap,
-      });
-      await this.refresh(this.shop.id);
-      this.message.set(
-        enabled ? 'Sincronización configurada.' : 'Sincronización detenida.',
-      );
+  history=signal<Record<string,any[]>>({});
+  showHistory(id:string){
+    this.run(async()=>{
+      const data=await this.api('history',{id});
+      this.history.update(all=>({...all,[id]:data}));
     });
   }
   stores: any[] = [];
   products: any[] = [];
   rows: any[] = [];
-  shop: any = { id: '', active: true };
+  shop: any = { id: '', active: false };
   draft: any = { condition: 'sin_informar' };
   bulk = false;
   offset = 0;
@@ -559,18 +487,16 @@ export class ExternalAdmin {
     }
   }
   async refresh(id: string) {
-    [this.stores, this.runs] = await Promise.all([
-      this.api('list'),
-      this.quick ? [] : this.api('runs'),
-    ]);
+    this.stores=await this.api('list');
     await this.select(id);
   }
   locations='';
   async select(id: string) {
     this.shop = {
-      ...(this.stores.find((s) => s.id === id) ?? { id: '', active: true }),
+      ...(this.stores.find((s) => s.id === id) ?? { id: '', active: false }),
     };
     this.locations=(this.shop.locations||[]).map((v:any)=>[v.commune,v.city].join(' | ')).join('\n');
+    this.history.set({});
     this.products = [];
     this.rows = [];
     this.draft = { url: '', condition: 'sin_informar' };

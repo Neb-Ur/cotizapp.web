@@ -98,6 +98,7 @@ import { A11yModule } from '@angular/cdk/a11y';
           <div class="gallery product-gallery badge-frame">
             <div class="photo-seals"><store-seal [external]="!!value.externalUrl" [overlay]="true" [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" /></div>
 
+            @if(value.externalUrl && value.media?.[0]?.reference){<small>Imagen referencial de Trovio · La pieza puede variar</small>}
             @if (photos().length) {
               <a
                 class="product-main-photo"
@@ -157,7 +158,8 @@ import { A11yModule } from '@angular/cdk/a11y';
 
                 @if(value.details.partBrand){<p>Marca del repuesto · {{value.details.partBrand}}</p>}
                 @for (place of value.store.locations; track $index){<p>{{place.commune}} · {{place.region}}</p>}
-                <p>Precio referencial registrado el {{value.confirmedAt | date:'dd/MM/yyyy'}}. Confirma precio final, disponibilidad y compatibilidad en {{value.store.name}}.</p>
+                @if(value.priceStatus==='aging' && value.price){<p class="pill">Precio pendiente de actualización</p>}
+                <p>{{value.price ? 'Precio referencial registrado el' : 'Ficha registrada el'}} {{value.confirmedAt | date:'dd/MM/yyyy'}}. Confirma precio final, disponibilidad y compatibilidad en {{value.store.name}}.</p>
                 <p>La compra se realiza en el sitio del vendedor. La indexación no implica una alianza con Trovio.</p>
                 <a class="button" [href]="value.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{value.store.name}} <tv-icon name="external" /></a>
                 <p><a routerLink="/terminos-condiciones">Condiciones</a> · <a routerLink="/contacto" [queryParams]="{motivo:'indexacion'}">Corregir o retirar ficha</a></p>

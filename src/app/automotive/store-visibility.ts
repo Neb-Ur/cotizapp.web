@@ -14,6 +14,8 @@ interface ExternalStore {
   rights_status: 'pending' | 'authorized' | 'rejected';
   photos_enabled: boolean;
   domain_key: string;
+  terms_url: string | null;
+  reviews: {decision:string;reviewed_at:string;note:string;reviewer:string;terms_url:string|null}[] | null;
   authorization_note: string;
   reviewed_at: string | null;
   excluded_at: string | null;
@@ -36,8 +38,7 @@ interface ExternalStore {
     </p>
     <p class="muted">
       Las tiendas indexadas se muestran sin fotos ni descripciones externas.
-      Pendiente indica que todavía no hay un permiso registrado. Rechazar oculta
-      la tienda y bloquea las importaciones.
+      Solo una revisión favorable permite importar. La revisión es interna y no acredita autorización de la tienda. Cambiar a pendiente o restringida oculta las fichas. Para nuevas lecturas y cargas, renueva la revisión cada 24 horas. Esto no cambia la visibilidad de una tienda apta.
     </p>
     <div class="tabs">
       <button [class.active]="!excluded()" (click)="excluded.set(false)">
@@ -88,7 +89,7 @@ interface ExternalStore {
             <select
               [attr.aria-label]="'Visibilidad de ' + s.name"
               [value]="s.active ? 'visible' : 'hidden'"
-              [disabled]="!!busy() || s.rights_status === 'rejected'"
+              [disabled]="!!busy() || s.rights_status !== 'authorized'"
               (change)="update(s, $event)"
             >
               <option value="visible">Visible</option>
@@ -96,7 +97,7 @@ interface ExternalStore {
             </select>
             <details class="wide">
               <summary>
-                Permisos · {{ labels[s.rights_status] }} · Fotos
+                Revisión · {{ labels[s.rights_status] }} · Fotos
                 desactivadas
               </summary>
               <fieldset [disabled]="!!busy()">
@@ -112,18 +113,18 @@ interface ExternalStore {
                   </p>
                 }
                 <label
-                  >Autorización de {{ s.name }}
+                  >Evaluación de {{ s.name }}
                   <select
                     #status
                     [value]="s.rights_status"
                   >
                     <option value="pending">Pendiente</option>
-                    <option value="authorized">Autorizada</option>
-                    <option value="rejected">Rechazada</option>
+                    <option value="authorized">Apta para indexar</option>
+                    <option value="rejected">Restringida</option>
                   </select>
                 </label>
                 <label
-                  >Referencia del permiso o nota interna
+                  >Fundamento y restricciones de uso
                   <textarea
                     #note
                     maxlength="500"
@@ -131,6 +132,11 @@ interface ExternalStore {
                     placeholder="Fecha, alcance y referencia del documento o correo"
                   ></textarea>
                 </label>
+                <label>URL de las condiciones en el mismo dominio
+                  <input #termsUrl type="url" [value]="s.terms_url || policies[s.domain_key]?.url || ''" placeholder="https://tienda.cl/terminos" />
+                </label>
+                <a [href]="s.origin+'/robots.txt'" rel="noopener noreferrer" target="_blank">Revisar robots.txt ↗</a>
+                <label class="check"><input #confirmed type="checkbox"/>Revisé las condiciones, el acceso público y los límites de extracción para declarar apta esta tienda.</label>
                 @if (s.reviewed_at) {
                   <p class="muted">
                     Última revisión
@@ -142,13 +148,13 @@ interface ExternalStore {
                   (click)="
                     policy(s, {
                       action: 'storeRights',
-                      authorization: status.value,
+                      authorization: status.value, termsUrl: termsUrl.value, reviewConfirmed: confirmed.checked,
                       photos: false,
                       note: note.value,
                     })
                   "
                 >
-                  Guardar permisos
+                  Guardar revisión
                 </button>
                 <details class="danger">
                   <summary>Excluir permanentemente</summary>
@@ -189,12 +195,19 @@ interface ExternalStore {
               </fieldset>
             </details>
           }
+          @if (s.reviews?.length) {
+            <details class="wide"><summary>Historial de revisiones</summary>
+            @for (r of s.reviews; track $index) {
+              <p>{{r.reviewed_at | date:'dd/MM/yyyy HH:mm'}} · {{decisionLabel(r.decision)}} · {{r.reviewer}}<br>{{r.note}}
+              @if(r.terms_url){<a [href]="r.terms_url" target="_blank" rel="noopener noreferrer">Condiciones ↗</a>}</p>
+            }</details>
+          }
           @if (busy() === s.id || changed() === s.id) {
             <small role="status">{{
               busy() === s.id
                 ? 'Guardando…'
                 : saved()
-                  ? 'Permisos guardados.'
+                  ? 'Revisión guardada.'
                   : s.active
                     ? 'Tienda visible en el catálogo.'
                     : 'Tienda oculta. Las fichas se conservaron.'
@@ -369,9 +382,10 @@ export class StoreVisibility {
   error = signal('');
   labels = {
     pending: 'Pendiente',
-    authorized: 'Autorizada',
-    rejected: 'Rechazada',
+    authorized: 'Apta para indexar',
+    rejected: 'Restringida',
   };
+  decisionLabel(key:string){return key==='excluded'?'Excluida':this.labels[key as keyof typeof this.labels];}
   saved = signal(false);
   excluded = signal(false);
   blocked = computed(() => this.stores().filter((s) => s.excluded_at));

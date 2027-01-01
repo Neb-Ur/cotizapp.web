@@ -31,7 +31,7 @@ import { errorText, slug } from './client';
       } @else {
         <span class="image-placeholder">Sin foto de esta pieza</span>
       }
-      @if (part.donorPhoto || (part.condition && part.condition !== 'sin_informar')) { <span class="image-label">{{ part.donorPhoto ? 'Foto del auto' : condition(part.condition) }}</span> }</a
+      @if (part.media?.[0]?.reference) { <span class="image-label">Imagen referencial</span> } @else if (part.donorPhoto || (part.condition && part.condition !== 'sin_informar')) { <span class="image-label">{{ part.donorPhoto ? 'Foto del auto' : condition(part.condition) }}</span> }</a
     >
     </div><div class="part-body">
 
@@ -84,6 +84,7 @@ import { errorText, slug } from './client';
             : 'Consultar precio'
         }}
       </div>
+      @if(part.externalUrl && part.priceStatus==='aging' && part.price){ <small>Precio pendiente de actualización</small> }
       @if (!compact || !part.externalUrl) { <p class="availability">
         {{ part.externalUrl ? 'Tienda indexada' : availability(part.availability) }}
       </p> }

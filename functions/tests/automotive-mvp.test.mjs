@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5467,12 +5467,20 @@ test("pending privacy migration withdraws only explicitly revoked permissions",a
   assert.equal(after.profile.location,null);
 });
 
+async function reviewIndex(call,shop){
+ assert.equal(shop.active,false);
+ await assert.rejects(call({action:'storeVisibility',id:shop.id,active:true}));
+ await call({action:'storeRights',id:shop.id,photos:false,authorization:'authorized',termsUrl:shop.origin+'/terms',reviewConfirmed:true,note:'fixture'});
+ await call({action:'storeVisibility',id:shop.id,active:true});
+}
+
 test("external catalog: import, search, update and pause",async t=>{
  const {external,extractProduct}=await import('../lib/automotive/external.js');
  const {service,actors}=await fixture(t);
- const call=b=>external(service,actors.admin,b);
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nDisallow: /private');
  await assert.rejects(external(service,actors.vendor,{action:'list'}));
  const store=await call({action:'store',name:'Local',origin:'https://local.test',active:true});
+ await reviewIndex(call,store);
  const data=extractProduct('<script type="application/ld+json">{"@type":"Product","name":"Farol","offers":{"priceCurrency":"CLP","price":3000}}</script>');
  assert.equal(data.price,3000);
  const row={...data,url:'https://local.test/1',make:'Toyota',year:2015};
@@ -5519,20 +5527,22 @@ test("catalog sync is opt-in, limits work and rejects unrelated sitemap URLs",as
  const {service,actors}=await fixture(t);
  const {external}=await import('../lib/automotive/external.js');
  const origin='https://shop.test';
- const call=b=>external(service,actors.admin,b);
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nDisallow: /private');
  const s=await call({action:'store',origin,name:'Test',active:true});
+ await reviewIndex(call,s);
  assert.equal(await syncCatalog(service),undefined);
  assert.deepEqual(sitemapLinks('<urlset><url><loc>https://shop.test/producto/b</loc></url><url><loc>https://other.test/producto/a</loc></url></urlset>',origin).products,[origin+'/producto/b']);
  assert.ok(issue({price:1000},{name:'Filtro',price:2000}));
- await call({action:'sync',enabled:true,id:s.id});
+ await assert.rejects(call({action:'sync',enabled:true,id:s.id}));
+ await service.pool.query('UPDATE findi.external_stores SET sync_enabled=true');
  assert.equal((await syncCatalog(service)).checked,0);
- await call({action:'sync',enabled:true,id:s.id,sitemap:origin+'/sitemap.xml'});
+ await service.pool.query('UPDATE findi.external_stores SET sitemap=$1',[origin+'/sitemap.xml']);
  await call({action:'import',storeId:s.id,rows:[{url:origin+'/producto/a',name:'Filtro',price:1000}]});
  const report=await syncCatalog(service,async u=>({data:Buffer.from(u.pathname.endsWith('.xml')?'<urlset><url><loc>https://shop.test/producto/b</loc></url></urlset>':'<script type="application/ld+json">{"@type":"Product","name":"Filtro","offers":{"priceCurrency":"CLP","price":1100}}</script>')}));
  assert.equal(report.maps,1);
  assert.equal(report.checked,2);
  assert.equal(report.changed,1);
- assert.equal((await service.one('SELECT * FROM findi.catalog_prices')).old_price,1000);
+ assert.equal((await service.one('SELECT * FROM findi.catalog_prices WHERE old_price IS NOT NULL')).old_price,1000);
  const runs=await call({action:'runs'});
  assert.equal(runs.length,2);
  await service.pool.query('UPDATE findi.catalog_runs SET duration_ms=1100000');
@@ -5542,10 +5552,11 @@ test("catalog sync is opt-in, limits work and rejects unrelated sitemap URLs",as
 test("URL-only batches, store SKU, normalized tracking and indexed search", async t=>{
  const {external}=await import('../lib/automotive/external.js');
  const {service,actors}=await fixture(t);
- const call=b=>external(service,actors.admin,b);
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nDisallow: /private');
  const origin='https://example.test';
  const store=await call({action:'store',name:'Local',origin,active:true});
- await call({action:'storeRights',id:store.id,photos:false,authorization:'authorized',note:'Local test'});
+ await reviewIndex(call,store);
+
  const save=rows=>call({action:'import',storeId:store.id,rows});
  const row={url:origin+'/part',name:'Óptico',sku:'K-240',imageUrl:origin+'/a.jpg',price:8900};
  const publish={action:'publish',storeId:store.id,rows:[row]};
@@ -5555,7 +5566,7 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  await assert.rejects(call({...publish,rows:[{...row,price:1,url:row.url+'?utm_source=qa'}]}));
  assert.equal((await service.one('SELECT price FROM findi.external_parts WHERE id=$1',ids)).price,8900);
  assert.deepEqual((await save([{...row,url:row.url+'?utm_source=qa#abc'}])).ids,ids);
- assert.deepEqual((await service.part(ids[0])).media,[]);
+ assert.equal((await service.part(ids[0])).media[0].url,'/assets/referencias/optico.webp');
  assert.equal((await service.one('SELECT count(*)::int n FROM findi.external_photos')).n,0);
  await assert.rejects(save([{...row,sku:'k-240',url:origin+'/different'}]));
  assert.deepEqual((await save([{...row,imageUrl:'https://other.test/a.jpg'}])).ids,ids);
@@ -5578,8 +5589,9 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
 test('catalog filters combine multiple models, year ranges, store locations and price', async t=>{
  const {external}=await import('../lib/automotive/external.js');
  const {service,actors}=await fixture(t);
- const call=b=>external(service,actors.admin,b);
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nDisallow: /private');
  const store=await call({action:'store',name:'Local',origin:'https://local.test',active:true,locations:[{commune:'Quinta Normal',city:'Santiago'},{commune:'Rancagua',city:'Rancagua'}]});
+ await reviewIndex(call,store);
  const row={name:'Filtro 2014–2022',url:'https://local.test/1',price:12000,make:'Toyota',model:'Corolla, Yaris'};
  const save=r=>call({action:'import',storeId:store.id,rows:[r]});
  await save(row);
@@ -5597,18 +5609,19 @@ test('catalog filters combine multiple models, year ranges, store locations and 
 test('store rights suppress images and exclusions survive future imports and domain aliases',async t=>{
  const {external}=await import('../lib/automotive/external.js');
  const {service,actors}=await fixture(t);
- const call=b=>external(service,actors.admin,b);
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nDisallow: /private');
  const create={action:'store',origin:'https://www.shop.test',name:'Test',active:true};
  const shop=await call(create);
- const rights={action:'storeRights',id:shop.id,authorization:'authorized',photos:false};
+ const rights={action:'storeRights',id:shop.id,termsUrl:shop.origin+'/terms',reviewConfirmed:true,authorization:'authorized',photos:false};
  await assert.rejects(call(rights));
  await assert.rejects(external(service,actors.vendor,{...rights,note:'x'}));
- await call({...rights,note:'fixture'});
+ await reviewIndex(call,shop);
  const batch={action:'import',storeId:shop.id,rows:[{url:create.origin+'/one',name:'A',imageUrl:create.origin+'/one.jpg'}]};
  const {ids}=await call(batch);
  await assert.rejects(call({...rights,note:'fixture',photos:true}));
  await service.one("UPDATE findi.external_parts SET details=details || '{\"description\":\"legacy\",\"imageUrls\":[\"https://shop.test/a.jpg\"]}'::jsonb WHERE id=$1",ids);
  assert.equal((await service.part(ids[0])).details.description,undefined);
+ await service.pool.query('UPDATE findi.external_stores SET next_read_at=null');
  await call({...rights,note:'fixture',photos:false});
  assert.deepEqual((await service.part(ids[0])).media,[]);
  assert.deepEqual((await service.catalog({source:'external'})).items[0].media,[]);
@@ -5621,4 +5634,36 @@ test('store rights suppress images and exclusions survive future imports and dom
  await call(exclude);
  for(const action of [batch,{...rights,note:'test'},{...create,origin:'https://shop.test'},{...create,origin:'https://new.shop.test'},{action:'sync',enabled:true,id:shop.id},{action:'storeVisibility',id:shop.id,active:true}])await assert.rejects(call(action));
  assert.ok((await call({action:'list'}))[0].excluded_at);
+});
+
+test('index policy protects prices, reviews and restricted routes',async t=>{
+ const {external}=await import('../lib/automotive/external.js');
+ const {service,actors}=await fixture(t);
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nDisallow: /private');
+ const origin='https://shop.test';
+ const shop=await call({action:'store',origin,name:'Test',active:false});
+ const save=(path,price)=>call({action:'import',storeId:shop.id,rows:[{url:origin+path,price,name:'Oferta:  Radiador   Toyota | envío gratis'}]});
+ await assert.rejects(save('/public',100));
+ await reviewIndex(call,shop);
+ assert.equal((await call({action:'list'}))[0].reviews.length,1);
+ await assert.rejects(save('/private/1',100));
+ const {ids:[id]}=await save('/public',100);
+ await save('/public',200);
+ const history=await call({action:'history',id});
+ assert.equal(history.length,2);
+ assert.equal(history[0].old_price,100);
+ assert.equal(history[0].new_price,200);
+ assert.equal(history[0].source_url,origin+'/public');
+ const age=days=>service.pool.query("UPDATE findi.external_parts SET updated_at=now()-$1*interval '1 day' WHERE id=$2",[days,id]);
+ assert.equal((await service.part(id)).name,'Radiador Toyota');
+ await age(8);
+ assert.equal((await service.part(id)).priceStatus,'aging');
+ await age(16);
+ assert.equal((await service.part(id)).price,null);
+ assert.equal((await service.catalog({source:'external',minPrice:'10'})).total,0);
+ await age(31);
+ await assert.rejects(service.part(id));
+ assert.equal((await service.catalog({source:'external'})).total,0);
+ await save('/public',300);
+ assert.equal((await service.part(id)).price,300);
 });

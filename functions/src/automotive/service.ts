@@ -1,3 +1,4 @@
+import {eligible,publicPrice,ageFields} from './index-policy.js';
 import {externalFrom,externalPart} from './external.js';
 import { prepareProductImage } from '../services/image-storage.service.js';
 import { supportTopics } from './support-topics.js';
@@ -650,12 +651,12 @@ export class AutoService {
     const filter = filters.join(' AND ') || 'true';
     // Use the same search predicates for external products, without claiming branch stock.
     const geographic = filters.filter(f=>!f.includes('x.price')).join(' AND ');
-    const priceFilter = filters.filter(f=>f.includes('x.price')).join(' AND ').replaceAll('x.price','p.price');
+    const priceFilter = filters.filter(f=>f.includes('x.price')).join(' AND ').replaceAll('x.price',publicPrice);
     const externalQuery = (projection:string) => includeExternal
       ? ` UNION ALL SELECT ${projection} FROM findi.external_parts p
         JOIN findi.external_stores s ON s.id=p.store_id
         CROSS JOIN (SELECT NULL::text engine) d
-        WHERE p.active AND s.active AND NOT p.sold_out ${externalConditions}
+        WHERE s.active AND ${eligible} ${externalConditions}
         AND (${priceFilter || 'true'})
         ${geographic ? `AND EXISTS(SELECT 1 FROM jsonb_to_recordset(s.locations) x(region text,city text,commune text) WHERE ${geographic})` : ''}` : '';
 
@@ -677,7 +678,7 @@ export class AutoService {
           ? now + '-' + randomUUID()
           : String(Math.floor(now / 3600000) * 3600000) + '-0';
     if (!ranked) {
-      const prices = this.partSelect(false,filter,'p.id,loc.price,p.listed_at AS listed') + conditions + externalQuery('p.id,p.price,p.listed_at');
+      const prices = this.partSelect(false,filter,'p.id,loc.price,p.listed_at AS listed') + conditions + externalQuery(`p.id,${publicPrice},p.listed_at`);
       const order = q.sort==='recent' ? 'listed DESC' : q.sort==='price' ? 'price ASC' : 'price DESC';
       const ordered = await this.pool.query(`SELECT id,count(*) OVER() AS matches FROM (${prices}) prices ORDER BY ${order} NULLS LAST,id LIMIT ${pageSize} OFFSET ${offset}`,params);
       total = Number(ordered.rows[0]?.matches ?? 0);
@@ -760,7 +761,7 @@ export class AutoService {
         match:q.year||q.make||q.model?'referencia':null});
     }
     if(includeExternal && rows.length<selected.length){
-      const offers=await this.pool.query('SELECT p.*,s.photos_enabled,s.locations,s.name shop'+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
+      const offers=await this.pool.query('SELECT p.*,s.photos_enabled,s.locations,s.name shop'+ageFields+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
       for(const p of offers.rows) byId.set(p.id,externalPart(p));
     }
     const parts = selected.map(key=>byId.get(key)).filter(Boolean);
@@ -861,7 +862,7 @@ export class AutoService {
   async part(partId: string) {
     const p = await this.one(this.partSelect() + ' AND p.id=$1', [id(partId)]);
     if (!p) {
-      const offer=await this.one('SELECT p.*,s.photos_enabled,s.locations,s.name shop'+externalFrom+' AND p.id=$1',[partId]);
+      const offer=await this.one('SELECT p.*,s.photos_enabled,s.locations,s.name shop'+ageFields+externalFrom+' AND p.id=$1',[partId]);
       if(offer)return externalPart(offer);
     }
     if (!p) problem('PART_NOT_FOUND', 'La pieza no está publicada.', 404);

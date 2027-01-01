@@ -1,3 +1,5 @@
+import {checkRules,eligible,normalizePartName,referenceMedia} from './index-policy.js';
+import {createHash} from 'node:crypto';
 import {catalogYears,yearLabel} from './catalog-fields.js';
 import { prepareProductImage } from '../services/image-storage.service.js';
 import { lookup } from 'node:dns/promises';
@@ -74,7 +76,7 @@ export async function readSource(u: URL, image = false, xml = false) {
         res.on('end', () =>
           resolve({
             data: Buffer.concat(chunks),
-            type: res.headers['content-type']!.split(';')[0].trim(),
+            type: (res.headers['content-type']||'').split(';')[0].trim(),
           }),
         );
       },
@@ -155,18 +157,19 @@ export function extractProduct(body: string, base?: URL) {
   };
 }
 
-export const externalFrom = ` FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE s.active AND p.active AND NOT p.sold_out`;
+export const externalFrom = ` FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE s.active AND ${eligible}`;
 export function externalPart(p: any) {
   return {
     sourceType: 'external',
     externalUrl: p.url,
     id: p.id,
-    name: p.name,
-    price: p.price,
+    name: normalizePartName(p.name),
+    price: p.expired ? null : p.price,
+    priceStatus: p.expired ? 'expired' : p.aging ? 'aging' : 'recent',
     condition: p.condition,
     partNumber: p.part_number,
     details: { partBrand: p.details.partBrand },
-    media: [],
+    media: referenceMedia(normalizePartName(p.name)),
     offers: [],
     donor: null,
     confirmedAt: p.checked_at ?? p.updated_at,
@@ -242,35 +245,36 @@ export function productLink(input: unknown, origin: string) {
   return url(u.href, origin).href;
 }
 
-export async function external(service: AutoService, a: Actor, b: any) {
+async function readRules(origin:string){
+  try {
+    const response=await readSource(url(origin+'/robots.txt'),false,true);
+    const rules=response.data.toString();
+    requireFields(response.type==='text/plain' && rules.length<=128000 && !/<html/i.test(rules));
+    return rules;
+  } catch(e:any){
+    if(e.status===404)return '';
+    throw problem('RULES_UNAVAILABLE','No se pudo comprobar robots.txt. La lectura queda bloqueada.');
+  }
+}
+
+export async function external(service: AutoService, a: Actor, b: any, rulesFor=readRules) {
   if (!a.admin)
     problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
+  if(b.action==='history')return (await service.pool.query(
+    'SELECT changed_at,old_price,new_price,source_url,recorded_by FROM findi.catalog_prices WHERE part_id=$1 ORDER BY changed_at DESC LIMIT 100',[id(b.id)])).rows;
   if (b.action === 'runs')
     return (
       await service.pool.query(
         'SELECT * FROM findi.catalog_runs ORDER BY started DESC LIMIT 6',
       )
     ).rows;
-  if (b.action === 'sync') {
-    const shop = await service.one(
-      "SELECT origin,photos_enabled FROM findi.external_stores WHERE id=$1 AND excluded_at IS NULL AND rights_status<>'rejected'",
-      [id(b.id)],
-    );
-    requireFields(shop && typeof b.enabled === 'boolean');
-    const sitemap = b.sitemap ? url(b.sitemap, shop.origin).href : null;
-    await service.pool.query(
-      'UPDATE findi.external_stores SET sync_enabled=$2,sitemap=$3,scanned_at=null WHERE id=$1',
-      [b.id, b.enabled, sitemap],
-    );
-    await service.audit(a, 'catalog_sync', b.id, String(b.enabled));
-    return { saved: true };
-  }
+  if (b.action === 'sync') throw problem('MANUAL_ONLY','Solo se permiten cargas manuales.');
   if (b.action === 'list')
     return (
       await service.pool.query(
-        `SELECT s.*,count(p.id)::int total,count(p.id) FILTER (WHERE p.active AND NOT p.sold_out)::int eligible FROM findi.external_stores s LEFT JOIN findi.external_parts p ON p.store_id=s.id GROUP BY s.id ORDER BY s.name`,
+        `SELECT s.*,(SELECT jsonb_agg(r ORDER BY r.reviewed_at DESC) FROM (SELECT * FROM findi.index_reviews WHERE store_id=s.id ORDER BY reviewed_at DESC LIMIT 20) r) reviews,count(p.id)::int total,count(p.id) FILTER (WHERE ${eligible})::int eligible FROM findi.external_stores s LEFT JOIN findi.external_parts p ON p.store_id=s.id GROUP BY s.id ORDER BY s.name`,
       )
-    ).rows;
+    ).rows.map(({robots_rules,...shop})=>shop);
   if (b.action === 'inventory')
     return (
       await service.pool.query(
@@ -331,24 +335,51 @@ export async function external(service: AutoService, a: Actor, b: any) {
     }
   }
   if (b.action === 'preview') {
-    const s = await service.one(
-      "SELECT origin,photos_enabled FROM findi.external_stores WHERE id=$1 AND excluded_at IS NULL AND rights_status<>'rejected'",
-      [id(b.storeId)],
-    );
-    requireFields(s);
-    const u = url(b.url, s.origin);
+    const s=await service.one("SELECT * FROM findi.external_stores WHERE id=$1 AND excluded_at IS NULL AND rights_status='authorized'",[id(b.storeId)]);
+    requireFields(s,'Revisa las condiciones de la tienda antes de leer fichas.');
+    const u=url(productLink(b.url,s.origin),s.origin);
+    requireFields(Date.now()-Date.parse(s.reviewed_at)<86400000,'Actualiza la revisión de robots.txt antes de consultar esta tienda.');
+    const delay=checkRules(s.origin,s.robots_rules,u.href);
+    const reserved=await service.one(`UPDATE findi.external_stores SET next_read_at=now()+$2*interval '1 second'
+      WHERE id=$1 AND rights_status='authorized' AND excluded_at IS NULL AND (next_read_at IS NULL OR next_read_at<=now())
+      RETURNING id`,[s.id,delay]);
+    requireFields(reserved,'Espera antes de volver a consultar esta tienda.');
     try {
-      const product = extractProduct((await readSource(u)).data.toString(), u);
+      const html=(await readSource(u)).data.toString();
+      if(/<title[^>]*>[^<]*(captcha|access denied|just a moment|acceso denegado)/i.test(html))
+        throw Object.assign(Error(),{status:403});
+      const product = extractProduct(html, u);
       return {
-        ...product, images: s.photos_enabled ? product.images : [],
+        ...product, name:normalizePartName(product.name), images: [],
         url: u.href,
       };
-    } catch {
+    } catch (error:any) {
+      if([401,403,429].includes(error.status)){
+        await service.tx(async c=>{
+          const reason='Acceso restringido por la fuente · '+error.status;
+          await c.query(`WITH blocked AS (
+            UPDATE findi.external_stores SET active=false,sync_enabled=false,rights_status='rejected',authorization_note=$2,reviewed_at=now()
+            WHERE id=$1 AND excluded_at IS NULL RETURNING id,terms_url)
+            INSERT INTO findi.index_reviews(store_id,decision,terms_url,note,reviewer)
+            SELECT id,'rejected',terms_url,$2,$3 FROM blocked`,[s.id,reason,a.uid]);
+          await service.audit(a,'index_read_blocked',s.id,String(error.status),c);
+        });
+        throw problem('ACCESS_RESTRICTED','La fuente restringió el acceso. Tienda oculta hasta nueva revisión.');
+      }
       throw problem(
         'READ_FAILED',
-        'No se pudo leer la ficha. Revisa la URL final o completa los datos manualmente.',
+        'No se pudo leer la ficha. Revisa la URL final y las restricciones del sitio.',
       );
     }
+  }
+  let termsUrl:string|null=null, rules:string|null=null;
+  if(b.action==='storeRights' && b.authorization==='authorized' && b.photos===false){
+    const shop=await service.one('SELECT origin FROM findi.external_stores WHERE id=$1 AND excluded_at IS NULL',[id(b.id)]);
+    requireFields(shop && b.reviewConfirmed===true && text(b.note,500),'Confirma la revisión y registra sus fundamentos.');
+    termsUrl=url(b.termsUrl,shop.origin).href;
+    const slot=await service.one("UPDATE findi.external_stores SET next_read_at=now()+interval '5 seconds' WHERE id=$1 AND excluded_at IS NULL AND (next_read_at IS NULL OR next_read_at<=now()) RETURNING id",[b.id]);
+    requireFields(slot,'Espera antes de repetir la revisión de esta tienda.');
+    rules=await rulesFor(shop.origin);
   }
   return service.tx(async (c) => {
     if (b.action === 'storeRights' || b.action === 'excludeStore') {
@@ -369,19 +400,21 @@ export async function external(service: AutoService, a: Actor, b: any) {
         const status=b.authorization, note=text(b.note,500);
         requireFields(['pending','authorized','rejected'].includes(status) && b.photos===false,'Revisa la autorización.');
         requireFields(status!=='authorized'||note,'Registra una referencia del permiso obtenido.');
-        const denied=status==='rejected';
+        const denied=status!=='authorized';
         await c.query(`UPDATE findi.external_stores SET rights_status=$2,authorization_note=$3,reviewed_at=now(),
-          photos_enabled=$4,active=active AND NOT $5,sync_enabled=sync_enabled AND NOT $5 WHERE id=$1`,
-          [shop.id,status,note,false,denied]);
+          terms_url=$4,robots_rules=$6,active=active AND NOT $5,sync_enabled=false WHERE id=$1`,
+          [shop.id,status,note,termsUrl,denied,rules]);
         if(denied)await c.query('DELETE FROM findi.catalog_queue WHERE store_id=$1',[shop.id]);
         await service.audit(a,'external_rights',shop.id,status+' photos=false',c);
       }
+      await c.query('INSERT INTO findi.index_reviews(store_id,reviewer,decision,terms_url,note,robots_hash) VALUES($1,$2,$3,$4,$5,$6)',
+        [shop.id,a.uid,b.action==='excludeStore'?'excluded':b.authorization,termsUrl,text(b.reason||b.note,500),rules===null?null:createHash('sha256').update(rules).digest('hex')]);
       return {saved:true};
     }
     if (b.action === 'storeVisibility') {
       requireFields(typeof b.active === 'boolean', 'Selecciona la visibilidad.');
       const store = await service.one(
-        "UPDATE findi.external_stores SET active=$2 WHERE id=$1 AND excluded_at IS NULL AND rights_status<>'rejected' RETURNING id,name,active",
+        "UPDATE findi.external_stores SET active=$2 WHERE id=$1 AND excluded_at IS NULL AND (NOT $2 OR rights_status='authorized') RETURNING id,name,active",
         [id(b.id), b.active], c,
       );
       requireFields(store, 'Tienda desconocida, rechazada o excluida.');
@@ -418,7 +451,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
           )
         : await service.one(
             'INSERT INTO findi.external_stores(name,origin,active,locations) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING RETURNING *',
-            [name, url(b.origin).origin, b.active,JSON.stringify(locations)],
+            [name, url(b.origin).origin, false,JSON.stringify(locations)],
             c,
           );
       requireFields(
@@ -452,7 +485,8 @@ export async function external(service: AutoService, a: Actor, b: any) {
       [id(b.storeId)],
       c,
     );
-    requireFields(s && !s.excluded_at && s.rights_status!=='rejected','Selecciona una tienda que admita importaciones.');
+    requireFields(s && !s.excluded_at && s.rights_status==='authorized','Primero registra una revisión favorable de la tienda.');
+    requireFields(Date.now()-Date.parse(s.reviewed_at)<86400000,'Actualiza la revisión de robots.txt antes de importar.');
     const publishing = b.action === 'publish';
     if (publishing) requireFields(s.active, 'La tienda está pausada.');
     const seen = new Set<string>();
@@ -469,9 +503,10 @@ export async function external(service: AutoService, a: Actor, b: any) {
           msg + 'revisa el enlace a la ficha y el dominio.',
         );
       }
+      checkRules(s.origin,s.robots_rules,link);
       requireFields(!seen.has(link), msg + 'URL repetida.');
       seen.add(link);
-      const name = text(r.name, 160),
+      const name = normalizePartName(text(r.name, 160)),
         price = Number(r.price || 0),
         year = Number(r.year || 0),
         condition = r.condition || 'sin_informar';
@@ -507,6 +542,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
       const imageUrls = [
         ...new Set(raw.map((v: unknown) => url(v, s.origin).href)),
       ];
+      requireFields(!/^(outofstock|soldout|discontinued)$/i.test(r.stock || ''),msg+'Producto agotado o discontinuado.');
       if (publishing)
         requireFields(
           price > 0 &&
@@ -532,6 +568,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
         },
       });
     }
+    await c.query("SELECT set_config('trovio.reviewer',$1,true)",[a.uid]);
     const params = [s.id, JSON.stringify(batch)];
     const input = `jsonb_to_recordset($2::jsonb) AS x(link text,name text,price int,condition text,sku text,part text,make text,model text,year int,details jsonb)`;
     const conflict = await service.one(
