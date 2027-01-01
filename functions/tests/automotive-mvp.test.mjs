@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5545,6 +5545,7 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  const call=b=>external(service,actors.admin,b);
  const origin='https://example.test';
  const store=await call({action:'store',name:'Local',origin,active:true});
+ await call({action:'storeRights',id:store.id,photos:true,authorization:'authorized',note:'Local test'});
  const save=rows=>call({action:'import',storeId:store.id,rows});
  const row={url:origin+'/part',name:'Óptico',sku:'K-240',imageUrl:origin+'/a.jpg',price:8900};
  const publish={action:'publish',storeId:store.id,rows:[row]};
@@ -5591,4 +5592,31 @@ test('catalog filters combine multiple models, year ranges, store locations and 
  await service.pool.query("UPDATE findi.external_parts SET vehicle_make='Toyota, Ford',vehicle_model='Yaris, Escape',details=details || $1::jsonb WHERE url=$2",[JSON.stringify({modelsByMake:{toyota:'Yaris',ford:'Escape'}}),row.url]);
  assert.equal((await service.catalog({...q,model:'Escape'})).total,0);
  assert.equal((await service.catalog({...q,model:'Escape',make:'Ford'})).total,1);
+});
+
+test('store rights suppress images and exclusions survive future imports and domain aliases',async t=>{
+ const {external}=await import('../lib/automotive/external.js');
+ const {service,actors}=await fixture(t);
+ const call=b=>external(service,actors.admin,b);
+ const create={action:'store',origin:'https://www.shop.test',name:'Test',active:true};
+ const shop=await call(create);
+ const rights={action:'storeRights',id:shop.id,authorization:'authorized',photos:true};
+ await assert.rejects(call(rights));
+ await assert.rejects(external(service,actors.vendor,{...rights,note:'x'}));
+ await call({...rights,note:'fixture'});
+ const batch={action:'import',storeId:shop.id,rows:[{url:create.origin+'/one',name:'A',imageUrl:create.origin+'/one.jpg'}]};
+ const {ids}=await call(batch);
+ assert.equal((await service.part(ids[0])).media.length,1);
+ await call({...rights,note:'fixture',photos:false});
+ assert.deepEqual((await service.part(ids[0])).media,[]);
+ assert.deepEqual((await service.catalog({source:'external'})).items[0].media,[]);
+ await call({...rights,authorization:'rejected'});
+ await assert.rejects(call(batch));
+ await assert.rejects(service.part(ids[0]));
+ await assert.rejects(call({action:'storeVisibility',id:shop.id,active:true}));
+ const exclude={action:'excludeStore',id:shop.id,domain:'shop.test',reason:'fixture'};
+ await assert.rejects(call({...exclude,domain:'other.test'}));
+ await call(exclude);
+ for(const action of [batch,{...rights,note:'test'},{...create,origin:'https://shop.test'},{...create,origin:'https://new.shop.test'},{action:'sync',enabled:true,id:shop.id},{action:'storeVisibility',id:shop.id,active:true}])await assert.rejects(call(action));
+ assert.ok((await call({action:'list'}))[0].excluded_at);
 });

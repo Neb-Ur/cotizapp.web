@@ -760,7 +760,7 @@ export class AutoService {
         match:q.year||q.make||q.model?'referencia':null});
     }
     if(includeExternal && rows.length<selected.length){
-      const offers=await this.pool.query('SELECT p.*,s.locations,s.name shop'+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
+      const offers=await this.pool.query('SELECT p.*,s.photos_enabled,s.locations,s.name shop'+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
       for(const p of offers.rows) byId.set(p.id,externalPart(p));
     }
     const parts = selected.map(key=>byId.get(key)).filter(Boolean);
@@ -861,7 +861,7 @@ export class AutoService {
   async part(partId: string) {
     const p = await this.one(this.partSelect() + ' AND p.id=$1', [id(partId)]);
     if (!p) {
-      const offer=await this.one('SELECT p.*,s.locations,s.name shop'+externalFrom+' AND p.id=$1',[partId]);
+      const offer=await this.one('SELECT p.*,s.photos_enabled,s.locations,s.name shop'+externalFrom+' AND p.id=$1',[partId]);
       if(offer)return externalPart(offer);
     }
     if (!p) problem('PART_NOT_FOUND', 'La pieza no está publicada.', 404);

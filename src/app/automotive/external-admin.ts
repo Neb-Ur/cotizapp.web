@@ -80,7 +80,7 @@ import { AutoClient, ClientError, errorText } from './client';
         >Ver producto publicado</a
       >
     }
-    @if (!quick) {<a class="button secondary" routerLink="/admin/visibilidad">Mostrar u ocultar tiendas externas</a>}
+    @if (!quick) {<a class="button secondary" routerLink="/admin/visibilidad">Visibilidad, permisos y exclusiones</a>}
     <fieldset [disabled]="busy()">
       <section class="panel">
         <div class="line">
@@ -89,9 +89,9 @@ import { AutoClient, ClientError, errorText } from './client';
             <select [ngModel]="shop.id" (ngModelChange)="choose($event)">
               <option value="">Nueva tienda</option>
               @for (s of stores; track s.id) {
-                <option [value]="s.id">
+                <option [value]="s.id" [disabled]="s.excluded_at || s.rights_status==='rejected'">
                   {{ s.name }} · {{ s.total }} fichas
-                  {{ s.active ? '' : '· Pausada' }}
+                  {{ s.excluded_at ? '· Excluida' : s.rights_status==='rejected' ? '· Rechazada' : s.active ? '' : '· Pausada' }}
                 </option>
               }
             </select></label
@@ -250,10 +250,10 @@ import { AutoClient, ClientError, errorText } from './client';
               <label
                 >SKU de la tienda<input [(ngModel)]="draft.sku" maxlength="100"
               /></label>
-              <label
+              @if (shop.photos_enabled) { <label
                 >URL de fotos autorizadas (separa con |)<input
                   [(ngModel)]="draft.imageUrl"
-              /></label>
+              /></label> } @else { <p class="muted">Fotos desactivadas para esta tienda.</p> }
               <label
                 >Referencia o código OEM<input [(ngModel)]="draft.partNumber"
               /></label>
@@ -318,8 +318,7 @@ import { AutoClient, ClientError, errorText } from './client';
           }
           @if (quick) {
             <p class="muted">
-              Completa el nombre, el precio en pesos y al menos una foto HTTPS
-              del dominio de la tienda. Solo publica productos disponibles.
+              Completa el nombre y el precio. @if(shop.photos_enabled){ Incluye al menos una foto autorizada del dominio de la tienda. } Solo publica productos disponibles.
             </p>
             @if (draft.name) {
               <div class="row">
@@ -354,7 +353,7 @@ import { AutoClient, ClientError, errorText } from './client';
             }
           } @else {
             <p class="muted">
-              Al guardar, Trovio buscará hasta seis fotos por ficha. Mantén esta
+              @if(shop.photos_enabled){ Al guardar, Trovio buscará hasta seis fotos por ficha. } Mantén esta
               pestaña abierta hasta finalizar la carga.
             </p>
             <p class="muted">
@@ -372,7 +371,7 @@ import { AutoClient, ClientError, errorText } from './client';
                     !draft.name?.trim() ||
                     !draft.url ||
                     !(draft.price > 0) ||
-                    !draft.imageUrl?.trim()
+                    (shop.photos_enabled && !draft.imageUrl?.trim())
                   : bulk
                     ? !rows.length
                     : !draft.name || !draft.url
@@ -396,7 +395,7 @@ import { AutoClient, ClientError, errorText } from './client';
               <div class="line row">
                 @if (
                   p.active &&
-                  shop.active &&
+                  shop.active && shop.photos_enabled &&
                   (p.details.imageUrls?.length || p.details.photos?.length)
                 ) {
                   <img
@@ -437,7 +436,7 @@ import { AutoClient, ClientError, errorText } from './client';
                     >Ficha original ↗</a
                   >
                 </div>
-                @if (p.details.photos?.length) {
+                @if (shop.photos_enabled) { @if (p.details.photos?.length) {
                   <button class="button secondary" (click)="convert(p.id)">
                     Verificar y sustituir copias por URL
                   </button>
@@ -452,7 +451,7 @@ import { AutoClient, ClientError, errorText } from './client';
                       : 'Buscar fotos'
                   }}
                 </button>
-                <button class="button secondary" (click)="edit(p)">
+                } <button class="button secondary" (click)="edit(p)">
                   Editar
                 </button>
                 <button class="button secondary" (click)="toggle(p)">
@@ -486,6 +485,7 @@ export class ExternalAdmin {
     return /^(outofstock|soldout|discontinued)$/i.test(this.draft.stock || '');
   }
   photosForPreview(): string[] {
+    if (!this.shop.photos_enabled) return [];
     return [
       ...new Set<string>(
         (this.draft.imageUrl || '').split('|').map((v: string) => v.trim()),
@@ -766,8 +766,8 @@ export class ExternalAdmin {
       if (this.quick) {
         const photos = this.photosForPreview();
         if (
-          !photos.length ||
-          photos.length !== this.draft.imageUrl.split('|').length
+          this.shop.photos_enabled && (!photos.length ||
+          photos.length !== this.draft.imageUrl.split('|').length)
         )
           throw new ClientError(
             'Usa hasta seis fotos distintas del dominio de la tienda.',
@@ -823,7 +823,7 @@ export class ExternalAdmin {
         });
         saved += batch.length;
         for (const [index, id] of result.ids.entries()) {
-          if (batch[index].imageUrl || batch[index].imageUrls?.length) continue;
+          if (!this.shop.photos_enabled || batch[index].imageUrl || batch[index].imageUrls?.length) continue;
           this.message.set(
             'Guardados ' +
               saved +

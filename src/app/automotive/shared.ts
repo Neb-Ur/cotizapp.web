@@ -12,7 +12,7 @@ import { errorText, slug } from './client';
   standalone: true,
   imports: [UiIcon, StoreSeal, CommonModule, RouterLink],
   template: ` <article class="part-card" [class.compact-part]="compact">
-    <div class="badge-frame"><div class="photo-seals"><store-seal [overlay]="true" [verified]="part.store?.verified" [founder]="!!part.store?.founder" [compact]="true"  /></div>
+    <div class="badge-frame"><div class="photo-seals"><store-seal [external]="!!part.externalUrl" [overlay]="true" [verified]="part.store?.verified" [founder]="!!part.store?.founder" [compact]="true"  /></div>
     <a
       class="part-image"
       [routerLink]="['/piezas', part.id, slug(part.name)]"

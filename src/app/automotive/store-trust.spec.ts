@@ -29,3 +29,12 @@ it('renders the founder and verification states independently, including revocat
     }
   }
 });
+
+it('identifies external offers without a Trovio verification judgement', () => {
+  TestBed.configureTestingModule({imports:[StoreSeal]});
+  const fixture=TestBed.createComponent(StoreSeal);
+  fixture.componentRef.setInput('external',true);
+  fixture.componentRef.setInput('verified',false);
+  fixture.detectChanges();
+  expect(fixture.nativeElement.textContent.trim()).toBe('Tienda externa');
+});

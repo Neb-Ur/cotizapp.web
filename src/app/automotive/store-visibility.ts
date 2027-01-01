@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AutoClient, errorText } from './client';
 import { UiIcon } from './ui-icon';
@@ -11,11 +11,18 @@ interface ExternalStore {
   active: boolean;
   total: number;
   eligible: number;
+  rights_status: 'pending' | 'authorized' | 'rejected';
+  photos_enabled: boolean;
+  domain_key: string;
+  authorization_note: string;
+  reviewed_at: string | null;
+  excluded_at: string | null;
+  exclusion_reason: string;
 }
 
 @Component({
   standalone: true,
-  imports: [DecimalPipe, RouterLink, UiIcon],
+  imports: [DatePipe, DecimalPipe, RouterLink, UiIcon],
   template: ` <section class="container section narrow-wide">
     <a class="text-link" routerLink="/admin">← Administración</a>
     <h1>Visibilidad de tiendas externas</h1>
@@ -27,6 +34,19 @@ interface ExternalStore {
       Al volver a mostrar la tienda, los productos agotados o despublicados
       seguirán ocultos.
     </p>
+    <p class="muted">
+      El permiso del catálogo y el uso de fotos se revisan por separado.
+      Pendiente indica que todavía no hay un permiso registrado. Rechazar oculta
+      la tienda y bloquea las importaciones.
+    </p>
+    <div class="tabs">
+      <button [class.active]="!excluded()" (click)="excluded.set(false)">
+        Tiendas ({{ stores().length - blocked().length }})
+      </button>
+      <button [class.active]="excluded()" (click)="excluded.set(true)">
+        Exclusión permanente ({{ blocked().length }})
+      </button>
+    </div>
     <div class="toolbar">
       <strong
         >{{ stores().length }} tiendas · {{ visible() | number }} productos
@@ -43,7 +63,7 @@ interface ExternalStore {
       <p role="status">Consultando tiendas…</p>
     }
     <div class="panel" [attr.aria-busy]="!!busy()">
-      @for (s of stores(); track s.id) {
+      @for (s of displayed(); track s.id) {
         <article [class.hidden-store]="!s.active">
           <div class="identity">
             <tv-icon name="shop" />
@@ -58,33 +78,196 @@ interface ExternalStore {
             <b>{{ (s.active ? s.eligible : 0) | number }}</b> de
             {{ s.total | number }} visibles
           </div>
-          <select
-            [attr.aria-label]="'Visibilidad de ' + s.name"
-            [value]="s.active ? 'visible' : 'hidden'"
-            [disabled]="!!busy()"
-            (change)="update(s, $event)"
-          >
-            <option value="visible">Visible</option>
-            <option value="hidden">Oculta</option>
-          </select>
+          @if (s.excluded_at) {
+            <span class="pill">Excluida</span>
+            <p class="wide">
+              Bloqueada el {{ s.excluded_at | date: 'dd/MM/yyyy' }} ·
+              {{ s.exclusion_reason }}
+            </p>
+          } @else {
+            <select
+              [attr.aria-label]="'Visibilidad de ' + s.name"
+              [value]="s.active ? 'visible' : 'hidden'"
+              [disabled]="!!busy() || s.rights_status === 'rejected'"
+              (change)="update(s, $event)"
+            >
+              <option value="visible">Visible</option>
+              <option value="hidden">Oculta</option>
+            </select>
+            <details class="wide">
+              <summary>
+                Permisos · {{ labels[s.rights_status] }} · Fotos
+                {{ s.photos_enabled ? 'activadas' : 'desactivadas' }}
+              </summary>
+              <fieldset [disabled]="!!busy()">
+                @if (policies[s.domain_key]; as review) {
+                  <p class="review">
+                    {{ review.summary }}
+                    <a
+                      [href]="review.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Ver fuente ↗</a
+                    >
+                  </p>
+                }
+                <label
+                  >Autorización de {{ s.name }}
+                  <select
+                    #status
+                    [value]="s.rights_status"
+                    (change)="
+                      photo.disabled = status.value === 'rejected';
+                      status.value === 'rejected' && (photo.checked = false)
+                    "
+                  >
+                    <option value="pending">Pendiente</option>
+                    <option value="authorized">Autorizada</option>
+                    <option value="rejected">Rechazada</option>
+                  </select>
+                </label>
+                <label class="check"
+                  ><input
+                    type="checkbox"
+                    #photo
+                    [disabled]="s.rights_status === 'rejected'"
+                    [checked]="s.photos_enabled"
+                  />Mostrar fotos de {{ s.name }}</label
+                >
+                <label
+                  >Referencia del permiso o nota interna
+                  <textarea
+                    #note
+                    maxlength="500"
+                    [value]="s.authorization_note"
+                    placeholder="Fecha, alcance y referencia del documento o correo"
+                  ></textarea>
+                </label>
+                @if (s.reviewed_at) {
+                  <p class="muted">
+                    Última revisión
+                    {{ s.reviewed_at | date: 'dd/MM/yyyy HH:mm' }}
+                  </p>
+                }
+                <button
+                  class="button"
+                  (click)="
+                    policy(s, {
+                      action: 'storeRights',
+                      authorization: status.value,
+                      photos: photo.checked,
+                      note: note.value,
+                    })
+                  "
+                >
+                  Guardar permisos
+                </button>
+                <details class="danger">
+                  <summary>Excluir permanentemente</summary>
+                  <p>
+                    Oculta las fichas, bloquea fotos e importaciones y excluye
+                    el dominio y sus subdominios. No podrás revertirlo desde el
+                    panel.
+                  </p>
+                  <label
+                    >Motivo del retiro<input
+                      #reason
+                      maxlength="500"
+                      (input)="(0)"
+                  /></label>
+                  <label
+                    >Escribe {{ s.domain_key }} para confirmar<input
+                      #domain
+                      autocomplete="off"
+                      (input)="(0)"
+                  /></label>
+                  <button
+                    class="button"
+                    [disabled]="
+                      !reason.value.trim() ||
+                      domain.value.trim() !== s.domain_key
+                    "
+                    (click)="
+                      policy(s, {
+                        action: 'excludeStore',
+                        domain: domain.value,
+                        reason: reason.value,
+                      })
+                    "
+                  >
+                    Confirmar exclusión permanente
+                  </button>
+                </details>
+              </fieldset>
+            </details>
+          }
           @if (busy() === s.id || changed() === s.id) {
             <small role="status">{{
               busy() === s.id
                 ? 'Guardando…'
-                : s.active
-                  ? 'Tienda visible en el catálogo.'
-                  : 'Tienda oculta. Las fichas se conservaron.'
+                : saved()
+                  ? 'Permisos guardados.'
+                  : s.active
+                    ? 'Tienda visible en el catálogo.'
+                    : 'Tienda oculta. Las fichas se conservaron.'
             }}</small>
           }
         </article>
       } @empty {
         @if (!busy() && !error()) {
-          <p>Aún no hay tiendas registradas.</p>
+          <p>
+            {{
+              excluded()
+                ? 'No hay dominios excluidos.'
+                : 'Aún no hay tiendas registradas.'
+            }}
+          </p>
         }
       }
     </div>
   </section>`,
   styles: `
+    .wide {
+      grid-column: 1/-1;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--tv-green);
+      font-weight: 750;
+      font-size: 14px;
+      padding: 10px 0;
+    }
+    fieldset {
+      padding: 14px;
+      background: var(--surface);
+      border-radius: 14px;
+    }
+    .check {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      min-height: 44px;
+    }
+    .danger {
+      margin-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    .danger summary {
+      color: var(--danger);
+    }
+    .danger button {
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+    .review {
+      font-size: 14px;
+    }
+    .review a {
+      color: var(--tv-green);
+      font-weight: 750;
+    }
     h1 {
       margin: 18px 0 12px;
       font-size: clamp(25px, 4vw, 36px);
@@ -154,7 +337,7 @@ interface ExternalStore {
       color: var(--tv-green);
       cursor: pointer;
     }
-    .hidden-store select:not([multiple]) {
+    .hidden-store > select:not([multiple]) {
       background-color: #fff3e3;
       border-color: #efcfa9;
       color: #833d09;
@@ -196,6 +379,79 @@ export class StoreVisibility {
   busy = signal('');
   changed = signal('');
   error = signal('');
+  labels = {
+    pending: 'Pendiente',
+    authorized: 'Autorizada',
+    rejected: 'Rechazada',
+  };
+  saved = signal(false);
+  excluded = signal(false);
+  blocked = computed(() => this.stores().filter((s) => s.excluded_at));
+  displayed = computed(() =>
+    this.excluded()
+      ? this.blocked()
+      : this.stores().filter((s) => !s.excluded_at),
+  );
+  policies: Record<string, { url: string; summary: string }> = {
+    'nycmotors.cl': {
+      url: 'https://nycmotors.cl/pages/terminos-y-condiciones',
+      summary:
+        'Exige autorización previa por escrito para usar o reproducir contenido.',
+    },
+    'loncorad.cl': {
+      url: 'https://www.loncorad.cl/policies/terms-of-service',
+      summary:
+        'Prohíbe reproducir contenido total o parcialmente sin autorización.',
+    },
+    'autopartesruta360.cl': {
+      url: 'https://autopartesruta360.cl/legal/terminos',
+      summary: 'Exige autorización expresa para reproducir contenido.',
+    },
+    'todoautochile.cl': {
+      url: 'https://todoautochile.cl/terminos-y-condiciones/',
+      summary:
+        'Prohíbe interferir con el sitio. No se encontró una licencia de reutilización.',
+    },
+    'radiadoresalternativos.cl': {
+      url: 'https://www.radiadoresalternativos.cl/terminos-de-servicio/',
+      summary:
+        'Condiciones de venta y disponibilidad. No se encontró una licencia de reutilización.',
+    },
+    'sansofrenosysuspension.cl': {
+      url: 'https://www.sansofrenosysuspension.cl/terminos-y-condiciones/',
+      summary:
+        'Política de venta y devolución. No se encontró una licencia de reutilización.',
+    },
+    'propartschile.cl': {
+      url: 'https://propartschile.cl/servicio-cliente/',
+      summary:
+        'Se revisaron las políticas de atención al cliente. No se encontró una licencia de reutilización.',
+    },
+  };
+  async policy(s: ExternalStore, fields: Record<string, string | boolean>) {
+    if (this.busy()) return;
+    this.busy.set(s.id);
+    this.error.set('');
+    this.changed.set('');
+    try {
+      await this.client.request(
+        '/admin/external',
+        'POST',
+        { id: s.id, ...fields },
+        true,
+      );
+      this.busy.set('');
+      await this.load();
+      this.saved.set(true);
+      this.changed.set(s.id);
+      if (fields['action'] === 'excludeStore') this.excluded.set(true);
+    } catch (e) {
+      this.error.set(errorText(e));
+      window.scrollTo(0, 0);
+    } finally {
+      this.busy.set('');
+    }
+  }
   ngOnInit() {
     void this.load();
   }
@@ -220,6 +476,7 @@ export class StoreVisibility {
     }
   }
   async update(s: ExternalStore, event: Event) {
+    this.saved.set(false);
     const select = event.target as HTMLSelectElement;
     const active = select.value === 'visible';
     select.value = s.active ? 'visible' : 'hidden';

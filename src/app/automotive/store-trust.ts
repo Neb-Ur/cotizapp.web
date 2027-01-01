@@ -14,6 +14,9 @@ import {
   standalone: true,
   template: `
     <span class="seal-list" [class.compact]="compact">
+      @if(external){
+        <span class="seal external"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-10 10M9 5H4v15h15v-5" /></svg>Tienda externa</span>
+      } @else {
       @if (founder) {
         <span class="seal founder-seal">
           <svg
@@ -60,8 +63,8 @@ import {
           <span>Sin verificar</span>
         }
       </span>
-    </span>
-    @if (verified && !overlay) {
+    } </span>
+    @if (!external && verified && !overlay) {
       <span class="scope">Trovio no garantiza la pieza ni la compra.
         @if (date) { Revisión: {{ date | date:'dd/MM/yyyy' }}. }
         @if (criteria) { <a href="/ayuda#verificacion">Qué revisamos</a> }
@@ -78,6 +81,7 @@ import {
         max-width: 100%;
         vertical-align: middle;
       }
+      .seal.external {background:#e4faf2;color:#075f51;border:1px solid #c1e8dc}
       .seal-list {
         display: flex;
         flex-wrap: wrap;
@@ -140,6 +144,7 @@ import {
   ],
 })
 export class StoreSeal {
+  @Input() external=false;
   @Input() founder = false;
   @Input() overlay = false;
   @Input() compact = false;

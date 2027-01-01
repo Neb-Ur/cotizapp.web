@@ -96,7 +96,7 @@ import { A11yModule } from '@angular/cdk/a11y';
       @if (kind === 'piezas') {
         <div class="detail-grid">
           <div class="gallery product-gallery badge-frame">
-            <div class="photo-seals"><store-seal [overlay]="true" [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" /></div>
+            <div class="photo-seals"><store-seal [external]="!!value.externalUrl" [overlay]="true" [verified]="value.store?.verified" [founder]="!!value.store?.founder" [date]="value.store?.verifiedAt" [criteria]="true" /></div>
 
             @if (photos().length) {
               <a
@@ -154,7 +154,7 @@ import { A11yModule } from '@angular/cdk/a11y';
             </p>
             @if(value.externalUrl) {
               <div class="info-block external-offer">
-                <span class="pill"><tv-icon name="shop" /> Tienda externa</span>
+
                 @if(value.details.partBrand){<p>Marca del repuesto · {{value.details.partBrand}}</p>}
                 @for (place of value.store.locations; track $index){<p>{{place.commune}} · {{place.region}}</p>}
                 <p>Precio registrado el {{value.confirmedAt | date:'dd/MM/yyyy'}}. Confirma precio y disponibilidad en {{value.store.name}}.</p>

@@ -230,9 +230,9 @@ export function createAutoApp(
     const column=req.params.size?'thumbnail':'content';
     const photo=await service.one(`SELECT f.${column} AS data FROM findi.external_photos f
       JOIN findi.external_parts p ON f.part_id=p.id JOIN findi.external_stores s ON p.store_id=s.id
-      WHERE f.id=$1 AND p.active AND s.active`,[id(req.params.id)]);
+      WHERE f.id=$1 AND p.active AND s.active AND s.photos_enabled`,[id(req.params.id)]);
     if(!photo)return res.sendStatus(404);
-    res.set('Cache-Control','private, max-age=300').type('image/webp').send(photo.data);
+    res.set('Cache-Control','private, no-store').type('image/webp').send(photo.data);
   }));
   router.post('/admin/external',auth(),admin,limited('external-admin',160),run((req,res)=>external(service,actor(res),req.body??{})));
   router.get('/inventory/ratings',auth(),run((req,res)=>ratings(service,'seller',req.query,actor(res))));
