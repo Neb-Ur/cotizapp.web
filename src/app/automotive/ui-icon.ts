@@ -1,6 +1,12 @@
 import { Component, Input } from '@angular/core';
 
 const paths = {
+  tools:'M4 6h16v14H4zM8 6V3h8v3M4 12h16M8 11v3M16 11v3',
+  heart:'M12 21 3 12C-3 4 7 0 12 7 17 0 27 4 21 12Z',
+  home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',
+  search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+  spark:'M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 2V8M16 5H22',
+  sort:'M7 21V3M3 7L7 3L11 7M17 3V21M13 17L17 21L21 17',
   support:
     'M4 14v-3a8 8 0 0 1 16 0v4a5 5 0 0 1-5 5h-3M4 11h3v6H5a1 1 0 0 1-1-1zM20 11h-3v6h2',
   account: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1',

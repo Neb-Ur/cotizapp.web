@@ -1,3 +1,4 @@
+import { MobileMarket } from './mobile-market';
 import { UiIcon } from './ui-icon';
 import {CatalogPager,catalogSizes} from './catalog-pager';
 import { InventorySelect } from './inventory-select';
@@ -7,7 +8,7 @@ import { analyticsVersion } from './traffic-pages';
 import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
 import { TerritoryFields } from './territory-fields';
 import { vehicleMakes, vehicleModels, normalized } from './piece-fields';
-import { Component, computed, inject, signal, OnInit } from '@angular/core';
+import { Component, computed, effect, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -17,7 +18,7 @@ import { AsyncPage, PartCard } from './shared';
 @Component({
   standalone: true,
   imports: [UiIcon, CatalogPager,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
-  template: catalogHero + `
+  template: `@if(!market.mobile()){`+catalogHero+`
     <section class="container search-wrap">
       <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
         <label class="search-main">¿Qué repuesto buscas?
@@ -124,6 +125,131 @@ import { AsyncPage, PartCard } from './shared';
         </div>
       </form>
     </section>
+    }@else{
+      <section class="market-search" [class.market-home]="home()">
+        @if(home()){<h1>Tu próximo repuesto, en un solo lugar.</h1>}
+        <form role="search" (ngSubmit)="search(1)">
+          @if(home()){
+            <div class="search-modes"><strong>Buscar repuestos</strong>
+              <button type="button" (click)="market.open('ai')"><tv-icon name="spark"/>Búsqueda IA</button>
+            </div>
+          }
+          <app-inventory-select label="Buscar repuestos" inputName="q" placeholder="Repuesto, vehículo o código OEM"
+            [maxLength]="160" [options]="suggestions()" [(value)]="filters.q" [searchField]="true"/>
+          <button type="submit" class="button" aria-label="Buscar repuestos"><tv-icon name="search"/>@if(home()){Buscar}</button>
+        </form>
+      </section>
+      <div class="market-filters">
+        <button (click)="openPanel(panel,'Filtros')"><tv-icon name="filter"/>Filtros @if(advanced()){·}</button>
+        <button (click)="openPanel(panel,'Mi vehículo')"><span>{{filters.make || 'Mi vehículo'}} {{filters.model}}</span><tv-icon name="down"/></button>
+        <button aria-label="Ordenar" (click)="openPanel(panel,'Ordenar')" [class.active-sort]="filters.sort"><tv-icon name="sort"/></button>
+      </div>
+      <dialog #panel class="market-sheet" aria-labelledby="panel-title" (cancel)="filters=backup" (click)="$event.target===panel ? cancelPanel(panel) : null">
+        <form class="sheet-body" ngNativeValidate (ngSubmit)="panel.close();search(1)">
+          <div class="market-heading"><h2 id="panel-title">{{section}}</h2>
+            <button type="button" aria-label="Cerrar" (click)="cancelPanel(panel)"><tv-icon name="close"/></button>
+          </div>
+          @switch(section){
+            @case('Mi vehículo'){
+              <label>Marca<select name="make" [ngModel]="filters.make" (ngModelChange)="setMake($event)">
+                <option value="">Todas</option>@for(m of makes();track m){<option [value]="m">{{m}}</option>}
+              </select></label>
+              <label>Modelo<select name="model" [(ngModel)]="filters.model" [disabled]="!filters.make">
+                <option value="">Todos</option>@for(m of models();track m){<option [value]="m">{{m}}</option>}
+              </select></label>
+              <label>Año<input type="number" name="year" min="1886" [max]="maxYear" placeholder="Todos" [(ngModel)]="filters.year"/></label>
+              <small>El año informado no garantiza compatibilidad.</small>
+            }
+            @case('Ordenar'){
+              @for(o of orders;track o[0]){
+                <label class="order-choice"><input type="radio" name="sort" [(ngModel)]="filters.sort" [value]="o[0]"/>{{o[1]}}</label>
+              }
+            }
+            @default{
+              <label>Categoría<select name="category" [(ngModel)]="filters.category"><option value="">Todas</option>
+                @for(c of categories;track c[0]){<option [value]="c[0]">{{c[0]}}</option>}
+              </select></label>
+              <label
+                >Condición<select
+                  name="condition"
+                  [(ngModel)]="filters.condition"
+                >
+                  <option value="">Todas</option>
+                  <option value="nuevo">Nuevo</option><option value="sin_informar">Sin informar</option>
+                  <option value="buen_estado">Buen estado</option>
+                  <option value="en_desarme">En desarme</option>
+                  <option value="con_detalles">Con detalles</option>
+                  <option value="para_reparar">Para reparar o repuestos</option>
+                </select></label
+              >
+              <label>Origen<select name="source" [(ngModel)]="filters.source">
+                <option value="">Todos</option><option value="trovio">Trovio</option><option value="external">Tienda indexada</option>
+              </select></label>
+              <territory-fields [model]="filters" [filter]="true" />
+              <label
+                >Precio mínimo CLP<input
+                  name="minPrice"
+                  type="number"
+                  min="0"
+                  max="2000000000"
+                  [(ngModel)]="filters.minPrice"
+                  placeholder="Sin mínimo"
+              /></label>
+              <label
+                >Precio máximo CLP<input
+                  name="maxPrice"
+                  type="number"
+                  min="0"
+                  max="2000000000"
+                  [(ngModel)]="filters.maxPrice"
+                  placeholder="Sin máximo"
+              /></label>
+              <small>La ubicación corresponde a la tienda. Los rangos excluyen piezas sin precio.</small>
+            }
+          }
+          <div class="sheet-actions"><button type="button" class="text-link" (click)="panel.close();clear()">Limpiar todo</button>
+            <button type="submit" class="button">Aplicar</button></div>
+        </form>
+      </dialog>
+    }
+    @if(market.mobile() && home()){
+      <section class="market-discover">
+        <div class="market-heading"><h2>Explora categorías</h2><button [attr.aria-expanded]="expanded" (click)="expanded=!expanded">{{expanded?'Ver menos':'Ver todas'}}</button></div>
+        <div class="category-strip" [class.expanded]="expanded">
+          @for(c of categories;track c[0]){
+            <a routerLink="/buscar" [queryParams]="{category:c[0]}">@if(c[0]==='Accesorios'){<span class="accessory"><tv-icon name="tools"/></span>}@else{<img [src]="'/assets/referencias/'+c[1]+'.webp'" alt=""/>}{{c[0]}}</a>
+          }
+        </div>
+        @if(showcase().length){
+          <div class="market-heading"><h2>Repuestos destacados</h2><a routerLink="/buscar">Ver más</a></div>
+          <div class="card-grid catalog-grid">
+            @for(part of showcase().slice(0,2);track part.id){<auto-part-card [part]="part" [compact]="true"/>}
+          </div>
+        }
+        @if(!showcase().length){<ng-container *ngTemplateOutlet="latest"/>}
+        <a class="market-help" [href]="partRequest()" target="_blank" rel="noopener noreferrer">
+          <tv-icon name="spark"/><span><b>¿No encuentras tu repuesto?</b> Pide ayuda por WhatsApp</span><tv-icon name="arrow"/>
+        </a>
+        @if(showcase().length){<ng-container *ngTemplateOutlet="latest"/>}
+        <ng-template #latest>
+          @if(error()){<p role="alert">{{error()}} <button (click)="load()">Reintentar</button></p>}
+          @else if(busy()){<p role="status">Cargando repuestos…</p>}
+          @else if(items().length){
+            <div class="market-heading"><h2>Últimos repuestos</h2><a routerLink="/buscar" [queryParams]="{sort:'recent'}">Ver más</a></div>
+            <div class="card-grid catalog-grid">
+              @for(part of items().slice(0,4);track part.id){<auto-part-card [part]="part" [compact]="true"/>}
+            </div>
+          }@else if(!showcase().length){<p role="status">Aún no hay repuestos publicados.</p>}
+        </ng-template>
+        <div class="market-heading"><h2>{{shops().length?'Negocios destacados':'Negocios'}}</h2><a routerLink="/negocios">Ver todos</a></div>
+        @for(shop of shops();track shop.id){
+          <a class="market-shop" [routerLink]="['/negocios',shop.id,slug(shop.name)]">
+            @if(shop.logo){<img [src]="shop.logo" alt=""/>}@else{<tv-icon name="shop"/>}
+            <span><b>{{shop.name}}</b>{{shop.commune}}</span><tv-icon name="arrow"/>
+          </a>
+        }
+      </section>
+    }@else{
     @if (showcase().length) {
       <section class="container section" aria-label="Destacados de portada">
         <div class="section-heading">
@@ -143,8 +269,8 @@ import { AsyncPage, PartCard } from './shared';
       <section class="container section catalog-results" id="repuestos" tabindex="-1" aria-labelledby="results-title">
         <div class="section-heading">
           <div>
-            <span class="eyebrow">Contacto directo con negocios</span>
-            <h2 id="results-title">{{ applied.length ? 'Resultados de búsqueda' : 'Repuestos y autos en desarme' }}</h2>
+            @if(!market.mobile()){<span class="eyebrow">Contacto directo con negocios</span>}
+            <h2 id="results-title">{{ market.mobile() ? "Resultados" : applied.length ? 'Resultados de búsqueda' : 'Repuestos y autos en desarme' }}</h2>
           </div>
           <a routerLink="/negocios">Ver negocios <tv-icon name="arrow" /></a>
         </div>
@@ -158,7 +284,9 @@ import { AsyncPage, PartCard } from './shared';
           </div>
         }
         @if (!busy() && !error() && resultsGrid().length) {
-          <catalog-pager [top]="true" [page]="page" [last]="totalPages()" [size]="pageSize" [total]="total()" [count]="items().length" (move)="search($event,true)" (changeSize)="resize($event)" />
+          @if(!market.mobile()){
+          <catalog-pager [top]="true"  [page]="page" [last]="totalPages()" [size]="pageSize" [total]="total()" [count]="items().length" (move)="search($event,true)" (changeSize)="resize($event)" />
+          }@else{<div class="market-count">{{total() | number}} repuestos · Página {{page}} de {{totalPages()}}</div>}
           @if (donors().length) {<p class="muted">{{donors().length}} {{donors().length === 1 ? 'auto en desarme' : 'autos en desarme'}} en esta página</p>}
         }
         @if (error()) {
@@ -267,11 +395,12 @@ import { AsyncPage, PartCard } from './shared';
               }
             }
           </div>
-          @if (page > 1 || hasMore()) {
+          @if (market.mobile() || page > 1 || hasMore()) {
             <catalog-pager [page]="page" [last]="totalPages()" [size]="pageSize" [total]="total()" [count]="items().length" (move)="search($event,true)" (changeSize)="resize($event)" />
           }
         }
       </section>
+    }
     }
     <section class="container callout">
       <div>
@@ -286,6 +415,34 @@ import { AsyncPage, PartCard } from './shared';
   `,
 })
 export class CatalogPage extends AsyncPage implements OnInit {
+  market=inject(MobileMarket);
+  private mobileLayout=this.market.mobile();
+  private readonly layout=effect(()=>{
+    const mobile=this.market.mobile();
+    if(mobile===this.mobileLayout)return;
+    this.mobileLayout=mobile;
+    if(this.home())void this.load();
+  });
+  shops=signal<any[]>([]);
+  section='';
+  expanded=false;
+  backup:any={};
+  categories=[['Motor','bomba'],['Iluminación','optico'],['Frenos','disco'],['Suspensión','amortiguador'],
+    ['Carrocería','espejo'],['Transmisión','embrague'],['Electricidad','alternador'],['Accesorios','']];
+  orders=[['','Relevancia'],['recent','Más recientes'],['price','Precio menor'],['price_desc','Precio mayor']];
+  openPanel(panel:HTMLDialogElement,section:string){
+    this.backup={...this.filters};
+    this.section=section;
+    panel.scrollTop=0;
+    panel.showModal();
+  }
+  cancelPanel(panel:HTMLDialogElement){
+    this.filters=this.backup;
+    panel.close();
+  }
+  home(){
+    return this.route.snapshot?.routeConfig?.path==='' && this.page===1 && !Object.values(this.submitted).some(Boolean);
+  }
   client = inject(AutoClient);
   route = inject(ActivatedRoute);
   router = inject(Router);
@@ -462,6 +619,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
       this.filters = {};
       for (const key of [
         'q',
+        'category',
         'make',
         'model',
         'year',
@@ -479,13 +637,13 @@ export class CatalogPage extends AsyncPage implements OnInit {
       this.filters.q = String(this.filters.q).trim();
       this.submitted = { ...this.filters };
       const labels: Record<string, string> = {
-        q: 'Pieza', make: 'Marca', model: 'Modelo', year: 'Año', source: 'Origen', condition: 'Condición',
+        q: 'Pieza', category:'Categoría', make: 'Marca', model: 'Modelo', year: 'Año', source: 'Origen', condition: 'Condición',
         region: 'Región', city: 'Ciudad', commune: 'Comuna', minPrice: 'Desde $', maxPrice: 'Hasta $',
         storeId: 'Negocio seleccionado', donorId: 'Auto seleccionado',
       };
       this.applied = Object.entries(labels).filter(([key]) => this.submitted[key])
         .map(([key, label]) => ({ key, label: key.endsWith('Id') ? label :
-          label + ' ' + (key==='source' ? (this.submitted[key]==='external'?'Tienda indexada':'Trovio') : String(this.submitted[key]).replaceAll('_', ' ')) }));
+          label + ' ' + (key==='source' ? (this.submitted[key]==='external'?'Tienda indexada':'Trovio') : key.endsWith('Price') ? Number(this.submitted[key]).toLocaleString('es-CL') : String(this.submitted[key]).replaceAll('_', ' ')) }));
       const size = Number(params['pageSize']);
       this.pageSize = this.sizes.includes(size) ? size : 24;
       const page = Number(params['page']);
@@ -516,10 +674,14 @@ export class CatalogPage extends AsyncPage implements OnInit {
         if (value !== '' && value != null) query.set(key, String(value));
       if (query.has('minPrice') && query.has('maxPrice') && Number(query.get('minPrice')) > Number(query.get('maxPrice')))
         throw new ClientError('El precio mínimo debe ser menor o igual al máximo.');
-      const home =
-        this.route.snapshot?.routeConfig?.path === '' &&
-        this.page === 1 &&
-        !Object.values(this.submitted).some(Boolean);
+      const home=this.home();
+      if(home && this.market.mobile()){
+        query.set('sort','recent');
+        query.set('pageSize','10');
+        void this.client.request('/stores?home=1').then(stores=>{
+          if(seq===this.loadSequence)this.shops.set(stores);
+        }).catch(()=>this.shops.set([]));
+      }
       const [, result, promoted] = await Promise.all([
         this.client.loadConfig(true),
         this.results('/catalog?' + query, home),
@@ -565,7 +727,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
   search(page: number, paginating = false) {
     const filters = paginating ? this.submitted : this.filters;
     void this.router.navigate(['/buscar'], {
-      fragment: 'repuestos',
+      fragment: this.market.mobile()?undefined:'repuestos',
       queryParams: {
         ...filters,
         q: String(filters.q || '').trim(),

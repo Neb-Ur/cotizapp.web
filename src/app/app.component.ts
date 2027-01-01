@@ -1,3 +1,4 @@
+import { MobileMarket, MarketNavigation } from './automotive/mobile-market';
 import { UiIcon } from './automotive/ui-icon';
 import { branchManagementEnabled } from '../../functions/src/automotive/seller-plans';
 import { catalogOpening, descriptions } from '../../functions/src/automotive/public-meta';
@@ -21,7 +22,7 @@ import { RequestFeedback } from './automotive/request-feedback';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [UiIcon,
+  imports: [MarketNavigation,UiIcon,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -145,8 +146,13 @@ import { RequestFeedback } from './automotive/request-feedback';
             alt=""
           />Trovio</a
         >
-        @if (!client.user() && !client.initializing()) {
-          <a class="quick-login" routerLink="/login">Ingresar</a>
+        @if(marketPage()){
+          <div class="market-tools">
+            <button aria-label="Mis favoritos" (click)="market.open('saved')"><tv-icon name="heart"/>@if(market.saved().length){<i></i>}</button>
+            <a [routerLink]="client.user()?'/cuenta':'/login'" aria-label="Mi cuenta"><tv-icon name="account"/></a>
+          </div>
+        } @else if (!client.user() && !client.initializing()) {
+          <a class="quick-login"  routerLink="/login">Ingresar</a>
         }
         <span class="header-location">Repuestos en Chile</span>
         <nav class="desktop-nav" aria-label="Navegación principal">
@@ -293,6 +299,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         </nav>
       </div>
     </footer>
+    @if(marketPage()){<market-navigation [attr.inert]="menu() ? '' : null"/>}
     @if (consent() && !opening()) {
       <aside
         class="consent-banner"
@@ -327,6 +334,10 @@ export class AppComponent {
   meta = inject(Meta);
   document = inject(DOCUMENT);
   title = inject(Title);
+  market=inject(MobileMarket);
+  marketPage(){
+    return this.market.mobile() && (this.inSearch() || ['/negocios','/cuenta','/login'].includes(this.router.url.split(/[?#]/)[0]));
+  }
   menu = signal(false);
   readonly initialCatalog = ['/', '/buscar', '/repuestos'].includes(this.document.location?.pathname);
   readonly opening = signal(!this.router.navigated);

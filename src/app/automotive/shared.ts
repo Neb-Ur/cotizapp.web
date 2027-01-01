@@ -1,3 +1,4 @@
+import { MobileMarket } from './mobile-market';
 import { UiIcon } from './ui-icon';
 import { StoreSeal } from './store-trust';
 import { RequestActivity } from './request-activity';
@@ -33,6 +34,9 @@ import { errorText, slug } from './client';
       }
       @if (part.media?.[0]?.reference) { <span class="image-label">Imagen referencial</span> } @else if (part.donorPhoto || (part.condition && part.condition !== 'sin_informar')) { <span class="image-label">{{ part.donorPhoto ? 'Foto del auto' : condition(part.condition) }}</span> }</a
     >
+    @if(compact && market.mobile()){
+      <button class="save-part" [attr.aria-pressed]="market.has(part.id)" [attr.aria-label]="'Favorito · '+part.name" (click)="market.toggle(part)"><tv-icon name="heart"/></button>
+    }
     </div><div class="part-body">
 
       @if (part.sponsored) {
@@ -122,6 +126,7 @@ import { errorText, slug } from './client';
   </article>`,
 })
 export class PartCard {
+  market=inject(MobileMarket);
   @Input({ required: true }) part: any;
   @Input() compact = false;
   fallback(event:Event){

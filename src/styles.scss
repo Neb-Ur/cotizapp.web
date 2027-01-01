@@ -3733,3 +3733,97 @@ business-account .merchant {min-height:auto;width:100%;padding:12px 0}
 }
 .directory-info h2 a::after {content:"";position:absolute;inset:0;z-index:1}
 @include meta.load-css("./app/automotive/ui");
+
+// Mobile storefront
+@media(max-width:650px){
+  body:has(market-navigation){padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  body:has(.market-sheet[open]){overflow:hidden}
+  body:has(market-navigation) .consent-banner{bottom:calc(70px + env(safe-area-inset-bottom));max-height:65dvh;overflow:auto}
+  .site-header:has(.market-tools) .header-row{gap:10px;height:58px;min-height:58px;padding:6px 13px}
+  .market-tools,.market-filters,.market-heading,.sheet-actions,.market-help,.market-shop,.saved-row,.search-modes{display:flex;align-items:center;gap:8px}
+  .market-tools{margin-left:auto;gap:0}
+  :is(.market-tools,.market-nav,.market-heading,.market-filters,.search-modes,.saved-row) button,.save-part{
+    background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0
+  }
+  .market-tools>* , .market-heading button,.saved-row button{
+    display:grid;place-items:center;width:42px;min-height:44px;position:relative;color:var(--ink);--icon-size:22px
+  }
+  .market-tools i{position:absolute;right:5px;top:8px;border-radius:50%;background:#0a987c;width:9px;height:9px;border:1px solid white}
+  .market-nav{
+    position:fixed;z-index:29;bottom:0;inset-inline:0;border-top:1px solid #dfe7ec;
+    background:white;box-shadow:0 -6px 22px #102f4209;padding:5px 4px calc(4px + env(safe-area-inset-bottom));
+    display:grid;grid-template-columns:repeat(5,1fr)
+  }
+  .market-nav :is(a,button){display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+    min-height:52px;--icon-size:22px;font-size:12px;font-weight:650;color:#455d69;text-decoration:none}
+  .market-nav .chosen{color:#00745f;font-weight:800}
+  .market-nav .chosen tv-icon{background:#ddf8ef;padding:2px 12px;border-radius:16px;margin:-2px 0}
+  .market-search{background:#0b3243;color:white;padding:10px 14px}
+  .market-home{background:radial-gradient(ellipse at 90% 0%,#135558,transparent 65%),#0b3243;padding:16px 14px}
+  .market-search h1{margin:0 3px 13px;font-size:clamp(22px,6.4vw,27px);letter-spacing:-.7px;line-height:1.16;max-width:350px;text-wrap:balance}
+  .market-search form{background:white;color:var(--ink);padding:4px;display:grid;grid-template-columns:minmax(0,1fr) 48px;border-radius:15px;align-items:center}
+  .market-home form{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px}
+  .market-search input{width:100%;font-size:16px;min-height:44px;border-radius:11px;text-overflow:ellipsis;padding:8px 12px}
+  .market-search:not(.market-home) input{border-color:transparent}
+  .market-search .select-chevron{display:none}
+  .market-search .button,.market-sheet .button{background:#47d2b0;color:#092f40;border-color:transparent}
+  .market-search .button{border-radius:10px;min-height:44px;padding:6px;--icon-size:21px}
+  .search-modes{gap:3px;font-size:clamp(12px,3.65vw,15px);text-align:center}
+  .search-modes>*{flex:1}
+  .search-modes strong{background:#edf3f6;padding:9px 0;border-radius:10px}
+  .search-modes button{display:flex;justify-content:center;gap:5px;font-weight:700;color:#096752;align-items:center;min-height:40px}
+  .market-filters{background:#f6f9fb;position:sticky;top:59px;z-index:15;padding:9px 14px;border-bottom:1px solid #e2ebef}
+  .market-filters button{display:flex;gap:6px;border-radius:22px;align-items:center;background:white;border:1px solid #d3dfe5;padding:0 13px;min-height:40px;font-size:14px;font-weight:700;white-space:nowrap}
+  .market-filters button:nth-child(2){min-width:0}
+  .market-filters span{overflow:hidden;text-overflow:ellipsis}
+  .market-filters button:last-child{margin-left:auto;padding:0 10px;--icon-size:21px}
+  .market-filters .active-sort{background:#cdf8e9}
+  .market-discover{padding:0 14px 18px;background:#f6f9fb;display:flow-root}
+  .market-heading{justify-content:space-between;margin:10px 0 6px}
+  .market-heading h2,.catalog-results .section-heading h2{margin:0;font-size:clamp(18px,5.25vw,23px);line-height:1.2;letter-spacing:-.55px}
+  .market-heading :is(a,button){width:auto;font-weight:700;font-size:14px;color:#076955;text-decoration:none;min-height:42px;display:flex;align-items:center}
+  .category-strip{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 24px)/4);gap:8px;overflow:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .category-strip.expanded{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .category-strip a{text-decoration:none;text-align:center;font-size:clamp(10px,3.1vw,14px);font-weight:650;scroll-snap-align:start}
+  .category-strip .accessory{display:grid;place-items:center;--icon-size:40px;color:#415463}
+  .category-strip img{display:block}
+  .category-strip :is(img,.accessory){width:100%;aspect-ratio:1.1;background:white;object-fit:contain;padding:5px;border-radius:15px;margin-bottom:6px;border:1px solid #e8edf0}
+  .market-discover .catalog-grid{margin:0}
+  .market-discover .part-card .loose-label{display:none}
+  .save-part{position:absolute;top:5px;right:5px;display:grid;place-items:center;background:#fffffff5;border-radius:50%;width:35px;height:35px;z-index:3;box-shadow:0 1px 6px #102f421c}
+  .save-part[aria-pressed=true] svg{fill:#087660;color:#087660}
+  .market-help,.market-shop{padding:15px 12px;background:#dff6f0;color:#006452;border-radius:14px;text-decoration:none;margin:16px 0 6px;font-size:14px;gap:12px;--icon-size:24px}
+  .market-help span,.market-shop span{flex:1;overflow-wrap:anywhere}
+  .market-help b,.market-shop b{display:block;color:var(--ink);font-size:15px}
+  .market-shop{margin:7px 0;background:white}
+  .market-shop img{width:38px;height:38px;object-fit:contain}
+  .market-sheet{position:fixed;inset:auto 0 0;max-width:none;width:100%;border:0;border-radius:23px 23px 0 0;padding:0;margin:0;background:white;color:var(--ink);max-height:88dvh;overscroll-behavior:contain}
+  .market-sheet::backdrop{background:#041c2b88}
+  .sheet-body{display:grid;grid-template-columns:minmax(0,1fr);gap:15px;padding:10px 18px calc(20px + env(safe-area-inset-bottom))}
+  .sheet-body::before{content:'';height:4px;width:42px;border-radius:4px;background:#d9e3e9;justify-self:center}
+  .sheet-body :is(p,.market-heading,blockquote){margin:0}
+  .sheet-body :is(input,select){font-size:16px}
+  .sheet-body blockquote{padding:16px;background:#f4f7fa;border-radius:14px}
+  .sheet-body .market-heading button{width:44px}
+  .sheet-actions{position:sticky;bottom:0;background:white;justify-content:space-between;padding-block:8px}
+  .sheet-actions .button{min-width:45%}
+  .order-choice{display:flex;align-items:center;flex-direction:row;gap:12px;min-height:44px}
+  .order-choice input{width:19px;min-height:auto;accent-color:#087660}
+  .saved-row{justify-content:space-between;border-top:1px solid var(--line);overflow-wrap:anywhere}
+  .demo-chips{display:flex;flex-wrap:wrap;gap:7px}
+  .demo-chips span,.demo-tag{background:#dcf7ed;color:#086452;border-radius:22px;padding:6px 12px;font-size:14px;justify-self:start}
+  .market-filters ~ .catalog-results{padding-top:16px;scroll-margin-top:120px}
+  .market-filters ~ .catalog-results .section-heading{display:flex;align-items:center;justify-content:space-between;flex-direction:row;margin-bottom:10px}
+  .market-count{font-size:13px;color:#52697b;margin:8px 0}
+  .market-filters ~ .catalog-results .applied{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .market-filters ~ .catalog-results .applied button{flex:none;display:flex;align-items:center;font-size:13px;padding:6px 10px;min-height:36px;gap:4px}
+  .market-filters ~ .catalog-results>details.muted{margin:0 0 10px!important;font-size:12px}
+  .market-filters ~ .catalog-results .catalog-grid{margin-top:0}
+  .sheet-body label{margin:0;gap:5px}
+  .sheet-body :is(select,input:not([type=radio])){min-height:44px;padding-block:8px}
+  .market-discover .catalog-grid .image-label{max-width:calc(100% - 47px)}
+  .catalog-grid .part-image .image-label{max-width:calc(100% - 47px)}
+  .catalog-hero:has(+ .search-wrap .search-preview){padding:16px 0}
+  .catalog-hero:has(+ .search-wrap .search-preview) :is(p,.hero-kicker),.search-preview .filters{display:none}
+  .search-wrap:has(.search-preview){margin-top:0}
+}

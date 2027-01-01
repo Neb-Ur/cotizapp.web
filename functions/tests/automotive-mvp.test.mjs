@@ -5488,6 +5488,9 @@ test("external catalog: import, search, update and pause",async t=>{
  await assert.rejects(save([row,{...row,url:'https://other.test/2'}]));
  assert.equal((await service.catalog({source:'external'})).items.length,0);
  await save([row,{...row,url:'https://local.test/2',price:5000}]);
+ assert.equal((await service.catalog({category:'Iluminación',maxPrice:4000})).total,1);
+ assert.equal((await service.catalog({category:'Frenos'})).total,0);
+ await assert.rejects(service.catalog({category:'unknown'}));
  const result=await service.catalog({q:'foco',year:2015,maxPrice:4000});
  assert.equal(result.items.length,1);
  const key=result.items[0].id;
