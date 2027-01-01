@@ -1,10 +1,11 @@
+import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AutoClient, ClientError, errorText } from './client';
 
 @Component({
   selector: 'external-admin',
-  imports: [FormsModule],
+  imports: [FormsModule, DatePipe],
   styles: [
     `
       :host {
@@ -115,6 +116,75 @@ import { AutoClient, ClientError, errorText } from './client';
         <p class="muted">
           Pausar una tienda oculta todas sus fichas del catálogo.
         </p>
+      </section>
+      <section class="panel">
+        <div class="line">
+          <h2>Sincronización automática</h2>
+          <button class="button secondary" (click)="reload()">
+            Actualizar estado
+          </button>
+        </div>
+        @if (shop.id) {
+          <p>
+            <strong>{{
+              shop.sync_enabled
+                ? shop.active
+                  ? 'Activada'
+                  : 'En pausa por tienda inactiva'
+                : 'Desactivada'
+            }}</strong>
+            @if (shop.scanned_at) {
+              · Último mapa leído {{ shop.scanned_at | date: 'dd/MM HH:mm' }}
+            }
+            @if (shop.retry_after && waiting(shop.retry_after)) {
+              · Reintento a partir del
+              {{ shop.retry_after | date: 'dd/MM HH:mm' }}
+            }
+          </p>
+          <label
+            >Mapa de productos (opcional)<input
+              type="url"
+              [(ngModel)]="shop.sitemap"
+              [placeholder]="shop.origin + '/sitemap.xml'"
+          /></label>
+          <p class="muted">
+            Déjalo vacío para revisar solo las fichas existentes. Los productos
+            descubiertos quedan ocultos hasta que los revises y pulses Mostrar.
+          </p>
+          <div class="line">
+            <button class="button" (click)="sync(true)">
+              {{
+                shop.sync_enabled
+                  ? 'Guardar configuración'
+                  : 'Activar sincronización'
+              }}
+            </button>
+            @if (shop.sync_enabled) {
+              <button class="button secondary" (click)="sync(false)">
+                Detener sincronización
+              </button>
+            }
+          </div>
+        }
+        <details>
+          <summary>Últimas ejecuciones de todas las tiendas</summary>
+          @for (r of runs; track r.id) {
+            <p class="row">
+              {{ r.started | date: 'dd/MM HH:mm' }} ·
+              @if (r.duration_ms === null) {
+                Sin cierre registrado
+              } @else {
+                {{ r.duration_ms / 1000 }} s · {{ r.report.maps }} mapas ·
+                {{ r.report.checked }} fichas revisadas ·
+                {{ r.report.changed }} precios actualizados ·
+                {{ r.report.pending }} nuevas · {{ r.report.review }} por
+                revisar · {{ r.report.errors }} errores
+              }
+            </p>
+          } @empty {
+            <p>Aún no hay ejecuciones.</p>
+          }
+        </details>
       </section>
       @if (shop.id) {
         <section class="panel">
@@ -257,6 +327,17 @@ import { AutoClient, ClientError, errorText } from './client';
                 />
               }
               <div>
+                @if (p.review) {
+                  <p class="pill">{{ p.review }}</p>
+                }
+                @if (p.sold_out) {
+                  <p>Agotado en origen</p>
+                }
+                @if (p.checked_at) {
+                  <p class="muted">
+                    Comprobado el {{ p.checked_at | date: 'dd/MM HH:mm' }}
+                  </p>
+                }
                 <strong>{{ p.name }}</strong> · {{ p.price || 'Sin precio'
                 }}<br />
                 <a
@@ -303,6 +384,28 @@ export class ExternalAdmin {
   busy = signal(false);
   error = signal('');
   message = signal('');
+  runs: any[] = [];
+  waiting(value: string) {
+    return Date.parse(value) > Date.now();
+  }
+  reload() {
+    this.run(() => this.refresh(this.shop.id));
+  }
+  sync(enabled: boolean) {
+    this.run(async () => {
+      await this.api('sync', {
+        id: this.shop.id,
+        enabled,
+        sitemap: enabled
+          ? this.shop.sitemap?.trim()
+          : this.stores.find((s) => s.id === this.shop.id)?.sitemap,
+      });
+      await this.refresh(this.shop.id);
+      this.message.set(
+        enabled ? 'Sincronización configurada.' : 'Sincronización detenida.',
+      );
+    });
+  }
   stores: any[] = [];
   products: any[] = [];
   rows: any[] = [];
@@ -335,7 +438,10 @@ export class ExternalAdmin {
     }
   }
   async refresh(id: string) {
-    this.stores = await this.api('list');
+    [this.stores, this.runs] = await Promise.all([
+      this.api('list'),
+      this.api('runs'),
+    ]);
     await this.select(id);
   }
   async select(id: string) {

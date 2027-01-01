@@ -50,7 +50,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql"]:[]),
           ]
         : []),
     ],
@@ -1763,7 +1763,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5499,4 +5499,29 @@ test('external gallery keeps original order and ignores placeholders, logos and 
  assert.deepEqual(item.images,['https://shop.test/a.jpg','https://shop.test/b.png','https://shop.test/c.webp']);
  assert.deepEqual(extractProduct('<meta property="og:image" content="/logo.png"><div class="pgal-main"><img src="/placeholder.svg"></div><img src="/other.png">',page).images,[]);
  assert.deepEqual(extractProduct('<meta property="og:image" content="/product.jpg">',page).images,['https://shop.test/product.jpg']);
+});
+
+test("catalog sync is opt-in, limits work and rejects unrelated sitemap URLs",async t=>{
+ const {syncCatalog,sitemapLinks,issue}=await import('../lib/automotive/catalog-sync.js');
+ const {service,actors}=await fixture(t);
+ const {external}=await import('../lib/automotive/external.js');
+ const origin='https://shop.test';
+ const call=b=>external(service,actors.admin,b);
+ const s=await call({action:'store',origin,name:'Test',active:true});
+ assert.equal(await syncCatalog(service),undefined);
+ assert.deepEqual(sitemapLinks('<urlset><url><loc>https://shop.test/producto/b</loc></url><url><loc>https://other.test/producto/a</loc></url></urlset>',origin).products,[origin+'/producto/b']);
+ assert.ok(issue({price:1000},{name:'Filtro',price:2000}));
+ await call({action:'sync',enabled:true,id:s.id});
+ assert.equal((await syncCatalog(service)).checked,0);
+ await call({action:'sync',enabled:true,id:s.id,sitemap:origin+'/sitemap.xml'});
+ await call({action:'import',storeId:s.id,rows:[{url:origin+'/producto/a',name:'Filtro',price:1000}]});
+ const report=await syncCatalog(service,async u=>({data:Buffer.from(u.pathname.endsWith('.xml')?'<urlset><url><loc>https://shop.test/producto/b</loc></url></urlset>':'<script type="application/ld+json">{"@type":"Product","name":"Filtro","offers":{"priceCurrency":"CLP","price":1100}}</script>')}));
+ assert.equal(report.maps,1);
+ assert.equal(report.checked,2);
+ assert.equal(report.changed,1);
+ assert.equal((await service.one('SELECT * FROM findi.catalog_prices')).old_price,1000);
+ const runs=await call({action:'runs'});
+ assert.equal(runs.length,2);
+ await service.pool.query('UPDATE findi.catalog_runs SET duration_ms=1100000');
+ assert.equal(await syncCatalog(service),undefined);
 });

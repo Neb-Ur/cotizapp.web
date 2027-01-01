@@ -192,6 +192,7 @@ try {
     /await this.request\('\/account\/reset-password'.*?;/,
     "await sendPasswordResetEmail(await getFirebaseAuthInstance(),email.trim());",
   );
+  write("functions/src/index.ts", read("functions/src/index.ts") + "\nexport {catalogSyncQA} from './catalog-schedule.js';\n");
   run("npm", "run", "build");
   run(
     "npm",

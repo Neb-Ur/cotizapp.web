@@ -642,7 +642,7 @@ export class AutoService {
       ? ` UNION ALL SELECT ${projection} FROM findi.external_parts p
         JOIN findi.external_stores s ON s.id=p.store_id
         CROSS JOIN (SELECT NULL::text engine) d
-        WHERE p.active AND s.active ${externalConditions}
+        WHERE p.active AND s.active AND NOT p.sold_out ${externalConditions}
         AND (${filter.replaceAll('x.price','p.price')})` : '';
     const externalConditions = sql;
     sql = this.partSelect(false, filter) + conditions;

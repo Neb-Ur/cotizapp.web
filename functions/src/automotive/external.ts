@@ -6,7 +6,7 @@ import { load } from 'cheerio';
 import { CONDITIONS, id, problem, requireFields, text } from './domain.js';
 import type { AutoService, Actor } from './service.js';
 
-function url(input: unknown, origin?: string) {
+export function url(input: unknown, origin?: string) {
   const u = URL.parse(String(input));
   if (
     !u ||
@@ -27,7 +27,7 @@ function url(input: unknown, origin?: string) {
 }
 
 // Pin the validated public address for the TLS request. Do not follow redirects.
-async function readSource(u: URL, image = false) {
+export async function readSource(u: URL, image = false, xml = false) {
   const { address } = await lookup(u.hostname, { family: 4 });
   requireFields(
     ipaddr.parse(address).range() === 'unicast',
@@ -42,9 +42,11 @@ async function readSource(u: URL, image = false) {
         lookup: (_host, _opts, cb) => cb(null, address, 4),
         signal: AbortSignal.timeout(8500),
         headers: {
-          Accept: image
-            ? 'image/webp,image/jpeg,image/png,image/avif'
-            : 'text/html',
+          Accept: xml
+            ? 'application/xml,text/xml'
+            : image
+              ? 'image/webp,image/jpeg,image/png,image/avif'
+              : 'text/html',
           'User-Agent': 'Trovio/1.0 (+https://trovio.cl)',
         },
       },
@@ -52,12 +54,13 @@ async function readSource(u: URL, image = false) {
         res.on('error', reject);
         if (
           res.statusCode !== 200 ||
-          !res.headers['content-type']?.startsWith(
-            image ? 'image/' : 'text/html',
-          )
+          (!xml &&
+            !res.headers['content-type']?.startsWith(
+              image ? 'image/' : 'text/html',
+            ))
         ) {
           res.destroy();
-          reject(Error());
+          reject(Object.assign(Error(), { status: res.statusCode }));
           return;
         }
         const chunks: Buffer[] = [];
@@ -130,6 +133,9 @@ export function extractProduct(body: string, base?: URL) {
   const currency = offer?.priceCurrency ?? meta('product:price:currency');
   const price = Number(offer?.price ?? meta('product:price:amount'));
   return {
+    stock: String(offer?.availability ?? '')
+      .split('/')
+      .pop(),
     images: [...images],
     name: text(
       product?.name ||
@@ -149,7 +155,7 @@ export function extractProduct(body: string, base?: URL) {
   };
 }
 
-export const externalFrom = ` FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE s.active AND p.active`;
+export const externalFrom = ` FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE s.active AND p.active AND NOT p.sold_out`;
 export function externalPart(p: any) {
   return {
     sourceType: 'external',
@@ -166,7 +172,7 @@ export function externalPart(p: any) {
     }),
     offers: [],
     donor: null,
-    confirmedAt: p.updated_at,
+    confirmedAt: p.checked_at ?? p.updated_at,
     vehicle: {
       make: p.vehicle_make,
       model: p.vehicle_model,
@@ -176,14 +182,31 @@ export function externalPart(p: any) {
     sponsored: false,
   };
 }
-async function syncPhotos(service: AutoService, a: Actor, partId: string) {
+export async function syncPhotos(
+  service: AutoService,
+  a: Actor | null,
+  partId: string,
+  sources?: string[],
+) {
   const p = await service.one(
     'SELECT p.url,s.origin FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE p.id=$1',
     [id(partId)],
   );
   requireFields(p, 'Producto desconocido.');
   const u = url(p.url, p.origin);
-  const { images } = extractProduct((await readSource(u)).data.toString(), u);
+  const images =
+    sources ?? extractProduct((await readSource(u)).data.toString(), u).images;
+  if (sources) {
+    const prior = await service.pool.query(
+      'SELECT source_url FROM findi.external_photos WHERE part_id=$1',
+      [partId],
+    );
+    if (
+      prior.rows.length === images.length &&
+      prior.rows.every((r) => images.includes(r.source_url))
+    )
+      return { count: prior.rows.length };
+  }
   const photos: { src: string; main: Buffer; thumbnail: Buffer }[] = [];
   const deadline = Date.now() + 28000;
   for (const src of images) {
@@ -223,7 +246,8 @@ async function syncPhotos(service: AutoService, a: Actor, partId: string) {
       'UPDATE findi.external_parts SET details=details || $2::jsonb WHERE id=$1',
       [partId, JSON.stringify({ photos: ids })],
     );
-    await service.audit(a, 'external_photos', partId, String(ids.length), c);
+    if (a)
+      await service.audit(a, 'external_photos', partId, String(ids.length), c);
     return { count: ids.length };
   });
 }
@@ -231,6 +255,26 @@ async function syncPhotos(service: AutoService, a: Actor, partId: string) {
 export async function external(service: AutoService, a: Actor, b: any) {
   if (!a.admin)
     problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
+  if (b.action === 'runs')
+    return (
+      await service.pool.query(
+        'SELECT * FROM findi.catalog_runs ORDER BY started DESC LIMIT 6',
+      )
+    ).rows;
+  if (b.action === 'sync') {
+    const shop = await service.one(
+      'SELECT origin FROM findi.external_stores WHERE id=$1',
+      [id(b.id)],
+    );
+    requireFields(shop && typeof b.enabled === 'boolean');
+    const sitemap = b.sitemap ? url(b.sitemap, shop.origin).href : null;
+    await service.pool.query(
+      'UPDATE findi.external_stores SET sync_enabled=$2,sitemap=$3,scanned_at=null WHERE id=$1',
+      [b.id, b.enabled, sitemap],
+    );
+    await service.audit(a, 'catalog_sync', b.id, String(b.enabled));
+    return { saved: true };
+  }
   if (b.action === 'list')
     return (
       await service.pool.query(
@@ -301,7 +345,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
     if (b.action === 'visibility') {
       requireFields(typeof b.active === 'boolean');
       const p = await service.one(
-        'UPDATE findi.external_parts SET active=$2 WHERE id=$1 RETURNING id',
+        'UPDATE findi.external_parts SET active=$2,review=null WHERE id=$1 RETURNING id',
         [id(b.id), b.active],
         c,
       );
@@ -357,7 +401,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
       const saved = await service.one(
         `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
- ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,updated_at=now() RETURNING id`,
+ ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,updated_at=now(),checked_at=null,review=null RETURNING id`,
         [
           s.id,
           link,

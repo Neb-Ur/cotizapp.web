@@ -566,7 +566,7 @@ export class DetailPage extends AsyncPage implements OnInit {
         if (o) this.choose(o, false);
         else this.store.set(null);
       }
-      if(!value.externalUrl) this.client.event(
+      this.client.event(
         'view',
         value.id,
         value.store?.id ?? this.store()?.id,
