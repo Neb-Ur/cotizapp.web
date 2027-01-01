@@ -18,8 +18,8 @@ for (const quick of [true, false]) {
       const calls: string[] = [];
       const request = async (_: string, method: string, b: any) => {
         calls.push(b.action);
-        if (b.action === 'list') return [shop];
-        if (b.action === 'inventory') return [];
+        if (b.action === 'storePage') return {page:0,count:1,shops:[shop]};
+        if (b.action === 'inventoryPage') return {rows:[],total:0,offset:0};
         if (b.action === 'resolveUrl') return { url, storeId: '1' };
         if (b.action === 'preview')
           return {
@@ -70,3 +70,32 @@ for (const quick of [true, false]) {
     },
   );
 }
+
+it('keeps the selected shop, query and page when reviewing a single row',async()=>{
+  const row={id:'p1',store_id:'s1',name:'Filtro',price:1000,active:true,editable:true};
+  const request=vi.fn(async (_:string,method:string,b:any)=>{
+    if(b.action==='storePage')return {shops:[{id:'s1',name:'Tienda',rights_status:'authorized'}],count:1,page:0};
+    if(b.action==='inventoryPage')return {rows:[row],offset:b.offset,total:21};
+    if(b.action==='reviewProduct')return {price:1200,stockVerified:true};
+    throw Error(b.action);
+  });
+  TestBed.configureTestingModule({imports:[ExternalAdmin],providers:[provideRouter([]),{provide:AutoClient,useValue:{request}}]});
+  const fixture=TestBed.createComponent(ExternalAdmin);
+  const panel=fixture.componentInstance;
+  const idle=async()=>{await vi.waitFor(()=>expect(panel.busy()).toBe(false));fixture.detectChanges();};
+  fixture.detectChanges();
+  await idle();
+  panel.choose('s1');
+  await idle();
+  panel.search='Filtro';
+  panel.find();
+  await idle();
+  panel.page(20);
+  await idle();
+  expect(request.mock.calls.at(-1)?.[2]).toMatchObject({storeId:'s1',search:'Filtro',offset:20,size:20});
+  fixture.nativeElement.querySelector('tbody button.check').click();
+  await idle();
+  expect(request.mock.calls.at(-1)?.[2]).toEqual({action:'reviewProduct',id:'p1'});
+  expect(panel.offset).toBe(20);
+  expect(panel.products[0].price).toBe(1200);
+});

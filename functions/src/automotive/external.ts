@@ -278,7 +278,7 @@ async function readRules(origin:string){
   }
 }
 
-export async function external(service: AutoService, a: Actor, b: any, rulesFor=readRules) {
+export async function external(service: AutoService, a: Actor, b: any, rulesFor=readRules, source=readSource): Promise<any> {
   if (!a.admin)
     problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
   if(b.action==='resolveUrl'){
@@ -309,12 +309,60 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
       )
     ).rows;
   if (b.action === 'sync') throw problem('MANUAL_ONLY','Solo se permiten cargas manuales.');
+  if(b.action==='storePage'){
+    const stats=await service.one(`SELECT count(*)::int total,count(*) FILTER(WHERE excluded_at IS NOT NULL)::int blocked
+      FROM findi.external_stores`);
+    const picker=b.picker===true;
+    const excluded=b.excluded===true;
+    const count=picker?stats.total:excluded?stats.blocked:stats.total-stats.blocked;
+    const page=Math.max(0,Math.min(parseInt(b.page)||0,Math.ceil(count/20)-1));
+    const selected=picker && b.id?id(b.id):null;
+    const shops=(await service.pool.query(`WITH page AS (
+      SELECT id FROM findi.external_stores WHERE $1 OR (excluded_at IS NOT NULL)=$2
+      ORDER BY name,id LIMIT 20 OFFSET $3)
+      SELECT s.*, (SELECT count(*)::int FROM findi.external_parts p WHERE p.store_id=s.id) total,
+        CASE WHEN NOT $1 THEN (SELECT count(*)::int FROM findi.external_parts p WHERE p.store_id=s.id AND ${eligible}) END eligible,
+        CASE WHEN NOT $1 THEN (SELECT jsonb_agg(r ORDER BY r.reviewed_at DESC) FROM
+          (SELECT * FROM findi.index_reviews WHERE store_id=s.id ORDER BY reviewed_at DESC LIMIT 20) r) END reviews
+      FROM findi.external_stores s WHERE s.id IN (SELECT id FROM page) OR s.id=$4 ORDER BY s.name,s.id`,
+      [picker,excluded,page*20,selected])).rows.map(({robots_rules,...shop})=>shop);
+    const visible=picker?0:(await service.one('SELECT count(*)::int n '+externalFrom)).n;
+    return {...stats,shops,visible,page,count};
+  }
   if (b.action === 'list')
     return (
       await service.pool.query(
         `SELECT s.*,(SELECT jsonb_agg(r ORDER BY r.reviewed_at DESC) FROM (SELECT * FROM findi.index_reviews WHERE store_id=s.id ORDER BY reviewed_at DESC LIMIT 20) r) reviews,count(p.id)::int total,count(p.id) FILTER (WHERE ${eligible})::int eligible FROM findi.external_stores s LEFT JOIN findi.external_parts p ON p.store_id=s.id GROUP BY s.id ORDER BY s.name`,
       )
     ).rows.map(({robots_rules,...shop})=>shop);
+  if (b.action === 'inventoryPage') {
+    const size=Math.min(100,Math.max(1,parseInt(b.size)||20));
+    const args=[b.storeId?id(b.storeId):null,text(b.search,100)];
+    const from=`FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id
+      WHERE ($1::uuid IS NULL OR p.store_id=$1)
+      AND ($2='' OR strpos(lower(concat_ws(' ',p.name,p.seller_sku,p.part_number,s.name)),lower($2))>0)`;
+    const {total}=await service.one('SELECT count(*)::int total '+from,args);
+    const offset=Math.min(Math.max(0,parseInt(b.offset)||0),Math.max(0,Math.ceil(total/size)-1)*size);
+    const rows=(await service.pool.query(`SELECT p.*,s.name shop,(s.excluded_at IS NULL AND s.rights_status='authorized') editable ${from}
+      ORDER BY p.updated_at DESC,p.id LIMIT $3 OFFSET $4`,[...args,size,offset])).rows;
+    return {rows,total,offset};
+  }
+  if (b.action === 'reviewProduct') {
+    const p=await service.one(`SELECT id,store_id,url,seller_sku,updated_at::text modified,checked_at::text checked
+      FROM findi.external_parts WHERE id=$1`,[id(b.id)]);
+    requireFields(p,'Producto no encontrado.');
+    const item=await external(service,a,{action:'preview',storeId:p.store_id,url:p.url},rulesFor,source);
+    requireFields(!p.seller_sku || !item.sku || p.seller_sku.toLowerCase()===item.sku.toLowerCase(),'El SKU cambió. Comprueba la ficha original.');
+    requireFields(Number.isSafeInteger(item.price) && item.price>0 && item.price<=2147483647,'No se encontró un precio válido en CLP.');
+    const stock=/^(outofstock|soldout|discontinued)$/i.test(item.stock)?true:/^instock$/i.test(item.stock)?false:null;
+    const row=await service.one(`UPDATE findi.external_parts p SET price=$2,sold_out=coalesce($3,p.sold_out),checked_at=now(),review=NULL
+      FROM findi.external_stores s WHERE p.id=$1 AND p.store_id=s.id AND s.id=$4 AND p.url=$5
+      AND s.rights_status='authorized' AND s.excluded_at IS NULL AND p.updated_at=$6::timestamptz
+      AND p.checked_at IS NOT DISTINCT FROM $7::timestamptz
+      RETURNING p.price,p.sold_out,p.checked_at,p.review`,[p.id,item.price,stock,p.store_id,p.url,p.modified,p.checked]);
+    requireFields(row,'La ficha cambió. Recarga los productos.');
+    return {...row,stockVerified:stock!==null};
+  }
   if (b.action === 'inventory')
     return (
       await service.pool.query(
@@ -387,7 +435,7 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
       RETURNING id`,[s.id,delay]);
     requireFields(reserved,'Espera antes de volver a consultar esta tienda.');
     try {
-      const html=(await readSource(u)).data.toString();
+      const html=(await source(u)).data.toString();
       if(/<title[^>]*>[^<]*(captcha|access denied|just a moment|acceso denegado)/i.test(html))
         throw Object.assign(Error(),{status:403});
       const product = extractProduct(html, u);

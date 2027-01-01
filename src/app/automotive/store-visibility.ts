@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AutoClient, errorText } from './client';
@@ -41,16 +41,16 @@ interface ExternalStore {
       Solo una revisión favorable permite importar. La revisión es interna y no acredita autorización de la tienda. Cambiar a pendiente o restringida oculta las fichas. Para nuevas lecturas y cargas, renueva la revisión cada 24 horas. Esto no cambia la visibilidad de una tienda apta.
     </p>
     <div class="tabs">
-      <button [class.active]="!excluded()" (click)="excluded.set(false)">
-        Tiendas ({{ stores().length - blocked().length }})
+      <button [class.active]="!excluded()" (click)="load(0,false)">
+        Tiendas ({{ total - blocked }})
       </button>
-      <button [class.active]="excluded()" (click)="excluded.set(true)">
-        Exclusión permanente ({{ blocked().length }})
+      <button [class.active]="excluded()" (click)="load(0,true)">
+        Exclusión permanente ({{ blocked }})
       </button>
     </div>
     <div class="toolbar">
       <strong
-        >{{ stores().length }} tiendas · {{ visible() | number }} productos
+        >{{ total }} tiendas · {{ visible | number }} productos
         visibles</strong
       >
       <button class="button secondary" [disabled]="!!busy()" (click)="load()">
@@ -63,8 +63,15 @@ interface ExternalStore {
     @if (busy() === 'list') {
       <p role="status">Consultando tiendas…</p>
     }
+    @if(count>20){
+      <div class="toolbar">
+        <button [disabled]="!!busy()||!page" (click)="load(page-1)">Anterior</button>
+        Página {{page+1}} de {{ceil(count/20)}}
+        <button [disabled]="!!busy()||(page+1)*20>=count" (click)="load(page+1)">Siguiente</button>
+      </div>
+    }
     <div class="panel" [attr.aria-busy]="!!busy()">
-      @for (s of displayed(); track s.id) {
+      @for (s of stores(); track s.id) {
         <article [class.hidden-store]="!s.active">
           <div class="identity">
             <tv-icon name="shop" />
@@ -374,9 +381,7 @@ interface ExternalStore {
 export class StoreVisibility {
   private client = inject(AutoClient);
   stores = signal<ExternalStore[]>([]);
-  visible = computed(() =>
-    this.stores().reduce((sum, s) => sum + (s.active ? s.eligible : 0), 0),
-  );
+  visible=0;total=0;blocked=0;count=0;page=0;ceil=Math.ceil;
   busy = signal('');
   changed = signal('');
   error = signal('');
@@ -388,12 +393,6 @@ export class StoreVisibility {
   decisionLabel(key:string){return key==='excluded'?'Excluida':this.labels[key as keyof typeof this.labels];}
   saved = signal(false);
   excluded = signal(false);
-  blocked = computed(() => this.stores().filter((s) => s.excluded_at));
-  displayed = computed(() =>
-    this.excluded()
-      ? this.blocked()
-      : this.stores().filter((s) => !s.excluded_at),
-  );
   policies: Record<string, { url: string; summary: string }> = {
     'nycmotors.cl': {
       url: 'https://nycmotors.cl/pages/terminos-y-condiciones',
@@ -443,10 +442,10 @@ export class StoreVisibility {
         true,
       );
       this.busy.set('');
-      await this.load();
+      await this.load(this.page,fields['action']==='excludeStore'||this.excluded());
       this.saved.set(true);
       this.changed.set(s.id);
-      if (fields['action'] === 'excludeStore') this.excluded.set(true);
+
     } catch (e) {
       this.error.set(errorText(e));
       window.scrollTo(0, 0);
@@ -457,20 +456,17 @@ export class StoreVisibility {
   ngOnInit() {
     void this.load();
   }
-  async load() {
+  async load(page=this.page,excluded=this.excluded()) {
     if (this.busy()) return;
     this.busy.set('list');
     this.changed.set('');
     this.error.set('');
     try {
-      this.stores.set(
-        await this.client.request(
-          '/admin/external',
-          'POST',
-          { action: 'list' },
-          true,
-        ),
-      );
+      const result=await this.client.request('/admin/external','POST',{action:'storePage',page,excluded},true);
+      this.stores.set(result.shops);
+      this.excluded.set(excluded);
+      this.page=result.page;this.total=result.total;this.blocked=result.blocked;
+      this.count=result.count;this.visible=result.visible;
     } catch (e) {
       this.error.set(errorText(e));
     } finally {
@@ -493,6 +489,7 @@ export class StoreVisibility {
         { action: 'storeVisibility', id: s.id, active },
         true,
       );
+      this.visible+=(result.active?1:-1)*s.eligible;
       this.stores.update((list) =>
         list.map((row) =>
           row.id === s.id ? { ...row, active: result.active } : row,

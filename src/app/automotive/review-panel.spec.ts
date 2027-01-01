@@ -19,7 +19,7 @@ it('requires confirmation, seven checks for approval, and a rejection reason wit
       r.status = body.action;
       return { saved: true };
     }
-    return { items: [r] };
+    return { items: [r], counts: { [r.status]: 1 }, total: 1 };
   });
   TestBed.configureTestingModule({
     imports: [ReviewPanel],

@@ -5720,3 +5720,35 @@ test('external URL resolves domains, pending shops, duplicates, restrictions and
  await call({action:'excludeStore',id:shop.id,domain:'example.cl',reason:'fixture'});
  await assert.rejects(resolve('https://sub.example.cl/p'));
 });
+
+test('admin indexed pages isolate stores and review only the saved URL without publishing',async t=>{
+ const {external}=await import('../lib/automotive/external.js');
+ const {service,actors}=await fixture(t);
+ const origin='https://shop.test';
+ let price=12345;
+ const call=b=>external(service,actors.admin,b,async()=> 'User-agent: *\nAllow: /',async u=>{
+   assert.equal(u.href,origin+'/one');
+   return {data:Buffer.from(`<script type="application/ld+json">{"@type":"Product","name":"Filtro","offers":{"price":${price},"priceCurrency":"CLP","availability":"https://schema.org/OutOfStock"}}</script>`)};
+ });
+ const shop=await call({action:'store',origin,name:'Test',active:false});
+ await reviewIndex(call,shop);
+ const {ids:[id,other]}=await call({action:'import',storeId:shop.id,rows:['one','two'].map(path=>({url:origin+'/'+path,price:200,name:'Filtro '+path}))});
+ await call({action:'storeVisibility',id:shop.id,active:false});
+ assert.equal((await call({action:'storePage',picker:true})).shops[0].total,2);
+ assert.equal((await call({action:'storePage'})).visible,0);
+ const page=await call({action:'inventoryPage',storeId:shop.id,size:1,offset:1});
+ assert.equal(page.total,2);
+ assert.equal(page.rows.length,1);
+ assert.equal((await call({action:'inventoryPage',search:'one'})).rows[0].id,id);
+ await service.pool.query('UPDATE findi.external_stores SET next_read_at=null WHERE id=$1',[shop.id]);
+ const row=await call({action:'reviewProduct',id,url:origin+'/two'});
+ assert.equal(Number(row.price),price);
+ assert.equal(row.sold_out,true);
+ assert.ok(row.checked_at);
+ assert.equal(Number((await service.one('SELECT price FROM findi.external_parts WHERE id=$1',[other])).price),200);
+ await service.pool.query('UPDATE findi.external_stores SET next_read_at=null WHERE id=$1',[shop.id]);
+ price=0;
+ await assert.rejects(call({action:'reviewProduct',id}),/precio/);
+ assert.equal(Number((await service.one('SELECT price FROM findi.external_parts WHERE id=$1',[id])).price),12345);
+ assert.equal((await call({action:'list'}))[0].active,false);
+});

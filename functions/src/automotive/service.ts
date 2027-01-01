@@ -2632,16 +2632,11 @@ export class AutoService {
       return { id: responseId, revision };
     });
   }
-  async adminOverview(a: Actor) {
+  async adminOverview(a: Actor,q:any={}) {
     if (!a.admin)
       problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
     await this.audit(a, 'admin_overview', 'businesses');
-    const reviewFor = await directoryReviews(this, a);
-    const rows = (
-      await this.pool.query(
-        "SELECT (SELECT count(DISTINCT user_id)::int FROM findi.auto_branch_members m WHERE m.store_id=s.id AND revoked_at IS NULL) AS member_count,(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'suspended',b.suspended,'active',b.status='active' AND NOT b.suspended)) FROM findi.auto_branches b WHERE b.store_id=s.id) AS branches,s.auto_private->'subscription' AS contract,s.auto_private->'billingHistory' AS history,s.id,s.owner_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera','otros') ORDER BY s.business_name",
-      )
-    ).rows;
+
     const now = Date.now();
     const month = new Intl.DateTimeFormat('es-CL', {
       timeZone: 'America/Santiago',
@@ -2667,17 +2662,21 @@ export class AutoService {
       };
     });
     const buckets = new Map(series.map((item) => [item.key, item]));
-    return {
-      ...(await this.one(`SELECT
-         count(*) FILTER (WHERE status='revision' OR (status IN ('esperando','avisado') AND expires_at>now()))::int AS "pendingReviews",
-         count(*) FILTER (WHERE submitted_at IS NOT NULL AND used_at IS NULL AND status IN ('avisado','expirado'))::int AS "submissionAlerts"
-         FROM findi.store_reviews`)),
-      asOf: new Date(now).toISOString(),
-      pendingRatings: (await this.one(`SELECT count(*)::int AS total FROM findi.customer_reviews
-        WHERE state='pendiente' OR (state='publicada' AND appeal IS NOT NULL AND resolved_at IS NULL)`)).total,
-      support: await this.supportInbox(a, {summary:"1"}),
-      series,
-      stores: rows.map(({ contract, history, ...store }) => {
+    const page=Math.max(0,parseInt(q.page)||0);
+    const direction=q.desc==='1'?'DESC':'ASC';
+    const stores:any[]=[];
+    const counts:Record<string,number>=Object.create(null);
+    const amounts:Record<string,number>=Object.create(null);
+    const regions=new Set<string>();
+    let storeTotal=0,matched=0,amount=0,collectedTotal=0;
+    const normalize=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[. +()-]/g,'');
+    const search=normalize(text(q.search,120));
+    // Billing and verification depend on computed states. Fold bounded batches into global metrics.
+    for(let start=0;;start+=200){
+      const {rows}=await this.pool.query(`SELECT (SELECT count(DISTINCT user_id)::int FROM findi.auto_branch_members m WHERE m.store_id=s.id AND revoked_at IS NULL) AS member_count,(SELECT jsonb_agg(jsonb_build_object('id',b.id,'name',b.name,'suspended',b.suspended,'active',b.status='active' AND NOT b.suspended)) FROM findi.auto_branches b WHERE b.store_id=s.id) AS branches,s.auto_private->'subscription' AS contract,s.auto_private->'billingHistory' AS history,s.id,s.owner_id,s.business_name,s.business_type,s.region,s.commune,s.city,s.public_phone,s.auto_profile,(s.auto_private - 'subscription' - 'billingHistory') AS auto_private,s.auto_status,s.auto_verified_at,s.auto_email_verified_at,s.auto_responsible_name,s.auto_responsible_rut,s.auto_registration_method,s.auto_agreement_version,s.auto_revision,u.email AS owner_email FROM findi.stores s JOIN findi.users u ON u.id=s.owner_id WHERE s.business_type IN ('desarmaduria','repuestera','otros') ORDER BY s.business_name ${direction},s.id ${direction} LIMIT 200 OFFSET $1`,[start]);
+      if(!rows.length)break;
+      const reviewFor=await directoryReviews(this,a,rows.map(r=>r.id));
+      const summarize=({contract,history,...store}:any)=>{
         const sub: Subscription | undefined = contract;
         const periods = Object.values(sub?.periods ?? {});
         const ends = periods
@@ -2730,13 +2729,47 @@ export class AutoService {
             payment: sub?.paymentState,
           },
         };
-      }),
-      reports: (
+      };
+      for(const row of rows){
+        const r:any=summarize(row);
+        const b=r.billing;
+        storeTotal++;
+        if(r.region)regions.add(r.region);
+        const keys=[r.auto_status,r.business_type,b.plan,...Object.keys(b).filter(k=>b[k]===true)];
+        if(b.amount>0)keys.push('paid');
+        for(const key of keys)counts[key]=(counts[key]||0)+1;
+        amounts[b.plan]=(amounts[b.plan]||0)+b.amount;
+        amount+=b.amount;
+        collectedTotal+=b.collected;
+        if((q.account && q.account!==r.auto_status)||(q.kind && q.kind!==r.business_type)||
+          (q.plan && q.plan!==b.plan)||(q.region && q.region!==r.region)||
+          (q.verification && q.verification!==r.verificationStatus)||(q.filter && !keys.includes(q.filter))||
+          (search && !normalize([r.business_name,r.owner_email,r.commune,r.city,r.region,r.auto_responsible_name,
+            r.auto_responsible_rut,r.public_phone,r.auto_profile?.whatsapp,r.lastReview?.code].join('|')).includes(search)))continue;
+        if(matched++>=page*20 && stores.length<20 && (!q.tab || q.tab==='stores'))stores.push(r);
+      }
+      if(rows.length<200)break;
+    }
+    return {
+      ...(await this.one(`SELECT
+         count(*) FILTER (WHERE status='revision' OR (status IN ('esperando','avisado') AND expires_at>now()))::int AS "pendingReviews",
+         count(*) FILTER (WHERE submitted_at IS NOT NULL AND used_at IS NULL AND status IN ('avisado','expirado'))::int AS "submissionAlerts"
+         FROM findi.store_reviews`)),
+      asOf: new Date(now).toISOString(),
+      pendingRatings: (await this.one(`SELECT count(*)::int AS total FROM findi.customer_reviews
+        WHERE state='pendiente' OR (state='publicada' AND appeal IS NOT NULL AND resolved_at IS NULL)`)).total,
+      support: await this.supportInbox(a, {summary:"1"}),
+      series,
+      stores,storeTotal,matched,counts,amounts,amount,collected:collectedTotal,regions:[...regions].sort(),
+      ...(await this.one(`SELECT count(*)::int AS "reportTotal",count(*) FILTER(WHERE state='recibido')::int AS "pendingReports"
+         FROM findi.auto_reports WHERE NOT (${supportFilter})`)),
+      reports: q.tab && q.tab!=='reports'?[]:(
         await this.pool.query(
           `SELECT r.id,r.state,r.created_at,r.reporter_id,r.data - 'evidence' AS data,
             s.auto_status AS store_status FROM findi.auto_reports r
             LEFT JOIN findi.stores s ON s.id=r.data->>'storeId'
-            WHERE NOT (${supportFilter}) ORDER BY (r.state='resuelto'),r.created_at DESC LIMIT 100`,
+            WHERE NOT (${supportFilter}) ORDER BY (r.state='resuelto'),r.created_at DESC,r.id LIMIT 20 OFFSET $1`,
+          [Math.max(0,parseInt(q.reportPage)||0)*20]
         )
       ).rows,
     };

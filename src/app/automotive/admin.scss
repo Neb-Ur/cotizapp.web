@@ -633,3 +633,15 @@ td small {
   .store .filters .filter-toggle {grid-column:1/-1;display:block;border-radius:10px;border:1px solid #cadcde;background:#eef6f5;color:#005b50;padding:10px;min-height:44px;font-weight:700}
   .filters:not(.expanded) > :not(.query,.filter-toggle) {display:none}
 }
+.section {padding-top:14px}
+.admin-head {
+  display:flex;align-items:center;gap:8px;margin-bottom:12px;
+  h1{margin:0 auto 0 0;font-size:24px}
+  select{display:none}
+  button,a{font-size:14px;background:white;border:1px solid #d4e1e7;border-radius:10px;padding:8px 12px;color:inherit;white-space:nowrap}
+  button{font-size:20px;padding:4px 12px}
+}
+@media(max-width:840px){
+  .tabs,.admin-head h1{display:none}
+  .admin-head select{display:block;min-width:0;flex:1;padding:9px;font-weight:650}
+}

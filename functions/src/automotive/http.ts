@@ -234,7 +234,7 @@ export function createAutoApp(
   router.post('/admin/ratings/:id',auth(),admin,run((req,res)=>changeRating(service,actor(res),req.params.id,req.body??{},true)));
   router.get('/inventory/verification',auth(),run((_,res)=>reviews(service,actor(res))));
   router.post('/inventory/verification',auth(),limited('verify-business',12),run((req,res)=>requestReview(service,actor(res),req.body)));
-  router.get('/admin/verifications',auth(),admin,run((_,res)=>reviews(service,actor(res),true)));
+  router.get('/admin/verifications',auth(),admin,run((req,res)=>reviews(service,actor(res),true,req.query)));
   router.post('/admin/verifications',auth(),admin,limited('verify-admin',80),run((req,res)=>decide(service,actor(res),req.body)));
   router.put('/media/profile/:kind/:id',auth(),limited('store-image',40),express.raw({type:IMAGE_CONTENT_TYPES,limit:MAX_IMAGE_BYTES}),run((req,res)=>{
     if(!Buffer.isBuffer(req.body))return problem('INVALID_IMAGE','Selecciona una imagen.',400);
@@ -644,7 +644,7 @@ export function createAutoApp(
     '/admin',
     auth(),
     admin,
-    run((_req, res) => service.adminOverview(actor(res))),
+    run((req, res) => service.adminOverview(actor(res),req.query)),
   );
   router.get(
     '/admin/billing/review',

@@ -1,4 +1,5 @@
-import { DatePipe } from '@angular/common';
+import { CatalogPager } from './catalog-pager';
+import { NgTemplateOutlet, DatePipe } from '@angular/common';
 import { Component, inject, signal, Input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +7,7 @@ import { AutoClient, ClientError, errorText } from './client';
 
 @Component({
   selector: 'external-admin',
-  imports: [FormsModule, DatePipe, RouterLink],
+  imports: [NgTemplateOutlet,CatalogPager, FormsModule, DatePipe, RouterLink],
   styles: [
     `
       :host {
@@ -64,6 +65,36 @@ import { AutoClient, ClientError, errorText } from './client';
       a {
         overflow-wrap: anywhere;
       }
+      :host,fieldset{min-width:0;gap:.55rem;grid-template-columns:minmax(0,1fr)}
+      catalog-pager{margin:0}
+      .tools,.lookup{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+      @media(min-width:930px){
+        fieldset{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+        fieldset>*{grid-column:1/-1}fieldset>.tools{grid-column:1}fieldset>.lookup{grid-column:2;grid-row:1}
+      }
+      .tools select,.lookup input{flex:1;padding:.55rem;min-height:40px}
+      .tools a,.tools button,.lookup button,td button{font:inherit;font-size:.82rem;font-weight:650;border:1px solid #d6e2e6;border-radius:9px;background:white;color:#112f42;padding:.5rem;cursor:pointer}
+      .lookup button,.tools button:first-of-type{background:#102f42;color:white}
+      .forms:not([hidden]){display:grid;gap:.6rem}
+      .sheet{border:1px solid #dbe5eb;border-radius:12px;overflow:hidden}
+      table{width:100%;table-layout:fixed;background:white;border-collapse:collapse;font-size:.85rem}
+      th,td{text-align:left;padding:.45rem;border-bottom:1px solid #e6eef1;overflow-wrap:anywhere}
+      th{background:#e8eff3;font-size:.75rem}
+      th:nth-child(2),th:nth-child(3){width:18%}
+      th:last-child{width:140px}
+      td a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:650;color:#123649}
+      td small{display:block;color:#506375}
+      td button{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;min-height:36px}
+      td button.check{background:#dcf8ef;color:#065946;margin-right:3px}
+      button:disabled{opacity:.55;cursor:default}
+      td .mobile{display:none}
+      @media(max-width:620px){
+        .tools select{flex-basis:100%}
+        .wide{display:none}td .mobile{display:block}
+        th,td{padding:.35rem .2rem;font-size:.76rem}
+        th:nth-child(2){width:23%}th:last-child{width:100px}
+        td button{padding:.55rem .29rem;font-size:.73rem}
+      }
     `,
   ],
   template: ` @if (error()) {
@@ -72,7 +103,7 @@ import { AutoClient, ClientError, errorText } from './client';
     @if (message()) {
       <p class="alert success" role="status">{{ message() }}</p>
     }
-    @if (busy()) {
+    @if (busy() && !checking) {
       <p role="status">Procesando…</p>
     }
     @if (published()) {
@@ -80,8 +111,24 @@ import { AutoClient, ClientError, errorText } from './client';
         >Ver producto publicado</a
       >
     }
-    @if (!quick) {<a class="button secondary" routerLink="/admin/visibilidad">Visibilidad, revisiones y exclusiones</a>}
     <fieldset [disabled]="busy()">
+      <div class="tools">
+        <select aria-label="Tienda indexada" [ngModel]="shop.id" (ngModelChange)="choose($event)">
+          <option value="">Todas las tiendas</option>
+          @for(s of stores;track s.id){
+            <option [value]="s.id">{{s.name}} · {{s.total}}{{s.excluded_at?' · Excluida':s.active?'':' · Oculta'}}</option>
+          }
+        </select>
+        @if(storeCount>20){
+          <button [disabled]="!storePage" (click)="shops(storePage-1)" aria-label="Tiendas anteriores">‹</button>
+          <small>{{storePage+1}} / {{ceil(storeCount/20)}}</small>
+          <button [disabled]="(storePage+1)*20>=storeCount" (click)="shops(storePage+1)" aria-label="Tiendas siguientes">›</button>
+        }
+        <button (click)="editor=!editor">{{editor?'Cerrar ficha':'+ Producto'}}</button>
+        @if(!quick){<button (click)="settings=!settings">{{settings?'Cerrar':shop.id?'Editar tienda':'+ Tienda'}}</button>}
+        <a routerLink="/admin/visibilidad">Visibilidad</a>
+      </div>
+      <div class="forms" [hidden]="!editor">
       <section class="panel">
         <div class="line">
           <label>Enlace del producto
@@ -94,25 +141,10 @@ import { AutoClient, ClientError, errorText } from './client';
         <small class="muted">Al pegar el enlace se detecta la tienda. Si es nueva se registra oculta, pendiente de revisión. Revisa los campos antes de guardar.</small>
         @if (editing) {<div class="line"><strong>Editando · {{draft.name}}</strong><button class="button secondary" (click)="resetUrl('')">Nuevo producto</button></div>}
       </section>
-      <section class="panel">
-        <div class="line">
-          <label
-            >Tienda
-            <select [ngModel]="shop.id" (ngModelChange)="choose($event)">
-              <option value="">{{quick?'Todas las tiendas':'Nueva tienda'}}</option>
-              @for (s of stores; track s.id) {
-                <option [value]="s.id" [disabled]="s.excluded_at || s.rights_status==='rejected'">
-                  {{ s.name }} · {{ s.total }} fichas
-                  {{ s.excluded_at ? '· Excluida' : s.rights_status==='rejected' ? '· Restringida' : s.active ? '' : '· Pausada' }}
-                </option>
-              }
-            </select></label
-          >
-          <button class="button secondary" (click)="creating=true;choose('')">
-            Nueva tienda
-          </button>
-        </div>
-        @if (!quick || (!shop.id && creating)) {
+      </div>
+      @if(settings){
+        <section class="panel">
+
           <div class="fields">
             <label>Nombre<input [(ngModel)]="shop.name" /></label>
             <label
@@ -131,9 +163,8 @@ import { AutoClient, ClientError, errorText } from './client';
               Guardar tienda
             </button>
           </div>
-        }
-      </section>
-      <p class="muted">Solo cargas por solicitud. Las tiendas nuevas quedan ocultas.
+      </section>}
+      @if(editor){<p class="muted">Solo cargas por solicitud. Las tiendas nuevas quedan ocultas.
         <a routerLink="/admin/visibilidad" target="_blank" rel="noopener">Revisar condiciones y visibilidad ↗</a>
       </p>
       @if(shop.id && shop.rights_status!=='authorized'){
@@ -229,14 +260,15 @@ import { AutoClient, ClientError, errorText } from './client';
                 (change)="file($event)"
             /></label>
             @if (rows.length) {
-              <p>
-                {{ rows.length }} filas · Vista previa de las primeras
-                {{ rows.slice(0, 20).length }}
-              </p>
+              <div class="line">
+                <button [disabled]="!previewPage" (click)="previewPage=previewPage-1">Anterior</button>
+                {{rows.length}} filas · Página {{previewPage+1}} de {{ceil(rows.length/20)}}
+                <button [disabled]="(previewPage+1)*20>=rows.length" (click)="previewPage=previewPage+1">Siguiente</button>
+              </div>
               <div class="preview">
-                @for (row of rows.slice(0, 20); track $index) {
+                @for (row of rows.slice(previewPage*20, (previewPage+1)*20); track $index) {
                   <div class="row">
-                    <strong>{{ $index + 1 }}. {{ row.name }}</strong> ·
+                    <strong>{{previewPage*20+$index+1}}. {{ row.name }}</strong> ·
                     {{ row.price || 'Sin precio' }}
                     <p>{{ row.url }}</p>
                   </div>
@@ -315,107 +347,96 @@ import { AutoClient, ClientError, errorText } from './client';
           </div>
         </section>
       }
-      @if (shop.id || quick) {
-          <section class="panel">
-            <h2>{{quick ? 'Productos indexados' : 'Productos de '+shop.name}}</h2>
-            <div class="line"><label>Buscar por nombre, tienda, SKU o referencia<input [(ngModel)]="search" (keydown.enter)="page(0)" type="search" /></label><button class="button secondary" (click)="page(0)">Buscar</button></div>
-            @for (p of products.slice(0, 50); track p.id) {
-              <div class="line row">
-                @if (
-                  p.active &&
-                  shop.active && shop.photos_enabled &&
-                  (p.details.imageUrls?.length || p.details.photos?.length)
-                ) {
-                  <img
-                    width="68"
-                    height="68"
-                    loading="lazy"
-                    style="object-fit:contain"
-                    [src]="
-                      p.details.imageUrls?.[0] ||
-                      '/api/auto/external-photos/' +
-                        p.details.photos[0] +
-                        '/thumb'
-                    "
-                    referrerpolicy="no-referrer"
-                    (error)="fallback($event)"
-                    [alt]="p.name"
-                  />
-                }
-                <div>
-                  @if(quick){<p>{{p.shop}}</p>}
-                  @if(!p.active){<small>Retirado</small>}
-                  @if (p.review) {
-                    <p class="pill">{{ p.review }}</p>
-                  }
-                  @if (p.sold_out) {
-                    <p>Agotado en origen</p>
-                  }
-                  @if (p.checked_at) {
-                    <p class="muted">
-                      Comprobado el {{ p.checked_at | date: 'dd/MM HH:mm' }}
-                    </p>
-                  }
-                  <strong>{{ p.name }}</strong> · {{ p.price || 'Sin precio'
-                  }}<br />
-                  <a
-                    class="text-link"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    [href]="p.url"
-                    >Ficha original ↗</a>
-
-                </div>
-                @if (shop.photos_enabled) { @if (p.details.photos?.length) {
-                  <button class="button secondary" (click)="convert(p.id)">
-                    Verificar y sustituir copias por URL
-                  </button>
-                }
-                <button class="button secondary" (click)="photos(p)">
-                  {{
-                    p.details.imageUrls?.length || p.details.photos?.length
-                      ? 'Actualizar fotos (' +
-                        (p.details.imageUrls?.length ||
-                          p.details.photos.length) +
-                        ')'
-                      : 'Buscar fotos'
-                  }}
-                </button>
-                } <button class="button secondary" [disabled]="!editable(p)" (click)="openProduct(p)">
-                  Editar
-                </button>
-                <button class="button secondary" [disabled]="!editable(p)" (click)="toggle(p)">
-                  {{ p.active ? 'Retirar' : 'Restaurar' }}
-                </button>
-              </div>
-            } @empty {
-              <p class="muted">Todavía no hay productos en esta tienda.</p>
-            }
-            <div class="line">
-              @if (offset) {
-                <button class="button secondary" (click)="page(offset - 50)">
-                  Anterior
-                </button>
-              }
-              @if (products.length > 50) {
-                <button class="button secondary" (click)="page(offset + 50)">
-                  Siguiente
-                </button>
-              }
-            </div>
-          </section>
       }
+      <div class="lookup">
+        <input aria-label="Buscar productos" placeholder="Nombre, SKU o referencia" type="search" [(ngModel)]="search" (keydown.enter)="find()" />
+        <button (click)="find()">Buscar</button>
+      </div>
+      @if(shop.id && shop.rights_status!=='authorized'){
+        <small>Para revisar fichas, comprueba los permisos en Visibilidad.</small>
+      }
+      <ng-template #pager let-top>
+
+        <catalog-pager [top]="top" [page]="offset/size+1" [size]="size" [total]="total" [last]="last" [count]="products.length"
+          (move)="page(($event-1)*size)" (changeSize)="page(0,$event)" />
+      </ng-template>
+      <ng-container *ngTemplateOutlet="pager; context: {$implicit:true}"/>
+      <div class="sheet">
+      <table aria-label="Productos indexados">
+        <thead><tr><th>Producto ↗</th><th>Precio</th><th class="wide">Revisión</th><th>Acciones</th></tr></thead>
+        <tbody>
+        @for(p of products;track p.id){
+          <tr>
+            <td><a target="_blank" rel="noopener noreferrer" [href]="p.url" [title]="p.name">{{p.name}}</a>
+              <small>@if(!shop.id){ {{p.shop}} · }{{p.seller_sku || p.part_number}}</small>
+              @if(!p.active){<small>Retirado</small>} @if(p.review){<small>{{p.review}}</small>}
+            </td>
+            <td>{{p.price?'$'+(+p.price).toLocaleString('es-CL'):'—'}}
+              @if(p.sold_out){<small>Agotado</small>}
+              <small class="mobile">{{p.checked_at | date:'dd/MM HH:mm'}}</small>
+            </td>
+            <td class="wide">{{(p.checked_at | date:'dd/MM HH:mm') || 'Pendiente'}}</td>
+            <td><button class="check" [disabled]="!editable(p)" (click)="review(p)">{{checking===p.id?'Leyendo…':'Revisar'}}</button>
+              <button [attr.aria-label]="'Opciones de '+p.name" [attr.aria-expanded]="expanded===p.id" (click)="expanded=expanded===p.id?'':p.id">•••</button>
+            </td>
+          </tr>
+          @if(expanded===p.id){<tr><td colspan="4">
+            <button [disabled]="!editable(p)" (click)="openProduct(p)">Editar</button>
+            <button [disabled]="!editable(p)" (click)="toggle(p)">{{p.active?'Retirar':'Restaurar'}}</button>
+            @if(shop.photos_enabled){
+              <button (click)="photos(p)">Actualizar fotos</button>
+              @if(p.details.photos?.length){<button (click)="convert(p.id)">Sustituir copias por URL</button>}
+            }
+          </td></tr>}
+          @if(resultId===p.id){<tr><td colspan="4" role="status">{{result}}</td></tr>}
+        } @empty {<tr><td colspan="4">Sin productos para esta búsqueda.</td></tr>}
+        </tbody>
+      </table></div>
+      @if(last>1){<ng-container *ngTemplateOutlet="pager; context: {$implicit:false}"/>}
     </fieldset>`,
 })
 export class ExternalAdmin {
   @Input() quick = false;
+  editor=false;
+  settings=false;
+  size=20;
+  total=0;
+  expanded='';
+  checking='';
+  resultId='';
+  result='';
+  query='';
+  get last(){return Math.max(1,Math.ceil(this.total/this.size));}
+  find(){this.query=this.search.trim();this.page(0);}
+  review(p:any){
+    this.run(async()=>{
+      this.checking=p.id;
+      this.resultId='';
+      try{
+        const row=await this.api('reviewProduct',{id:p.id});
+        Object.assign(p,row);
+        this.result=row.stockVerified?'Precio y disponibilidad revisados.':'Precio actualizado. Disponibilidad sin confirmar.';
+      }catch(e){this.result=errorText(e);}
+      finally{this.checking='';this.resultId=p.id;}
+    });
+  }
   search='';
-  creating=false;
+  previewPage=0;
+  storePage=0;
+  storeCount=0;
+  ceil=Math.ceil;
+  async readStores(page:number,id:string){
+    const result=await this.api('storePage',{page,id,picker:true});
+    this.storePage=result.page;
+    this.storeCount=result.count;
+    this.stores=result.shops;
+  }
+  shops(page:number){this.run(()=>this.readStores(page,this.shop.id));}
   editing='';
-  editable(p:any){return this.stores.some(shop=>shop.id===p.store_id && !shop.excluded_at && shop.rights_status==='authorized');}
+  editable(p:any){return p.editable===true;}
   openProduct(p:any){
     this.run(async()=>{
-      await this.select(p.store_id);
+      await this.refresh(p.store_id);
       this.edit(p);
       window.scrollTo(0,0);
     });
@@ -458,6 +479,7 @@ export class ExternalAdmin {
   bulk = false;
   offset = 0;
   ngOnInit() {
+    this.editor=this.quick;
     this.run(() => this.refresh(''));
   }
   api(action: string, data: any = {}) {
@@ -484,7 +506,7 @@ export class ExternalAdmin {
     }
   }
   async refresh(id: string) {
-    this.stores=await this.api('list');
+    await this.readStores(this.storePage,id);
     await this.select(id);
   }
   locations='';
@@ -499,25 +521,32 @@ export class ExternalAdmin {
     this.rows = [];
     this.draft = { url: '', condition: 'sin_informar' };
     this.offset = 0;
-    if (id || this.quick) await this.inventory(0);
+    this.search=this.query='';
+    await this.inventory(0);
   }
   choose(id: string) {
+    this.settings=false;this.editor=this.quick;
     this.run(() => this.select(id));
   }
-  async inventory(offset: number) {
-    this.products = await this.api('inventory', {
-      storeId: this.quick ? null : this.shop.id, search:this.search,
-      offset,
-    });
-    this.offset = offset;
+  async inventory(offset:number,size=this.size){
+    const data=await this.api('inventoryPage',{storeId:this.shop.id||null,search:this.query,offset,size});
+    this.products=data.rows;
+    this.total=data.total;
+    this.offset=data.offset;
+    this.size=size;
+    this.expanded=this.resultId='';
   }
-  page(offset: number) {
-    this.run(() => this.inventory(offset));
+  page(offset:number,size=this.size){
+    this.run(async()=>{
+      await this.inventory(offset,size);
+      window.scrollTo(0,0);
+    });
   }
   save(active: boolean) {
     this.run(async () => {
       const locations=this.locations.split('\n').filter(v=>v.trim()).map(v=>{const [commune,city]=v.split('|').map(t=>t.trim());return {commune,city}});
       const saved = await this.api('store', { ...this.shop, active,locations });
+      this.settings=false;
       await this.refresh(saved.id);
       this.message.set('Tienda guardada.');
     });
@@ -556,6 +585,7 @@ export class ExternalAdmin {
     });
   }
   edit(p: any) {
+    this.editor=true;
     this.editing=p.id;
     this.bulk = false;
     this.draft = {
@@ -583,6 +613,7 @@ export class ExternalAdmin {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    this.previewPage=0;
     input.value = '';
     this.rows = [];
     this.run(async () => {

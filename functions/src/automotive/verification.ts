@@ -87,12 +87,12 @@ function businessStatus(store: any, latest: any) {
 }
 
 // Keep the directory compact. Review notes and evidence stay in the review panel.
-export async function directoryReviews(s: AutoService, actor: Actor) {
+export async function directoryReviews(s: AutoService, actor: Actor, ids:string[]) {
   if (!actor.admin) return problem('ADMIN_REQUIRED', 'Acceso restringido.', 403);
   const rows = (await s.pool.query(`
     SELECT DISTINCT ON (store_id) store_id, id, status, method, expires_at
-    FROM findi.store_reviews ORDER BY store_id, created_at DESC
-  `)).rows;
+    FROM findi.store_reviews WHERE store_id=ANY($1::text[]) ORDER BY store_id, created_at DESC,id
+  `,[ids])).rows;
   const latest = new Map(rows.map(r => [r.store_id, r]));
   const secret = rows.length ? await key(s, s.pool) : '';
   return (store: any) => {
@@ -109,27 +109,22 @@ export async function directoryReviews(s: AutoService, actor: Actor) {
   };
 }
 
-export async function reviews(s: AutoService, a: Actor, admin = false) {
+export async function reviews(s: AutoService, a: Actor, admin = false, query:any={}) {
   if (admin && !a.admin)
     return problem('ADMIN_REQUIRED', 'Acceso restringido.', 403);
   const store = admin ? null : await s.owner(a);
   if (!a.verified)
     return problem('EMAIL_UNVERIFIED', 'Verifica tu correo.', 403);
-  const rows = (
-    await s.pool.query(
-      `SELECT r.*,b.auto_verified_at,b.business_name,b.auto_status,b.public_phone,b.region,b.city,b.commune,b.auto_responsible_name,b.auto_responsible_rut,b.business_type,b.auto_profile,b.auto_email_verified_at,b.auto_private->'pendingIdentity' AS pending,b.auto_private->'address' AS address,b.auto_private->'location' AS location,u.email FROM findi.store_reviews r JOIN findi.stores b ON b.id=r.store_id JOIN findi.users u ON u.id=b.owner_id WHERE ($1::text IS NULL OR r.store_id=$1) ORDER BY r.created_at DESC`,
-      [store?.id || null],
-    )
-  ).rows;
   const secret = await key(s, s.pool);
   if (admin) await s.audit(a, 'view_verification_queue', 'businesses');
-  const latest = rows[0];
-  const verificationStatus = businessStatus(store, latest);
-  return {
-    verificationStatus,
-    verified: !!store?.auto_verified_at,
-    ready: store ? ready(store) : undefined,
-    items: rows.map((r) => {
+  const clean=(v:string)=>v.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+  const search=clean(String(query.search||'').slice(0,120));
+  const counts:Record<string,number>={};
+  const seen=new Set<string>();
+  const items:any[]=[];
+  const page=Math.max(0,parseInt(query.page)||0);
+  let total=0,latest:any;
+  const summarize=(r:any)=>{
       const summary = {
         id: r.id,
         method: r.method,
@@ -170,8 +165,33 @@ export async function reviews(s: AutoService, a: Actor, admin = false) {
         reviewer: r.reviewed_by,
         receiver: r.received_by,
       };
-    }),
   };
+  for(let start=0;;start+=200){
+  const rows = (
+    await s.pool.query(
+      `SELECT r.*,b.auto_verified_at,b.business_name,b.auto_status,b.public_phone,b.region,b.city,b.commune,b.auto_responsible_name,b.auto_responsible_rut,b.business_type,b.auto_profile,b.auto_email_verified_at,b.auto_private->'pendingIdentity' AS pending,b.auto_private->'address' AS address,b.auto_private->'location' AS location,u.email FROM findi.store_reviews r JOIN findi.stores b ON b.id=r.store_id JOIN findi.users u ON u.id=b.owner_id WHERE ($1::text IS NULL OR r.store_id=$1) ORDER BY r.created_at DESC,r.id LIMIT 200 OFFSET $2`,
+      [store?.id || (admin && typeof query.store==="string" && query.store || null),start],
+    )
+  ).rows;
+    latest??=rows[0];
+    for(const row of rows){
+      const r:any=summarize(row);
+      if(!admin){items.push(r);continue;}
+      if(!seen.has(r.storeId)){
+        seen.add(r.storeId);
+        if(r.storeStatus!=='suspendido' && (r.status!=='verificado'||r.currentApproval))
+          counts[r.status]=(counts[r.status]||0)+1;
+      }
+      if((query.method && query.method!==r.method)||(query.state && query.state!==r.status)||
+        (query.day && new Date(r.createdAt).toLocaleDateString('sv-SE',{timeZone:'America/Santiago'})!==query.day)||
+        (search && !clean([r.code,r.email,...Object.values(r.identity)].join(' ')).includes(search)))continue;
+      if(total++>=page*20 && items.length<20)items.push(r);
+    }
+    if(rows.length<200)break;
+  }
+  return {verificationStatus:businessStatus(store,latest),verified:!!store?.auto_verified_at,
+    ready:store?ready(store):undefined,items,...(admin?{total,counts}:{})};
+
 }
 export async function requestReview(s: AutoService, a: Actor, input: any) {
   return s.tx(async (c) => {

@@ -1,4 +1,3 @@
-import { UiIcon } from './ui-icon';
 import {ExternalAdmin} from './external-admin';
 import { CustomerRatings } from './customer-ratings';
 import { FormsModule } from '@angular/forms';
@@ -16,36 +15,19 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [UiIcon, ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
+  imports: [ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
   styleUrl: './admin.scss',
   template: `<section class="container section">
-    <div class="section-heading">
-      <div>
-        <span class="eyebrow">Administración de Trovio</span>
-        <h1>
-          {{ titles[tab] }}
-        </h1>
-        @if (data(); as report) {
-          <small
-            >Actualizado
-            {{
-              (tab === 'support' ? supportTime() : tab === 'traffic' ? trafficTime() : report.asOf)
-                | date: 'dd/MM/yyyy HH:mm'
-            }}</small
-          >
-        }
-      </div>
-      <a class="button secondary" routerLink="/admin/visibilidad"><tv-icon name="shop" /> Visibilidad de tiendas</a>
-      <a class="button" routerLink="/admin/publicar"><tv-icon name="plus" /> Gestionar productos indexados</a>
-      <button
-        *ngIf="tab !== 'verification' && tab !== 'external'"
-        class="button secondary"
-        [disabled]="busy()"
-        (click)="load()"
-      >
-        Actualizar
-      </button>
-    </div>
+    <header class="admin-head">
+      <h1>{{titles[tab]}}</h1>
+      <select aria-label="Sección de administración" [disabled]="busy()" [ngModel]="tab" (ngModelChange)="navigate($event)">
+        @for(t of titles|keyvalue;track t.key){<option [value]="t.key">{{t.value}}</option>}
+      </select>
+      @if(tab!=='external'){<a routerLink="/admin/publicar">+ Producto</a>}
+      @if(tab!=='verification' && tab!=='external'){
+        <button [disabled]="busy()" (click)="load()" aria-label="Actualizar">↻</button>
+      }
+    </header>
     @if (busy() && !data()) {
       <div role="status" class="panel">
         <p>Cargando resumen de administración…</p>
@@ -68,8 +50,8 @@ type Month = { key: string; label: string; amount: number; count: number };
         >
           Resumen
         </button>
-        <button [class.active]="tab === 'stores'" (click)="tab = 'stores'">
-          Negocios ({{ d.stores.length }})</button
+        <button [class.active]="tab === 'stores'" (click)="navigate('stores')">
+          Negocios ({{ d.storeTotal }})</button
         ><button [class.active]="tab === 'reports'" (click)="tab = 'reports'; load()">
           Reportes @if(pendingReports()){ ({{pendingReports()}}) }
         </button>
@@ -231,7 +213,7 @@ type Month = { key: string; label: string; amount: number; count: number };
         </section>
         <div class="summary">
           <div>
-            <span>Negocios</span><strong>{{ d.stores.length }}</strong
+            <span>Negocios</span><strong>{{ d.storeTotal }}</strong
             ><small
               >{{ count('activo') }}
               {{ count('activo') === 1 ? 'habilitado' : 'habilitados' }}</small
@@ -424,7 +406,7 @@ type Month = { key: string; label: string; amount: number; count: number };
         </div>
       }
       @if (tab === 'stores') {
-        @let results = visible();
+        @let results = d.stores;
         <section class="store">
           <div class="filters" [class.expanded]="filtersOpen">
             <label class="query"
@@ -499,8 +481,8 @@ type Month = { key: string; label: string; amount: number; count: number };
           </div>
           <div class="barhead results">
             <strong aria-live="polite"
-              >{{ results.length }} de {{ d.stores.length }}
-              {{ d.stores.length === 1 ? 'negocio' : 'negocios' }}</strong
+              >{{ d.matched }} de {{ d.storeTotal }}
+              {{ d.storeTotal === 1 ? 'negocio' : 'negocios' }}</strong
             >
             <button (click)="descending = !descending; resetPage()">
               Nombre {{ descending ? 'Z–A ↓' : 'A–Z ↑' }}
@@ -519,7 +501,7 @@ type Month = { key: string; label: string; amount: number; count: number };
             </thead>
             <tbody>
               @for (
-                s of results.slice(page * size, (page + 1) * size);
+                s of results;
                 track s.id
               ) {
                 <tr class="business-row" [class.selected]="selected === s.id">
@@ -744,18 +726,18 @@ type Month = { key: string; label: string; amount: number; count: number };
               }
             </tbody>
           </table>
-          @if (results.length > size) {
+          @if (d.matched > size) {
             <div class="barhead results">
               <button
                 [disabled]="!page"
-                (click)="page = page - 1; selected = ''"
+                (click)="page = page - 1; selected = ''; load()"
               >
                 Anterior
               </button>
-              Página {{ page + 1 }} de {{ ceil(results.length / size) }}
+              Página {{ page + 1 }} de {{ ceil(d.matched / size) }}
               <button
-                [disabled]="(page + 1) * size >= results.length"
-                (click)="page = page + 1; selected = ''"
+                [disabled]="(page + 1) * size >= d.matched"
+                (click)="page = page + 1; selected = ''; load()"
               >
                 Siguiente
               </button>
@@ -811,6 +793,13 @@ type Month = { key: string; label: string; amount: number; count: number };
             <img style="display:block;width:100%;margin-top:12px" [src]="'data:image/webp;base64,'+photo" [alt]="'Evidencia '+($index+1)" />
           }
         </dialog>
+        @if(d.reportTotal>size){
+          <div class="barhead results">
+            <button [disabled]="busy()||!reportPage" (click)="reportPage=reportPage-1;load()">Anterior</button>
+            Página {{reportPage+1}} de {{ceil(d.reportTotal/size)}}
+            <button [disabled]="busy()||(reportPage+1)*size>=d.reportTotal" (click)="reportPage=reportPage+1;load()">Siguiente</button>
+          </div>
+        }
         @for (report of d.reports; track report.id) {
           <article class="panel">
             <span class="pill">{{ report.state }}</span>
@@ -848,6 +837,14 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   client = inject(AutoClient);
   data = signal<any>(null);
   tab = 'dashboard';
+  reportPage=0;
+  navigate(tab:string){
+    if(tab==='support')return this.openSupport();
+    if(tab==='traffic')return this.openTraffic();
+    if(tab==='verification')return this.review('');
+    this.tab=tab;
+    if(tab==='reports'||tab==='stores')void this.load();
+  }
   titles: Record<string, string> = {
     external: 'Tiendas indexadas',
     dashboard: 'Resumen general',
@@ -868,6 +865,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   private timer?: number;
   private supportVersion = 0;
   ngOnDestroy() {
+    window.clearTimeout(this.pendingFilter);
     if (this.timer) window.clearInterval(this.timer);
     this.supportVersion++;
   }
@@ -940,7 +938,15 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   size = 20;
   ceil = Math.ceil;
   descending = false;
+  private pendingFilter?: number;
   resetPage() {
+    window.clearTimeout(this.pendingFilter);
+    const apply=()=>{
+      if(this.tab!=='stores')return;
+      if(this.busy())this.pendingFilter=window.setTimeout(apply,200);
+      else void this.load();
+    };
+    this.pendingFilter=window.setTimeout(apply,350);
     this.page = 0;
     this.selected = '';
   }
@@ -1006,7 +1012,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
     return (100 * m[this.metric]) / (this.peak() || 1);
   }
   share(n: number) {
-    return (100 * n) / (this.data().stores.length || 1);
+    return (100 * n) / (this.data().storeTotal || 1);
   }
   percent(n: number) {
     return (
@@ -1014,7 +1020,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
     );
   }
   ring() {
-    if (!this.data().stores.length) return '#e8eef1';
+    if (!this.data().storeTotal) return '#e8eef1';
     const first = this.share(this.count(this.plans[0]));
     const second = first + this.share(this.count(this.plans[1]));
     return (
@@ -1067,61 +1073,12 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
       this.account = key;
     else this.filter = key;
     this.tab = 'stores';
+    this.resetPage();
     window.scrollTo(0, 0);
   }
-  matches(s: any, key: string) {
-    return (
-      !key ||
-      s.billing.plan === key ||
-      s.auto_status === key ||
-      s.business_type === key ||
-      (key === 'paid' ? s.billing.amount > 0 : s.billing[key] === true)
-    );
-  }
-  count(key: string) {
-    return this.data().stores.filter((s: any) => this.matches(s, key)).length;
-  }
-  normalize(value: string) {
-    return value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[. +()-]/g, '');
-  }
-  visible(): any[] {
-    const q = this.normalize(this.search.trim());
-    const rows = this.data().stores.filter(
-      (s: any) =>
-        (!this.account || s.auto_status === this.account) &&
-        (!this.plan || s.billing.plan === this.plan) &&
-        (!this.verification || s.verificationStatus === this.verification) &&
-        (!this.kind || s.business_type === this.kind) &&
-        (!this.region || s.region === this.region) &&
-        this.matches(s, this.filter) &&
-        (!q ||
-          this.normalize(
-            [
-              s.business_name,
-              s.owner_email,
-              s.commune,
-              s.city,
-              s.region,
-              s.auto_responsible_name,
-              s.auto_responsible_rut,
-              s.public_phone,
-              s.auto_profile.whatsapp,
-              s.lastReview?.code,
-            ].join('|'),
-          ).includes(q)),
-    );
-    return this.descending ? rows.reverse() : rows;
-  }
-  total(field = 'amount', plan = '') {
-    return this.data().stores.reduce(
-      (sum: number, s: any) =>
-        sum + (!plan || s.billing.plan === plan ? s.billing[field] : 0),
-      0,
-    );
+  count(key:string){return this.data().counts[key]||0;}
+  total(field='amount',plan=''){
+    return plan?this.data().amounts[plan]||0:this.data()[field];
   }
   money(value: number) {
     return '$' + value.toLocaleString('es-CL') + ' CLP';
@@ -1138,14 +1095,14 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
     },60000);
   }
   async refresh() {
-    const data = await this.client.request('/admin', 'GET', undefined, true);
+    const params=new URLSearchParams({tab:this.tab,page:String(this.page),reportPage:String(this.reportPage),
+      desc:this.descending?'1':'0',account:this.account,verification:this.verification,plan:this.plan,
+      region:this.region,kind:this.kind,filter:this.filter,search:this.search.trim()});
+    const data=await this.client.request('/admin?'+params,'GET',undefined,true);
     this.data.set(data);
     this.supportVersion++;
     this.pendingSupport.set(data.support?.pending ?? 0);
-    this.regions = Array.from(
-      new Set<string>(data.stores.map((s: any) => s.region).filter(Boolean)),
-    ).sort();
-    if (this.page * this.size >= this.visible().length) this.resetPage();
+    this.regions=data.regions;
   }
   async load() {
     if (this.tab === 'support') return this.task(() => this.refreshSupport());
@@ -1203,7 +1160,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   }
   photos=signal<string[]>([]);
   pendingReports(){
-    return this.data()?.reports?.filter((r:any)=>r.state==='recibido').length || 0;
+    return this.data()?.pendingReports || 0;
   }
   async showEvidence(id:string,viewer:HTMLDialogElement){
     await this.task(async()=>{

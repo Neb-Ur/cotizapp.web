@@ -25,7 +25,7 @@ import { roles, methods, states } from './verification';
       <label
         >Negocio, código, RUT, teléfono, región o comuna<input
           type="search"
-          [(ngModel)]="search"
+          [(ngModel)]="search" (keydown.enter)="load(0)"
       /></label>
       <label
         >Método<select [(ngModel)]="method">
@@ -46,6 +46,7 @@ import { roles, methods, states } from './verification';
         </select></label
       >
       <label>Fecha de solicitud<input type="date" [(ngModel)]="day" /></label>
+      <button class="button" [disabled]="busy()" (click)="load(0)">Buscar</button>
     </div>
     @if (error()) {
       <p role="alert" class="alert error">{{ error() }}</p>
@@ -174,7 +175,12 @@ import { roles, methods, states } from './verification';
         }
       }
       <h3>Historial de solicitudes</h3>
-      @for (item of items; track item.id) {
+      @if(historyTotal>20){<div class="trust-row">
+        <button [disabled]="busy()||!historyPage" (click)="loadHistory(historyPage-1)">Anterior</button>
+        Página {{historyPage+1}} de {{ceil(historyTotal/20)}}
+        <button [disabled]="busy()||(historyPage+1)*20>=historyTotal" (click)="loadHistory(historyPage+1)">Siguiente</button>
+      </div>}
+      @for (item of history; track item.id) {
         @if (item.storeId === r.storeId) {
           <p>
             {{ item.createdAt | date: 'short' }} · {{ item.code }} ·
@@ -191,7 +197,12 @@ import { roles, methods, states } from './verification';
         el cierre.
       </p>
     } @else {
-      @for (r of filtered(); track r.id) {
+      @if(total>20){<div class="trust-row">
+        <button [disabled]="busy()||!page" (click)="load(page-1)">Anterior</button>
+        Página {{page+1}} de {{ceil(total/20)}}
+        <button [disabled]="busy()||(page+1)*20>=total" (click)="load(page+1)">Siguiente</button>
+      </div>}
+      @for (r of items; track r.id) {
         <button type="button" class="review-row" (click)="open(r)">
           <b>{{ r.identity.name }} · {{ r.identity.commune }}</b
           ><span>{{ methods[r.method] }} · {{ r.code }}</span
@@ -286,37 +297,23 @@ export class ReviewPanel extends AsyncPage implements OnInit {
     if (typeof window !== 'undefined') this.load();
   }
   count(keys: string[]) {
-    return this.items.filter(
-      (i, n) =>
-        this.items.findIndex((x) => x.storeId === i.storeId) === n &&
-        keys.includes(i.status) &&
-        (i.status !== 'verificado' || i.currentApproval) &&
-        i.storeStatus !== 'suspendido',
-    ).length;
+    return keys.reduce((sum,k)=>sum+(this.counts[k]||0),0);
   }
   completed() {
     return this.checks.filter(Boolean).length;
   }
-  filtered() {
-    const clean = (s: string) =>
-      s
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[^a-z0-9]/g, '');
-    return this.items.filter(
-      (r) =>
-        (!this.method || r.method === this.method) &&
-        (!this.state || r.status === this.state) &&
-        (!this.day ||
-          new Date(r.createdAt).toLocaleDateString('sv-SE', {
-            timeZone: 'America/Santiago',
-          }) === this.day) &&
-        clean(
-          [r.code, r.email, ...Object.values(r.identity)].join(' '),
-        ).includes(clean(this.search)),
-    );
+  counts:Record<string,number>={};
+  page=0;total=0;ceil=Math.ceil;
+  history:any[]=[];historyTotal=0;historyPage=0;
+  async readHistory(store:string,page:number){
+    const data=await this.client.request('/admin/verifications?'+new URLSearchParams({store,page:String(page)}),'GET',undefined,true);
+    if(this.selected?.storeId===store){
+      this.history=data.items;this.historyTotal=data.total;this.historyPage=page;
+    }
   }
+  loadHistory(page:number){void this.task(()=>this.readHistory(this.selected.storeId,page));}
   open(r: any) {
+    this.history=[];this.historyTotal=0;
     this.selected = r;
     this.photos = [];
     this.zoom = '';
@@ -325,6 +322,7 @@ export class ReviewPanel extends AsyncPage implements OnInit {
     this.notes = r.notes || '';
     this.checks = Array(7).fill(false);
     void this.task(async () => {
+      await this.readHistory(r.storeId,0);
       const photos = await this.client.request<any[]>(
         '/admin/profile-images/' + r.storeId,
         'GET',
@@ -334,14 +332,14 @@ export class ReviewPanel extends AsyncPage implements OnInit {
       if (this.selected === r) this.photos = photos;
     });
   }
-  async read() {
-    this.items = (
-      await this.client.request('/admin/verifications', 'GET', undefined, true)
-    ).items;
+  async read(page=this.page) {
+    const params=new URLSearchParams({method:this.method,state:this.state,day:this.day,search:this.search,page:String(page)});
+    const data=await this.client.request('/admin/verifications?'+params,'GET',undefined,true);
+    this.items=data.items;this.counts=data.counts;this.total=data.total;this.page=page;
   }
-  load() {
+  load(page=this.page) {
     this.selected = null;
-    void this.task(() => this.read());
+    void this.task(() => this.read(page));
   }
   decide(action: 'revision' | 'verificado' | 'rechazado') {
     void this.task(async () => {
