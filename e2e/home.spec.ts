@@ -45,11 +45,11 @@ test('home matches the compact discovery layout and preserves search, paging and
     path: `tmp/automotive/screenshots/${info.project.name}-home-results.png`,
   });
   const firstTitle = await cards.first().getByRole('heading').innerText();
-  await page.getByRole('button', { name: 'Página 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
   await expect(page).toHaveURL(/page=2/);
-  await expect(page.locator('.page-number.current')).toHaveText('2');
+  await expect(page.locator('catalog-pager .picker')).toContainText('2 de');
   await expect(page.locator('.request-feedback')).toBeHidden();
-  await page.getByRole('button', { name: 'Página 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Página anterior', exact: true }).click();
   await expect(page).toHaveURL(/page=1/);
   await expect(page.locator('.request-feedback')).toBeHidden();
   await page

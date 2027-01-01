@@ -3710,23 +3710,11 @@ business-account .merchant {min-height:auto;width:100%;padding:12px 0}
   .directory-tools label {min-width:0}
   .directory-tools select {width:100%;min-width:0;text-overflow:ellipsis}
 }
-.catalog-tools, .catalog-tools label, .page-buttons, .page-jump, .page-jump label {
-  display:flex; align-items:center; gap:8px;
-}
-.catalog-tools {justify-content:space-between; flex-wrap:wrap; margin:14px 0; font-size:14px}
+.catalog-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0;font-size:14px}
 .catalog-tools .result-summary {margin:0}
 .catalog-tools strong {color:var(--ink)}
-.catalog-tools select, .page-jump input {width:76px; min-height:44px; padding:8px; font-size:16px}
-.page-jump input {text-align:center}
-.catalog-pages {flex-direction:column;gap:16px}
-.page-jump .button {min-height:44px;padding:8px 16px}
-.page-buttons button {padding:5px; font-variant-numeric:tabular-nums}
-.page-buttons button[aria-label$="página"], .page-buttons button[aria-label="Página anterior"], .page-buttons button[aria-label="Página siguiente"] {font-size:22px}
-.page-buttons button:disabled {opacity:.4}
-.page-buttons button:enabled:hover {border-color:var(--ink)}
 @media(max-width:767px) {
-  .page-buttons {gap:4px; width:100%; justify-content:center}
-  .page-buttons button {min-width:0; width:clamp(34px,11vw,46px);padding:2px;font-size:14px}
+  .catalog-tools .result-summary {font-size:13px}
   .catalog-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
   .catalog-grid > * {min-width:0}
   .catalog-grid .compact-part,.catalog-grid .catalog-car {display:flex;flex-direction:column;border-radius:12px}

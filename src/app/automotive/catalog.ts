@@ -1,3 +1,4 @@
+import {CatalogPager,CatalogQuantity} from './catalog-pager';
 import { InventorySelect } from './inventory-select';
 import { catalogHero } from '../../../functions/src/automotive/public-meta';
 import { StoreSeal } from './store-trust';
@@ -14,7 +15,7 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [CatalogPager,CatalogQuantity,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: catalogHero + `
     <section class="container search-wrap">
       <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
@@ -166,11 +167,7 @@ import { AsyncPage, PartCard } from './shared';
                 <div>{{ donors().length }} {{ donors().length === 1 ? 'auto en desarme' : 'autos en desarme' }} en esta página</div>
               }
             </div>
-            <label>Por página
-              <select aria-label="Productos por página" [ngModel]="pageSize" (ngModelChange)="resize($event)">
-                @for (size of sizes; track size) { <option [ngValue]="size">{{ size }}</option> }
-              </select>
-            </label>
+            <catalog-quantity [size]="pageSize" (changeSize)="resize($event)" />
           </div>
         }
         @if (error()) {
@@ -280,25 +277,7 @@ import { AsyncPage, PartCard } from './shared';
             }
           </div>
           @if (page > 1 || hasMore()) {
-          <nav class="pagination catalog-pages" aria-label="Páginas de repuestos">
-            <div class="page-buttons">
-              <button class="page-number" aria-label="Primera página" [disabled]="page === 1" (click)="search(1, true)">«</button>
-              <button class="page-number" aria-label="Página anterior" [disabled]="page === 1" (click)="search(page - 1, true)">‹</button>
-              @for (n of pages(); track n) {
-                <button class="page-number" [class.current]="n === page"
-                  [attr.aria-current]="n === page ? 'page' : null" [attr.aria-label]="'Página ' + n"
-                  (click)="search(n, true)">{{ n }}</button>
-              }
-              <button class="page-number" aria-label="Página siguiente" [disabled]="!hasMore()" (click)="search(page + 1, true)">›</button>
-              <button class="page-number" aria-label="Última página" [disabled]="!hasMore()" (click)="search(totalPages(), true)">»</button>
-            </div>
-            <form ngNativeValidate class="page-jump" (ngSubmit)="goTo(target.valueAsNumber)">
-              <label>Página <input #target type="number" inputmode="numeric" aria-label="Ir a la página"
-                min="1" [max]="totalPages()" required [value]="page" /></label>
-              de {{ totalPages() }}
-              <button type="submit" class="button secondary">Ir</button>
-            </form>
-          </nav>
+            <catalog-pager [page]="page" [last]="totalPages()" (move)="search($event,true)" />
           }
         }
       </section>
@@ -438,17 +417,9 @@ export class CatalogPage extends AsyncPage implements OnInit {
     this.busy.set(true);
   }
   private loadSequence = 0;
-  pages() {
-    const count = Math.min(3, this.totalPages());
-    const start = Math.max(1, Math.min(this.page - 1, this.totalPages() - count + 1));
-    return Array.from({ length: count }, (_, i) => start + i);
-  }
   resize(size: number) {
     this.pageSize = size;
     this.search(1, true);
-  }
-  goTo(page: number) {
-    if (Number.isInteger(page) && page >= 1 && page <= this.totalPages()) this.search(page, true);
   }
   setMake(make: string) {
     if (make !== this.filters.make) this.filters.model = '';
