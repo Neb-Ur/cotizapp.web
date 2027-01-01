@@ -80,6 +80,7 @@ import { AutoClient, ClientError, errorText } from './client';
         >Ver producto publicado</a
       >
     }
+    @if (!quick) {<a class="button secondary" routerLink="/admin/visibilidad">Mostrar u ocultar tiendas externas</a>}
     <fieldset [disabled]="busy()">
       <section class="panel">
         <div class="line">
@@ -117,15 +118,7 @@ import { AutoClient, ClientError, errorText } from './client';
             <button class="button" (click)="save(shop.active)">
               Guardar tienda
             </button>
-            @if (shop.id) {
-              <button class="button secondary" (click)="save(!shop.active)">
-                {{ shop.active ? 'Pausar tienda' : 'Activar tienda' }}
-              </button>
-            }
           </div>
-          <p class="muted">
-            Pausar una tienda oculta todas sus fichas del catálogo.
-          </p>
         }
       </section>
       @if (!quick) {

@@ -280,7 +280,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
   if (b.action === 'list')
     return (
       await service.pool.query(
-        `SELECT s.*,count(p.id)::int total FROM findi.external_stores s LEFT JOIN findi.external_parts p ON p.store_id=s.id GROUP BY s.id ORDER BY s.name`,
+        `SELECT s.*,count(p.id)::int total,count(p.id) FILTER (WHERE p.active AND NOT p.sold_out)::int eligible FROM findi.external_stores s LEFT JOIN findi.external_parts p ON p.store_id=s.id GROUP BY s.id ORDER BY s.name`,
       )
     ).rows;
   if (b.action === 'inventory')
@@ -362,6 +362,16 @@ export async function external(service: AutoService, a: Actor, b: any) {
     }
   }
   return service.tx(async (c) => {
+    if (b.action === 'storeVisibility') {
+      requireFields(typeof b.active === 'boolean', 'Selecciona la visibilidad.');
+      const store = await service.one(
+        'UPDATE findi.external_stores SET active=$2 WHERE id=$1 RETURNING id,name,active',
+        [id(b.id), b.active], c,
+      );
+      requireFields(store, 'La tienda ya no existe.');
+      await service.audit(a, 'external_store_visibility', store.id, b.active ? 'visible' : 'hidden', c);
+      return store;
+    }
     if (b.action === 'store') {
       const name = text(b.name, 100);
       requireFields(
@@ -380,7 +390,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
       }
       const store = b.id
         ? await service.one(
-            'UPDATE findi.external_stores SET name=$2,active=$3,locations=coalesce($4::jsonb,locations) WHERE id=$1 RETURNING *',
+            'UPDATE findi.external_stores SET name=$2,locations=coalesce($4::jsonb,locations) WHERE id=$1 AND active=$3 RETURNING *',
             [id(b.id), name, b.active, b.locations === undefined ? null : JSON.stringify(locations)],
             c,
           )
@@ -391,7 +401,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
           );
       requireFields(
         store,
-        'El dominio ya está registrado o la tienda no existe.',
+        b.id ? 'La tienda cambió. Actualiza la página antes de guardar.' : 'El dominio ya está registrado.',
       );
       await service.audit(a, 'external_store', store.id, name, c);
       return store;

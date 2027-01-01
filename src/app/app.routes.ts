@@ -106,6 +106,12 @@ export const routes: Routes = [
     ],
   },
   {
+    path: 'admin/visibilidad',
+    loadComponent: () => import('./automotive/store-visibility').then((m) => m.StoreVisibility),
+    canActivate: [accepted],
+    data: { admin: true },
+  },
+  {
     path: 'admin/publicar',
     loadComponent: () => import('./automotive/external-admin').then((m) => m.AdminPublish),
     canActivate: [accepted],

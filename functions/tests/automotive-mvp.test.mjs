@@ -5487,9 +5487,21 @@ test("external catalog: import, search, update and pause",async t=>{
  await save([{...row,price:8000}]);
  assert.deepEqual((await service.catalog({sort:'price'})).items.map(x=>x.price),[5000,8000]);
  assert.equal((await service.catalog({source:'trovio'})).items.length,0);
- await call({action:'store',...store,active:false});
+ const hide={action:'storeVisibility',id:store.id,active:false};
+ await assert.rejects(external(service,actors.vendor,hide));
+ await assert.rejects(call({...hide,active:'false'}));
+ await call(hide);
+ await assert.rejects(call({action:'store',...store,active:true}));
  await assert.rejects(service.part(key));
  assert.equal((await service.catalog()).items.length,0);
+ const [hidden]=await call({action:'list'});
+ assert.equal(hidden.active,false);
+ assert.equal(hidden.eligible,2);
+ await call({action:'visibility',id:key,active:false});
+ await call({...hide,active:true});
+ assert.equal((await service.catalog()).total,1);
+ await assert.rejects(service.part(key));
+ assert.equal((await call({action:'list'}))[0].total,2);
 });
 
 test('external gallery keeps original order and ignores placeholders, logos and related products',async()=>{
