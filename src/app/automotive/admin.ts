@@ -90,7 +90,7 @@ type Month = { key: string; label: string; amount: number; count: number };
             · {{ d.submissionAlerts }} avisos de envío por confirmar
           }
         </button>
-        <button [class.active]="tab==='external'" (click)="tab='external'">Tiendas externas</button>
+        <button [class.active]="tab==='external'" (click)="tab='external'">Tiendas indexadas</button>
       </nav>
       @if(tab==='external'){<external-admin />}
       @if (tab === 'verification') {
@@ -849,7 +849,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
   data = signal<any>(null);
   tab = 'dashboard';
   titles: Record<string, string> = {
-    external: 'Tiendas externas',
+    external: 'Tiendas indexadas',
     dashboard: 'Resumen general',
     stores: 'Directorio de negocios',
     traffic: 'Visitas al sitio',

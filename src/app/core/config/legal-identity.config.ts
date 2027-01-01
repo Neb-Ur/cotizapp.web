@@ -11,8 +11,8 @@ export const LEGAL_IDENTITY = {
   whatsappLabel: '+56 9 9103 6780',
   whatsappUrl: 'https://wa.me/56991036780',
   supportHours: 'Lunes a viernes de 09:00 a 18:00, excepto festivos',
-  termsLastUpdated: '27 de diciembre de 2026',
+  termsLastUpdated: '1 de enero de 2027',
   termsVersion: legalVersion,
-  privacyLastUpdated: '27 de diciembre de 2026',
+  privacyLastUpdated: '1 de enero de 2027',
   privacyPolicyVersion: legalVersion,
 } as const;

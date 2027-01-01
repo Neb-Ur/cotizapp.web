@@ -272,26 +272,19 @@ import { AutoClient, ClientError, errorText } from './client';
               <label>Años o rangos<input placeholder="2014-2018, 2020" [(ngModel)]="draft.years" /></label>
               <label>Marca del repuesto<input [(ngModel)]="draft.partBrand" /></label>
             </div>
-            <label
-              >Descripción propia<textarea
-                [(ngModel)]="draft.description"
-                maxlength="1200"
-              ></textarea>
-            </label>
           } @else {
             <h2>Importar CSV o JSON</h2>
             <p>
               Hasta 5.000 productos de la tienda seleccionada. Usa las columnas
               de la plantilla o un arreglo JSON con las mismas claves. Incluye
               url y name en cada fila. Precio en pesos enteros. Usa sku para la
-              referencia de la tienda e imageUrl para hasta seis URL HTTPS de su
-              mismo dominio, separadas por |. Usa únicamente fotos con permiso
-              para mostrarlas. Cada lote se guarda por separado.
+              referencia de la tienda. Usa nombres descriptivos y datos verificables.
+              No incluyas fotos ni descripciones del vendedor. Cada lote se guarda por separado.
             </p>
             <a
               class="text-link"
               download="trovio-externos.csv"
-              href="data:text/csv;charset=utf-8,url,name,price,condition,partNumber,make,model,year,description,sku,imageUrl,years,partBrand%0A"
+              href="data:text/csv;charset=utf-8,url,name,price,condition,partNumber,make,model,year,sku,years,partBrand%0A"
               >Descargar plantilla CSV</a
             >
             <label
@@ -617,15 +610,7 @@ export class ExternalAdmin {
         storeId: this.shop.id,
         url: this.draft.url,
       });
-      if (this.quick)
-        this.draft.imageUrl = this.draft.images
-          .filter((v: string) => new URL(v).origin === this.shop.origin)
-          .join('|');
-      this.message.set(
-        'Fotos detectadas: ' +
-          this.draft.images.length +
-          '. Revisa los datos antes de guardar.',
-      );
+      this.message.set('Revisa el nombre, la referencia y el precio antes de guardar. No se publican fotos ni descripciones de la tienda.');
     });
   }
   edit(p: any) {

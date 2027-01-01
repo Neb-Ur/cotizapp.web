@@ -85,7 +85,7 @@ import { errorText, slug } from './client';
         }}
       </div>
       @if (!compact || !part.externalUrl) { <p class="availability">
-        {{ part.externalUrl ? 'Tienda externa' : availability(part.availability) }}
+        {{ part.externalUrl ? 'Tienda indexada' : availability(part.availability) }}
       </p> }
       @if(!compact && part.store?.logo){<img class="store-logo" [src]="part.store.logo" alt="" loading="lazy"/>}
       @if (compact && part.store) {
@@ -93,7 +93,7 @@ import { errorText, slug } from './client';
       }
 
       @if (compact && part.externalUrl) {
-        <a class="part-origin offer-link" [attr.aria-label]="'Ver en tienda externa · ' + part.store?.name" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en tienda <tv-icon name="external" /></a>
+        <a class="part-origin offer-link" [attr.aria-label]="'Ver en tienda indexada · ' + part.store?.name" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en tienda <tv-icon name="external" /></a>
       }
       @if (!compact && part.externalUrl) {
         <a class="store-link" [href]="part.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{part.store.name}} ↗</a>

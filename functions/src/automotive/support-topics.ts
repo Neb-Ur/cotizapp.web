@@ -1,3 +1,4 @@
+export const indexTopic = 'Tienda indexada: corrección, retiro o exclusión';
 export const supportTopics = [
   'Consulta general',
   'Cuenta y acceso',
@@ -7,4 +8,5 @@ export const supportTopics = [
   'Reclamo sobre un negocio',
   'Privacidad y datos personales',
   'Problema técnico',
+  indexTopic,
 ] as const;

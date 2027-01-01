@@ -87,7 +87,7 @@ import { AsyncPage, PartCard } from './shared';
                 </select></label
               >
               <label>Origen<select name="source" [(ngModel)]="filters.source">
-                <option value="">Todos</option><option value="trovio">Trovio</option><option value="external">Tienda externa</option>
+                <option value="">Todos</option><option value="trovio">Trovio</option><option value="external">Tienda indexada</option>
               </select></label>
               <territory-fields [model]="filters" [filter]="true" />
               <label
@@ -485,7 +485,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
       };
       this.applied = Object.entries(labels).filter(([key]) => this.submitted[key])
         .map(([key, label]) => ({ key, label: key.endsWith('Id') ? label :
-          label + ' ' + (key==='source' ? (this.submitted[key]==='external'?'Tienda externa':'Trovio') : String(this.submitted[key]).replaceAll('_', ' ')) }));
+          label + ' ' + (key==='source' ? (this.submitted[key]==='external'?'Tienda indexada':'Trovio') : String(this.submitted[key]).replaceAll('_', ' ')) }));
       const size = Number(params['pageSize']);
       this.pageSize = this.sizes.includes(size) ? size : 24;
       const page = Number(params['page']);

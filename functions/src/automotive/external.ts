@@ -165,23 +165,8 @@ export function externalPart(p: any) {
     price: p.price,
     condition: p.condition,
     partNumber: p.part_number,
-    details: { description: p.details.description, partBrand:p.details.partBrand },
-    media: !p.photos_enabled ? [] : p.details.imageUrls?.length
-      ? p.details.imageUrls.map((url: string, index: number) => ({
-          id: p.id + '-' + index,
-          url,
-          thumbnail_url: url,
-          thumb: url,
-        }))
-      : (p.details.photos ?? []).map((id: string) => {
-          const url = '/api/auto/external-photos/' + id;
-          return {
-            id,
-            url,
-            thumbnail_url: url + '/thumb',
-            thumb: url + '/thumb',
-          };
-        }),
+    details: { partBrand: p.details.partBrand },
+    media: [],
     offers: [],
     donor: null,
     confirmedAt: p.checked_at ?? p.updated_at,
@@ -382,14 +367,14 @@ export async function external(service: AutoService, a: Actor, b: any) {
         await service.audit(a,'external_exclusion',shop.id,shop.domain_key,c);
       } else {
         const status=b.authorization, note=text(b.note,500);
-        requireFields(['pending','authorized','rejected'].includes(status) && typeof b.photos==='boolean','Revisa la autorización.');
+        requireFields(['pending','authorized','rejected'].includes(status) && b.photos===false,'Revisa la autorización.');
         requireFields(status!=='authorized'||note,'Registra una referencia del permiso obtenido.');
         const denied=status==='rejected';
         await c.query(`UPDATE findi.external_stores SET rights_status=$2,authorization_note=$3,reviewed_at=now(),
           photos_enabled=$4,active=active AND NOT $5,sync_enabled=sync_enabled AND NOT $5 WHERE id=$1`,
-          [shop.id,status,note,!denied&&b.photos,denied]);
+          [shop.id,status,note,false,denied]);
         if(denied)await c.query('DELETE FROM findi.catalog_queue WHERE store_id=$1',[shop.id]);
-        await service.audit(a,'external_rights',shop.id,status+' photos='+String(!denied&&b.photos),c);
+        await service.audit(a,'external_rights',shop.id,status+' photos=false',c);
       }
       return {saved:true};
     }
@@ -528,7 +513,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
             !/^(outofstock|soldout|discontinued)$/i.test(r.stock || '') &&
             (!s.photos_enabled || imageUrls.length) &&
             new URL(link).pathname !== '/',
-          'Indica el enlace de la ficha, un precio y al menos una foto.',
+          'Indica el enlace de una ficha disponible y su precio.',
         );
       batch.push({
         link,
@@ -541,7 +526,6 @@ export async function external(service: AutoService, a: Actor, b: any) {
         model: text(r.model, 100),
         year: year || null,
         details: {
-          description: text(r.description, 1200),
           years: catalogYears(r.years,year,name),
           partBrand: text(r.partBrand,80),
           ...(imageUrls.length ? { imageUrls } : {}),
@@ -564,7 +548,7 @@ export async function external(service: AutoService, a: Actor, b: any) {
     );
     requireFields(
       result.rows.length === batch.length,
-      'Esta ficha ya existe. Puedes editarla en Tiendas externas.',
+      'Esta ficha ya existe. Puedes editarla en Tiendas indexadas.',
     );
     const keys = new Map(result.rows.map((row) => [row.url, row.id]));
     const ids = batch.map((row) => keys.get(row.link));

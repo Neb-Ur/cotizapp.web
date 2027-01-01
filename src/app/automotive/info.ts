@@ -1,4 +1,4 @@
-import { supportTopics } from '../../../functions/src/automotive/support-topics';
+import { indexTopic, supportTopics } from '../../../functions/src/automotive/support-topics';
 import { terms } from '../../../functions/src/automotive/terms';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -37,6 +37,7 @@ import { AsyncPage } from './shared';
           <p>{{ section[1] }}</p>
         }
         <p>
+          <a routerLink="/contacto" [queryParams]="{motivo:'indexacion'}">Corregir o retirar una ficha indexada</a> ·
           <a routerLink="/contacto"
             >Solicitar ayuda o presentar un reclamo</a
           >
@@ -143,7 +144,21 @@ import { AsyncPage } from './shared';
           Las consultas históricas cerradas y sus adjuntos se conservan noventa
           días. Puedes acceder a tus datos desde tu cuenta o por soporte.
         </p>
-        <h2>Preferencias y seguridad</h2>
+        <h2>Tiendas indexadas y sitios externos</h2>
+        <p>
+          Al abrir la ficha original sales de Trovio. El navegador se conecta
+          con la tienda y le comunica datos técnicos como tu dirección IP.
+          El enlace se abre sin enviar la dirección de la página de origen.
+          Revisa las condiciones, cookies y política de privacidad de la tienda
+          antes de entregar tus datos o pagar.
+        </p>
+        <p>
+          Si pides una corrección o exclusión, usamos tu nombre, correo y mensaje
+          para revisar el caso y responderte. Podemos conservar el dominio excluido
+          para evitar nuevas importaciones. No adjuntes documentos ni datos bancarios.
+          <a routerLink="/contacto" [queryParams]="{motivo:'indexacion'}">Enviar una solicitud</a>
+        </p>
+        <h2>Cookies, preferencias y seguridad</h2>
         <p>
           El almacenamiento de sesión, borradores y controles de seguridad es
           necesario para la operación. La analítica de visitas, búsquedas,
@@ -195,7 +210,10 @@ import { AsyncPage } from './shared';
       @if (notice()) {
         <p class="alert success" role="status">{{ notice() }}</p>
       }
-      <form class="panel support-form" ngNativeValidate (ngSubmit)="contact()" #form="ngForm">
+      @if (value.topic === indexTopic) {
+        <p>Incluye la URL de la ficha o el dominio, el motivo y si solicitas corregir datos, retirar una pieza o excluir toda la tienda.</p>
+      }
+      <form class="panel support-form"  ngNativeValidate (ngSubmit)="contact()" #form="ngForm">
         <fieldset [disabled]="busy()">
           <p>Todos los campos y la autorización son obligatorios.</p>
           <label
@@ -337,12 +355,16 @@ export class InfoPage extends AsyncPage implements OnInit {
   print() {
     window.print();
   }
+  readonly indexTopic = indexTopic;
   readonly topics = supportTopics;
   value = this.emptyForm();
   private emptyForm() {
     return { id: uid(), name: '', email: '', topic: String(supportTopics[0]), message: '' };
   }
   ngOnInit() {
+    if (this.route.snapshot.queryParamMap.get('motivo') === 'indexacion') {
+      this.value.topic = indexTopic;
+    }
     this.mode = this.route.snapshot.data['mode'] || 'help';
   }
   async contact() {

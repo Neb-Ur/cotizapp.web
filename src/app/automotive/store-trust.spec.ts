@@ -36,5 +36,5 @@ it('identifies external offers without a Trovio verification judgement', () => {
   fixture.componentRef.setInput('external',true);
   fixture.componentRef.setInput('verified',false);
   fixture.detectChanges();
-  expect(fixture.nativeElement.textContent.trim()).toBe('Tienda externa');
+  expect(fixture.nativeElement.textContent.trim()).toBe('Tienda indexada');
 });

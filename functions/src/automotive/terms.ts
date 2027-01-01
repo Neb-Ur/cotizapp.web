@@ -1,5 +1,5 @@
 // Shared by the public page, the checkout and the copy sent to the subscriber.
-export const legalVersion = '2026-12-27.3';
+export const legalVersion = '2027-01-01.1';
 // Publish these fields only once the operator confirms the invoicing identity.
 export const providerIdentity = {
   name: 'Rubén Benavides',
@@ -84,6 +84,22 @@ export const terms = [
   [
     'Quién vende los repuestos',
     'Trovio ofrece un catálogo y responde por su propio servicio. El vendedor debe identificarse y acordar directamente contigo el precio, entrega, pago, comprobante y garantías. Trovio no recibe dinero por las piezas, no gestiona reservas ni acredita la procedencia de cada repuesto. Verifica la identidad del negocio antes de transferir.',
+  ],
+  [
+    'Cómo funciona una tienda indexada',
+    'Distinguimos las publicaciones de negocios registrados en Trovio de las fichas marcadas «Tienda indexada». Estas últimas resumen datos comerciales de una fuente externa y enlazan a la página del vendedor. La inclusión de una tienda no acredita una alianza, patrocinio, autorización comercial ni verificación por Trovio. El catálogo puede cubrir solo parte del mercado.',
+  ],
+  [
+    'Precio, disponibilidad y compra externa',
+    'La fecha de la ficha indica cuándo registramos o revisamos los datos. Los precios en pesos chilenos y las existencias pueden cambiar entre revisiones. Antes de pagar, abre el enlace original y compara el precio final, impuestos, despacho, condiciones del descuento y si se vende una unidad, un par o un kit. La referencia de Trovio no es una oferta de venta de Trovio. La compra se realiza con el vendedor bajo sus condiciones y la legislación aplicable. Esto no limita tus derechos ni las obligaciones de Trovio por su servicio.',
+  ],
+  [
+    'Identificación y seguridad de la pieza',
+    'Marca, modelo, año y código OEM orientan la búsqueda. Una coincidencia no garantiza compatibilidad ni acredita que la pieza sea original. Confirma con el vendedor la versión, motorización, lado de montaje y número de pieza. Para frenos, dirección y otros sistemas de seguridad consulta a un profesional antes de instalar. Evita publicar tu VIN, patente o documentos.',
+  ],
+  [
+    'Fuentes, correcciones y exclusión',
+    'En las fichas indexadas usamos datos como nombre de la pieza, referencia, precio y enlace. Las marcas identifican al fabricante o al vendedor y pertenecen a sus titulares. No mostramos fotografías ni descripciones de la tienda. Puedes informar errores o pedir el retiro de una ficha o la exclusión de un dominio desde Contacto, sin crear cuenta. Indica el enlace, el motivo y, si representas al titular, en qué calidad actúas. Podemos pedir antecedentes para verificar la solicitud y corregir, ocultar o excluir el contenido.',
   ],
   archivedTerms[2],
   archivedTerms[3],

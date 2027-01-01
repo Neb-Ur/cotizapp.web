@@ -25,7 +25,7 @@ interface ExternalStore {
   imports: [DatePipe, DecimalPipe, RouterLink, UiIcon],
   template: ` <section class="container section narrow-wide">
     <a class="text-link" routerLink="/admin">← Administración</a>
-    <h1>Visibilidad de tiendas externas</h1>
+    <h1>Visibilidad de tiendas indexadas</h1>
     <p>
       Oculta todas las fichas de una tienda en Trovio, incluidos sus enlaces
       directos. El cambio se guarda al seleccionar una opción.
@@ -35,7 +35,7 @@ interface ExternalStore {
       seguirán ocultos.
     </p>
     <p class="muted">
-      El permiso del catálogo y el uso de fotos se revisan por separado.
+      Las tiendas indexadas se muestran sin fotos ni descripciones externas.
       Pendiente indica que todavía no hay un permiso registrado. Rechazar oculta
       la tienda y bloquea las importaciones.
     </p>
@@ -97,7 +97,7 @@ interface ExternalStore {
             <details class="wide">
               <summary>
                 Permisos · {{ labels[s.rights_status] }} · Fotos
-                {{ s.photos_enabled ? 'activadas' : 'desactivadas' }}
+                desactivadas
               </summary>
               <fieldset [disabled]="!!busy()">
                 @if (policies[s.domain_key]; as review) {
@@ -116,24 +116,12 @@ interface ExternalStore {
                   <select
                     #status
                     [value]="s.rights_status"
-                    (change)="
-                      photo.disabled = status.value === 'rejected';
-                      status.value === 'rejected' && (photo.checked = false)
-                    "
                   >
                     <option value="pending">Pendiente</option>
                     <option value="authorized">Autorizada</option>
                     <option value="rejected">Rechazada</option>
                   </select>
                 </label>
-                <label class="check"
-                  ><input
-                    type="checkbox"
-                    #photo
-                    [disabled]="s.rights_status === 'rejected'"
-                    [checked]="s.photos_enabled"
-                  />Mostrar fotos de {{ s.name }}</label
-                >
                 <label
                   >Referencia del permiso o nota interna
                   <textarea
@@ -155,7 +143,7 @@ interface ExternalStore {
                     policy(s, {
                       action: 'storeRights',
                       authorization: status.value,
-                      photos: photo.checked,
+                      photos: false,
                       note: note.value,
                     })
                   "

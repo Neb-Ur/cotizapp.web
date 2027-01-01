@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -3215,7 +3215,7 @@ test("unmatched event retries after the remote subscription becomes visible; che
           body: JSON.stringify({
             planId: "crecimiento",
             monthlyClp: 9990,
-            recurringConsent: true, termsVersion:"2026-12-27.3",
+            recurringConsent: true, termsVersion:"2027-01-01.1",
             ...body,
           }),
         },
@@ -3936,7 +3936,7 @@ test("checkout strips sensitive URL components and no synthetic card or device t
       {
         planId,
         monthlyClp,
-        recurringConsent: true, termsVersion:"2026-12-27.3",
+        recurringConsent: true, termsVersion:"2027-01-01.1",
         ...fields,
       },
       who + ".yes",
@@ -5545,20 +5545,20 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  const call=b=>external(service,actors.admin,b);
  const origin='https://example.test';
  const store=await call({action:'store',name:'Local',origin,active:true});
- await call({action:'storeRights',id:store.id,photos:true,authorization:'authorized',note:'Local test'});
+ await call({action:'storeRights',id:store.id,photos:false,authorization:'authorized',note:'Local test'});
  const save=rows=>call({action:'import',storeId:store.id,rows});
  const row={url:origin+'/part',name:'Óptico',sku:'K-240',imageUrl:origin+'/a.jpg',price:8900};
  const publish={action:'publish',storeId:store.id,rows:[row]};
  await assert.rejects(external(service,actors.vendor,publish));
- await assert.rejects(call({...publish,rows:[{...row,imageUrl:''}]}));
+ await assert.rejects(call({...publish,rows:[{...row,price:0}]}));
  const {ids}=await call(publish);
  await assert.rejects(call({...publish,rows:[{...row,price:1,url:row.url+'?utm_source=qa'}]}));
  assert.equal((await service.one('SELECT price FROM findi.external_parts WHERE id=$1',ids)).price,8900);
  assert.deepEqual((await save([{...row,url:row.url+'?utm_source=qa#abc'}])).ids,ids);
- assert.equal((await service.part(ids[0])).media[0].url,row.imageUrl);
+ assert.deepEqual((await service.part(ids[0])).media,[]);
  assert.equal((await service.one('SELECT count(*)::int n FROM findi.external_photos')).n,0);
  await assert.rejects(save([{...row,sku:'k-240',url:origin+'/different'}]));
- await assert.rejects(save([{...row,imageUrl:'https://other.test/a.jpg'}]));
+ assert.deepEqual((await save([{...row,imageUrl:'https://other.test/a.jpg'}])).ids,ids);
  for(let i=0;i<50;i++)await save(Array.from({length:100},(_,j)=>({...row,url:origin+'/p/'+(i*100+j),sku:'ref'+(i*100+j)})));
  for(const sort of ['','price','price_desc']){
    const q={source:'external',pageSize:'48',sort};
@@ -5600,13 +5600,15 @@ test('store rights suppress images and exclusions survive future imports and dom
  const call=b=>external(service,actors.admin,b);
  const create={action:'store',origin:'https://www.shop.test',name:'Test',active:true};
  const shop=await call(create);
- const rights={action:'storeRights',id:shop.id,authorization:'authorized',photos:true};
+ const rights={action:'storeRights',id:shop.id,authorization:'authorized',photos:false};
  await assert.rejects(call(rights));
  await assert.rejects(external(service,actors.vendor,{...rights,note:'x'}));
  await call({...rights,note:'fixture'});
  const batch={action:'import',storeId:shop.id,rows:[{url:create.origin+'/one',name:'A',imageUrl:create.origin+'/one.jpg'}]};
  const {ids}=await call(batch);
- assert.equal((await service.part(ids[0])).media.length,1);
+ await assert.rejects(call({...rights,note:'fixture',photos:true}));
+ await service.one("UPDATE findi.external_parts SET details=details || '{\"description\":\"legacy\",\"imageUrls\":[\"https://shop.test/a.jpg\"]}'::jsonb WHERE id=$1",ids);
+ assert.equal((await service.part(ids[0])).details.description,undefined);
  await call({...rights,note:'fixture',photos:false});
  assert.deepEqual((await service.part(ids[0])).media,[]);
  assert.deepEqual((await service.catalog({source:'external'})).items[0].media,[]);

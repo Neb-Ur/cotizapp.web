@@ -124,7 +124,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
-      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql",
+      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql",
     ],
   });
   let next = Promise.resolve();
@@ -581,7 +581,7 @@ async function run(mobile, scenario) {
     const body = {
       planId: first,
       monthlyClp: prices[first],
-      recurringConsent: true, termsVersion:"2026-12-27.3",beforeVerification:true,
+      recurringConsent: true, termsVersion:"2027-01-01.1",beforeVerification:true,
     };
     if (scenario === "territories") {
       await page.goto(origin+"/buscar?q=farozzz");

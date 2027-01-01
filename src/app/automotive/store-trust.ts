@@ -15,7 +15,7 @@ import {
   template: `
     <span class="seal-list" [class.compact]="compact">
       @if(external){
-        <span class="seal external"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-10 10M9 5H4v15h15v-5" /></svg>Tienda externa</span>
+        <span class="seal external"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 4h7v7M20 4l-10 10M9 5H4v15h15v-5" /></svg>Tienda indexada</span>
       } @else {
       @if (founder) {
         <span class="seal founder-seal">

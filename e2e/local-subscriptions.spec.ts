@@ -394,7 +394,7 @@ for (const mode of ['guest', 'account', 'both', 'card', 'navigation']) {
         {
           planId: 'crecimiento',
           monthlyClp: 1000,
-          recurringConsent: true, termsVersion:'2026-12-27.3',
+          recurringConsent: true, termsVersion:'2027-01-01.1',
           ...(mode==='both'?{}:{beforeVerification:true}),
           ...(embedded ? { token: 'fixture-generated-token' } : {}),
         },
@@ -537,7 +537,7 @@ test('terms and privacy are accessible and support requires permission', async (
     const url=new URL(route.request().url());
     if(url.origin!==origin) return route.abort();
     if(url.pathname==='/api/auto/support'){
-      expect(route.request().postDataJSON().consentVersion).toBe('2026-12-27.3');
+      expect(route.request().postDataJSON().consentVersion).toBe('2027-01-01.1');
       expect(route.request().postDataJSON().topic).toBe('Privacidad y datos personales');
       sent++;
       return route.fulfill({json:{ok:true,data:{reference:'SOPORTE1'}}});
