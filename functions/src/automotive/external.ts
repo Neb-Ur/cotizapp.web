@@ -1,3 +1,4 @@
+import {fillProduct} from './product-fields.js';
 import {checkRules,eligible,normalizePartName,referenceMedia} from './index-policy.js';
 import {createHash} from 'node:crypto';
 import {catalogYears,yearLabel} from './catalog-fields.js';
@@ -132,9 +133,25 @@ export function extractProduct(body: string, base?: URL) {
     }
     if (images.size >= 6) break;
   }
+  const attributes=new Map<string,string>();
+  const field=(label:unknown,value:unknown)=>{
+    if(typeof label!=='string'||!['string','number'].includes(typeof value))return;
+    const k=label.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[: ]+$/,'').trim();
+    if(!attributes.has(k)) attributes.set(k,text(String(value),100));
+  };
+  for(const v of [product?.additionalProperty].flat()) field(v?.name,v?.value);
+  $('table tr').each((_,row)=>{
+    const cells=$(row).children('th,td');
+    if(cells.length===2)field(cells.eq(0).text(),cells.eq(1).text());
+  });
+  const attr=(...labels:string[])=>labels.map(k=>attributes.get(k)).find(Boolean)||'';
   const offer = [product?.offers].flat()[0];
   const currency = offer?.priceCurrency ?? meta('product:price:currency');
-  const price = Number(offer?.price ?? meta('product:price:amount'));
+  const rawPrice=offer?.price ?? meta('product:price:amount') ?? $('[itemprop=price]').first().attr('content');
+  const price = Number(rawPrice);
+  const display=$('.summary .price ins .amount,.summary .price .amount,.product-price,[itemprop=price]').first().text().trim();
+  const clp=display.match(/^(?:CLP\s*)?\$\s*(\d{1,3}(?:\.\d{3})+|\d+)$/i);
+  const localPrice=clp && base?.hostname.endsWith('.cl') && !currency && rawPrice==null ? Number(clp[1].replaceAll('.','')) : null;
   return {
     stock: String(offer?.availability ?? '')
       .split('/')
@@ -148,9 +165,13 @@ export function extractProduct(body: string, base?: URL) {
       160,
     ),
     price:
-      currency === 'CLP' && Number.isInteger(price) && price > 0 ? price : null,
-    sku: text(String(product?.sku ?? ''), 100),
-    partNumber: text(product?.mpn || product?.sku, 100),
+      (currency || $('[itemprop=priceCurrency]').first().attr('content')) === 'CLP' && Number.isInteger(price) && price > 0 ? price : localPrice,
+    partBrand:text(product?.brand?.name || (typeof product?.brand==='string'?product.brand:'') || attr('marca del repuesto','marca repuesto','fabricante'),80),
+    make:attr('marca vehiculo','marca del vehiculo','marca de auto'),
+    model:attr('modelo vehiculo','modelo del vehiculo','modelo de auto'),
+    years:attr('anos','ano','rango de anos','ano vehiculo'),
+    sku: text(String(product?.sku || attr('sku','codigo tienda') || $('.sku').first().text()), 100),
+    partNumber: text(String(attr('oem','codigo oem','numero oem','referencia oem') || product?.mpn || ''), 100),
     condition: /(?:^|\/)NewCondition$/i.test(String(offer?.itemCondition ?? product?.itemCondition))
       ? 'nuevo'
       : 'sin_informar',
@@ -260,6 +281,27 @@ async function readRules(origin:string){
 export async function external(service: AutoService, a: Actor, b: any, rulesFor=readRules) {
   if (!a.admin)
     problem('ADMIN_REQUIRED', 'Acceso administrativo requerido.', 403);
+  if(b.action==='resolveUrl'){
+    const u=url(b.url);
+    requireFields(u.pathname!=='/','Ingresa el enlace completo de un producto.');
+    const domain=u.hostname.replace(/^www[.]/,'');
+    return service.tx(async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(526031)');
+      const excluded=await service.one("SELECT 1 FROM findi.external_stores WHERE excluded_at IS NOT NULL AND ($1=domain_key OR $1 LIKE '%.'||domain_key)",[domain],c);
+      requireFields(!excluded,'El dominio está excluido.');
+      let shop=await service.one('SELECT id,origin,rights_status FROM findi.external_stores WHERE domain_key=$1',[domain],c);
+      const created=!shop;
+      if(!shop){
+        shop=await service.one('INSERT INTO findi.external_stores(name,origin,active) VALUES($1,$2,false) RETURNING id,origin,rights_status',[domain,u.origin],c);
+        await service.audit(a,'external_store',shop.id,domain,c);
+      }
+      requireFields(shop.rights_status!=='rejected','La tienda está restringida.');
+      u.host=new URL(shop.origin).host;
+      const link=productLink(u.href,shop.origin);
+      const existing=await service.one('SELECT * FROM findi.external_parts WHERE url=$1 AND store_id=$2',[link,shop.id],c);
+      return {storeId:shop.id,created,url:link,existing};
+    });
+  }
   if(b.action==='history')return (await service.pool.query(
     'SELECT changed_at,old_price,new_price,source_url,recorded_by FROM findi.catalog_prices WHERE part_id=$1 ORDER BY changed_at DESC LIMIT 100',[id(b.id)])).rows;
   if (b.action === 'runs')
@@ -278,8 +320,10 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
   if (b.action === 'inventory')
     return (
       await service.pool.query(
-        'SELECT * FROM findi.external_parts WHERE store_id=$1 ORDER BY updated_at DESC,id LIMIT 51 OFFSET $2',
-        [id(b.storeId), Math.max(0, parseInt(b.offset) || 0)],
+        `SELECT p.*,s.name shop FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id
+          WHERE ($1::uuid IS NULL OR p.store_id=$1) AND ($3='' OR strpos(lower(concat_ws(' ',p.name,p.seller_sku,p.part_number,s.name)),lower($3))>0)
+          ORDER BY p.updated_at DESC,p.id LIMIT 51 OFFSET $2`,
+        [b.storeId?id(b.storeId):null, Math.max(0, parseInt(b.offset) || 0),text(b.search,100)],
       )
     ).rows;
   if (b.action === 'legacyLinks' || b.action === 'convertLinks') {
@@ -350,7 +394,7 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
         throw Object.assign(Error(),{status:403});
       const product = extractProduct(html, u);
       return {
-        ...product, name:normalizePartName(product.name), images: [],
+        ...fillProduct(product,await service.vehicleOptions()),
         url: u.href,
       };
     } catch (error:any) {
@@ -474,7 +518,7 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
     }
     requireFields(
       (b.action === 'import' ||
-        (b.action === 'publish' && b.rows?.length === 1)) &&
+        (['publish','updateProduct','createProduct'].includes(b.action) && b.rows?.length === 1)) &&
         Array.isArray(b.rows) &&
         b.rows.length > 0 &&
         b.rows.length <= 100,
@@ -569,6 +613,10 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
       });
     }
     await c.query("SELECT set_config('trovio.reviewer',$1,true)",[a.uid]);
+    if(b.action==='updateProduct'){
+      const existing=await service.one('SELECT id FROM findi.external_parts WHERE id=$1 AND store_id=$2 AND url=$3 FOR UPDATE',[id(b.id),s.id,batch[0].link],c);
+      requireFields(existing,'La ficha cambió. Vuelve a seleccionarla.');
+    }
     const params = [s.id, JSON.stringify(batch)];
     const input = `jsonb_to_recordset($2::jsonb) AS x(link text,name text,price int,condition text,sku text,part text,make text,model text,year int,details jsonb)`;
     const conflict = await service.one(
@@ -580,7 +628,7 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
     const result = await c.query(
       `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details,seller_sku)
       SELECT $1,x.link,x.name,x.price,x.condition,x.part,x.make,x.model,x.year,x.details,x.sku FROM ${input}
-      ON CONFLICT(url) DO ${publishing ? 'NOTHING' : 'UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=(CASE WHEN existing.vehicle_model=excluded.vehicle_model AND existing.vehicle_make=excluded.vehicle_make THEN existing.details ELSE existing.details-$$modelsByMake$$ END) || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null'} RETURNING id,url`,
+      ON CONFLICT(url) DO ${publishing || b.action==='createProduct' ? 'NOTHING' : 'UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=(CASE WHEN existing.vehicle_model=excluded.vehicle_model AND existing.vehicle_make=excluded.vehicle_make THEN existing.details ELSE existing.details-$$modelsByMake$$ END) || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null'} RETURNING id,url`,
       params,
     );
     requireFields(

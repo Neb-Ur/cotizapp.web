@@ -36,7 +36,7 @@ type Month = { key: string; label: string; amount: number; count: number };
         }
       </div>
       <a class="button secondary" routerLink="/admin/visibilidad"><tv-icon name="shop" /> Visibilidad de tiendas</a>
-      <a class="button" routerLink="/admin/publicar"><tv-icon name="plus" /> Publicar producto externo</a>
+      <a class="button" routerLink="/admin/publicar"><tv-icon name="plus" /> Gestionar productos indexados</a>
       <button
         *ngIf="tab !== 'verification' && tab !== 'external'"
         class="button secondary"

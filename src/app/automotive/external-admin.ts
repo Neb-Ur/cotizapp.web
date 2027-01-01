@@ -84,10 +84,22 @@ import { AutoClient, ClientError, errorText } from './client';
     <fieldset [disabled]="busy()">
       <section class="panel">
         <div class="line">
+          <label>Enlace del producto
+            <input type="url" placeholder="https://tienda.cl/producto/…"
+              [ngModel]="draft.url" (ngModelChange)="resetUrl($event)"
+              (paste)="pasteUrl($event)" (keydown.enter)="preview()" />
+          </label>
+          <button class="button" [disabled]="!draft.url" (click)="preview()">Leer ficha</button>
+        </div>
+        <small class="muted">Al pegar el enlace se detecta la tienda. Si es nueva se registra oculta, pendiente de revisión. Revisa los campos antes de guardar.</small>
+        @if (editing) {<div class="line"><strong>Editando · {{draft.name}}</strong><button class="button secondary" (click)="resetUrl('')">Nuevo producto</button></div>}
+      </section>
+      <section class="panel">
+        <div class="line">
           <label
             >Tienda
             <select [ngModel]="shop.id" (ngModelChange)="choose($event)">
-              <option value="">Nueva tienda</option>
+              <option value="">{{quick?'Todas las tiendas':'Nueva tienda'}}</option>
               @for (s of stores; track s.id) {
                 <option [value]="s.id" [disabled]="s.excluded_at || s.rights_status==='rejected'">
                   {{ s.name }} · {{ s.total }} fichas
@@ -96,11 +108,11 @@ import { AutoClient, ClientError, errorText } from './client';
               }
             </select></label
           >
-          <button class="button secondary" (click)="choose('')">
+          <button class="button secondary" (click)="creating=true;choose('')">
             Nueva tienda
           </button>
         </div>
-        @if (!quick || !shop.id) {
+        @if (!quick || (!shop.id && creating)) {
           <div class="fields">
             <label>Nombre<input [(ngModel)]="shop.name" /></label>
             <label
@@ -122,17 +134,17 @@ import { AutoClient, ClientError, errorText } from './client';
         }
       </section>
       <p class="muted">Solo cargas por solicitud. Las tiendas nuevas quedan ocultas.
-        <a routerLink="/admin/visibilidad">Revisar condiciones y visibilidad</a>
+        <a routerLink="/admin/visibilidad" target="_blank" rel="noopener">Revisar condiciones y visibilidad ↗</a>
       </p>
       @if(shop.id && shop.rights_status!=='authorized'){
-        <p>La importación queda bloqueada hasta registrar una revisión favorable.</p>
+        <p>Registra una revisión favorable y vuelve a presionar Leer ficha para continuar con este enlace.</p>
       }
       @if (quick && shop.id && !shop.active) {
-        <p class="alert error">
-          La tienda está pausada. Selecciona una tienda activa.
+        <p class="muted">
+          Tienda oculta. Guardar el producto no activa la tienda.
         </p>
       }
-      @if (shop.id && shop.rights_status==='authorized' && (!quick || shop.active)) {
+      @if (shop.id && shop.rights_status==='authorized') {
         <section class="panel">
           @if (quick) {
             <h2>Ficha del producto</h2>
@@ -155,22 +167,11 @@ import { AutoClient, ClientError, errorText } from './client';
             </div>
           }
           @if (!bulk) {
-            <div class="line">
-              <label
-                >Enlace a la ficha original<input
-                  type="url"
-                  [placeholder]="shop.origin + '/…'"
-                  [(ngModel)]="draft.url"
-                  (ngModelChange)="resetUrl($event)"
-              /></label>
-              <button class="button secondary" (click)="preview()">
-                Leer ficha
-              </button>
-            </div>
-            <p class="muted">
-              Revisa los datos antes de guardar. Si la tienda bloquea la
-              lectura, puedes completarlos aquí.
-            </p>
+            @if(draft.referenceUrl){
+              <div class="line"><img width="76" height="76" [src]="draft.referenceUrl" alt="Imagen referencial" /><small>Imagen referencial de Trovio</small></div>
+            }
+            @if(draft.stock){<p>Disponibilidad · {{unavailable()?'Agotado':draft.stock==='InStock'?'Disponible':draft.stock}}</p>}
+            <p class="muted">Completa los datos faltantes. Verifica los años, la referencia y el precio en la ficha original.</p>
             <div class="fields">
               <label
                 >Nombre del repuesto<input [(ngModel)]="draft.name"
@@ -308,17 +309,16 @@ import { AutoClient, ClientError, errorText } from './client';
               {{
                 bulk
                   ? 'Importar ' + rows.length + ' productos'
-                  : quick
-                    ? 'Publicar producto'
-                    : 'Guardar producto'
+                  : editing ? 'Guardar cambios' : quick && shop.active ? 'Publicar producto' : 'Guardar producto'
               }}
             </button>
           </div>
         </section>
       }
-      @if (shop.id && !quick) {
+      @if (shop.id || quick) {
           <section class="panel">
-            <h2>Productos de {{ shop.name }}</h2>
+            <h2>{{quick ? 'Productos indexados' : 'Productos de '+shop.name}}</h2>
+            <div class="line"><label>Buscar por nombre, tienda, SKU o referencia<input [(ngModel)]="search" (keydown.enter)="page(0)" type="search" /></label><button class="button secondary" (click)="page(0)">Buscar</button></div>
             @for (p of products.slice(0, 50); track p.id) {
               <div class="line row">
                 @if (
@@ -343,6 +343,8 @@ import { AutoClient, ClientError, errorText } from './client';
                   />
                 }
                 <div>
+                  @if(quick){<p>{{p.shop}}</p>}
+                  @if(!p.active){<small>Retirado</small>}
                   @if (p.review) {
                     <p class="pill">{{ p.review }}</p>
                   }
@@ -388,11 +390,11 @@ import { AutoClient, ClientError, errorText } from './client';
                       : 'Buscar fotos'
                   }}
                 </button>
-                } <button class="button secondary" [disabled]="shop.rights_status!=='authorized'" (click)="edit(p)">
+                } <button class="button secondary" [disabled]="!editable(p)" (click)="openProduct(p)">
                   Editar
                 </button>
-                <button class="button secondary" (click)="toggle(p)">
-                  {{ p.active ? 'Ocultar' : 'Mostrar' }}
+                <button class="button secondary" [disabled]="!editable(p)" (click)="toggle(p)">
+                  {{ p.active ? 'Retirar' : 'Restaurar' }}
                 </button>
               </div>
             } @empty {
@@ -416,6 +418,17 @@ import { AutoClient, ClientError, errorText } from './client';
 })
 export class ExternalAdmin {
   @Input() quick = false;
+  search='';
+  creating=false;
+  editing='';
+  editable(p:any){return this.stores.some(shop=>shop.id===p.store_id && !shop.excluded_at && shop.rights_status==='authorized');}
+  openProduct(p:any){
+    this.run(async()=>{
+      await this.select(p.store_id);
+      this.edit(p);
+      window.scrollTo(0,0);
+    });
+  }
   published = signal('');
   unavailable() {
     return /^(outofstock|soldout|discontinued)$/i.test(this.draft.stock || '');
@@ -492,6 +505,8 @@ export class ExternalAdmin {
   }
   locations='';
   async select(id: string) {
+    this.editing='';
+    this.bulk=false;
     this.shop = {
       ...(this.stores.find((s) => s.id === id) ?? { id: '', active: false }),
     };
@@ -501,14 +516,14 @@ export class ExternalAdmin {
     this.rows = [];
     this.draft = { url: '', condition: 'sin_informar' };
     this.offset = 0;
-    if (id && !this.quick) await this.inventory(0);
+    if (id || this.quick) await this.inventory(0);
   }
   choose(id: string) {
     this.run(() => this.select(id));
   }
   async inventory(offset: number) {
     this.products = await this.api('inventory', {
-      storeId: this.shop.id,
+      storeId: this.quick ? null : this.shop.id, search:this.search,
       offset,
     });
     this.offset = offset;
@@ -525,21 +540,40 @@ export class ExternalAdmin {
     });
   }
   resetUrl(url: string) {
-    this.draft =
-      this.quick && !this.draft.images
-        ? { ...this.draft, url }
-        : { url, condition: 'sin_informar' };
+    this.editing='';
+    this.published.set('');
+    this.message.set('');
+    this.draft={url:url.trim(),condition:'sin_informar'};
+  }
+  pasteUrl(event:ClipboardEvent){
+    const link=event.clipboardData?.getData('text/plain')?.trim();
+    if(!link || this.busy())return;
+    event.preventDefault();
+    this.resetUrl(link);
+    this.preview();
   }
   preview() {
+    const input=this.draft.url?.trim();
+    if(!input)return;
     this.run(async () => {
-      this.draft = await this.api('preview', {
-        storeId: this.shop.id,
-        url: this.draft.url,
-      });
-      this.message.set('Revisa el nombre, la referencia y el precio antes de guardar. No se publican fotos ni descripciones de la tienda.');
+      const match=await this.api('resolveUrl',{url:input});
+      await this.refresh(match.storeId);
+      this.resetUrl(match.url);
+      if(this.shop.rights_status!=='authorized'){
+        this.message.set((match.created?'Tienda registrada y oculta · ':'Revisión pendiente · ')+this.shop.name);
+        return;
+      }
+      if(match.existing){
+        this.edit(match.existing);
+        this.message.set('El producto ya existe. Puedes editarlo sin crear un duplicado.');
+        return;
+      }
+      this.draft=await this.api('preview',{storeId:match.storeId,url:match.url});
+      this.message.set('Ficha leída · '+this.shop.name+'. Revisa los datos antes de guardar.');
     });
   }
   edit(p: any) {
+    this.editing=p.id;
     this.bulk = false;
     this.draft = {
       url: p.url,
@@ -674,39 +708,13 @@ export class ExternalAdmin {
   }
   publish() {
     this.run(async () => {
-      if (this.quick) {
-        const photos = this.photosForPreview();
-        if (
-          this.shop.photos_enabled && (!photos.length ||
-          photos.length !== this.draft.imageUrl.split('|').length)
-        )
-          throw new ClientError(
-            'Usa hasta seis fotos distintas del dominio de la tienda.',
-          );
-        try {
-          await Promise.all(
-            photos.map(async (src) => {
-              const image = new Image();
-              image.referrerPolicy = 'no-referrer';
-              image.src = src;
-              await image.decode();
-              if (image.naturalWidth < 100 || image.naturalHeight < 100)
-                throw Error();
-            }),
-          );
-        } catch {
-          throw new ClientError(
-            'Revisa las fotos. Deben cargar y medir al menos 100 × 100 píxeles.',
-          );
-        }
-        const result = await this.api('publish', {
-          storeId: this.shop.id,
-          rows: [{ ...this.draft, imageUrl: photos.join('|') }],
-        });
-        this.published.set(result.ids[0]);
-        this.draft = { url: '', condition: 'sin_informar' };
-        this.message.set('Producto publicado en el catálogo.');
-        window.scrollTo(0, 0);
+      if(!this.bulk){
+        const action=this.editing?'updateProduct':this.shop.active&&this.quick?'publish':'createProduct';
+        const result=await this.api(action,{id:this.editing,storeId:this.shop.id,rows:[this.draft]});
+        await this.refresh(this.shop.id);
+        if(action==='publish')this.published.set(result.ids[0]);
+        this.message.set(action==='updateProduct'?'Cambios guardados.':this.shop.active?'Producto guardado.':'Producto guardado en la tienda oculta.');
+        window.scrollTo(0,0);
         return;
       }
       const rows = this.bulk ? this.rows : [this.draft];
@@ -771,10 +779,9 @@ export class ExternalAdmin {
   imports: [RouterLink, ExternalAdmin],
   template: `<section class="container section">
     <a routerLink="/admin" class="text-link">← Administración</a>
-    <h1>Publicar producto externo</h1>
+    <h1>Productos indexados</h1>
     <p>
-      Selecciona una tienda o registra una nueva. Puedes leer la ficha original
-      o completar los datos manualmente.
+      Agrega un producto por enlace o busca una ficha para editarla, retirarla o restaurarla.
     </p>
     <external-admin [quick]="true" />
   </section>`,
