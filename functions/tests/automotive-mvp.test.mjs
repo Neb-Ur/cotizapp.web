@@ -5535,7 +5535,12 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  const store=await call({action:'store',name:'Local',origin,active:true});
  const save=rows=>call({action:'import',storeId:store.id,rows});
  const row={url:origin+'/part',name:'Óptico',sku:'K-240',imageUrl:origin+'/a.jpg',price:8900};
- const {ids}=await save([row]);
+ const publish={action:'publish',storeId:store.id,rows:[row]};
+ await assert.rejects(external(service,actors.vendor,publish));
+ await assert.rejects(call({...publish,rows:[{...row,imageUrl:''}]}));
+ const {ids}=await call(publish);
+ await assert.rejects(call({...publish,rows:[{...row,price:1,url:row.url+'?utm_source=qa'}]}));
+ assert.equal((await service.one('SELECT price FROM findi.external_parts WHERE id=$1',ids)).price,8900);
  assert.deepEqual((await save([{...row,url:row.url+'?utm_source=qa#abc'}])).ids,ids);
  assert.equal((await service.part(ids[0])).media[0].url,row.imageUrl);
  assert.equal((await service.one('SELECT count(*)::int n FROM findi.external_photos')).n,0);

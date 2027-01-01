@@ -399,7 +399,8 @@ export async function external(service: AutoService, a: Actor, b: any) {
       return p;
     }
     requireFields(
-      b.action === 'import' &&
+      (b.action === 'import' ||
+        (b.action === 'publish' && b.rows?.length === 1)) &&
         Array.isArray(b.rows) &&
         b.rows.length > 0 &&
         b.rows.length <= 100,
@@ -411,6 +412,8 @@ export async function external(service: AutoService, a: Actor, b: any) {
       c,
     );
     requireFields(s, 'Selecciona una tienda.');
+    const publishing = b.action === 'publish';
+    if (publishing) requireFields(s.active, 'La tienda está pausada.');
     const seen = new Set<string>();
     const batch = [];
     const skus = new Set<string>();
@@ -463,6 +466,14 @@ export async function external(service: AutoService, a: Actor, b: any) {
       const imageUrls = [
         ...new Set(raw.map((v: unknown) => url(v, s.origin).href)),
       ];
+      if (publishing)
+        requireFields(
+          price > 0 &&
+            !/^(outofstock|soldout|discontinued)$/i.test(r.stock || '') &&
+            imageUrls.length &&
+            new URL(link).pathname !== '/',
+          'Indica el enlace de la ficha, un precio y al menos una foto.',
+        );
       batch.push({
         link,
         name,
@@ -490,8 +501,12 @@ export async function external(service: AutoService, a: Actor, b: any) {
     const result = await c.query(
       `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details,seller_sku)
       SELECT $1,x.link,x.name,x.price,x.condition,x.part,x.make,x.model,x.year,x.details,x.sku FROM ${input}
-      ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null RETURNING id,url`,
+      ON CONFLICT(url) DO ${publishing ? 'NOTHING' : 'UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null'} RETURNING id,url`,
       params,
+    );
+    requireFields(
+      result.rows.length === batch.length,
+      'Esta ficha ya existe. Puedes editarla en Tiendas externas.',
     );
     const keys = new Map(result.rows.map((row) => [row.url, row.id]));
     const ids = batch.map((row) => keys.get(row.link));

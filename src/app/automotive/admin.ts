@@ -34,6 +34,7 @@ type Month = { key: string; label: string; amount: number; count: number };
           >
         }
       </div>
+      <a class="button" routerLink="/admin/publicar">Publicar producto externo</a>
       <button
         *ngIf="tab !== 'verification' && tab !== 'external'"
         class="button secondary"

@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, Input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AutoClient, ClientError, errorText } from './client';
 
 @Component({
   selector: 'external-admin',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, RouterLink],
   styles: [
     `
       :host {
@@ -74,6 +75,11 @@ import { AutoClient, ClientError, errorText } from './client';
     @if (busy()) {
       <p role="status">Procesando…</p>
     }
+    @if (published()) {
+      <a class="button secondary" [routerLink]="['/piezas', published()]"
+        >Ver producto publicado</a
+      >
+    }
     <fieldset [disabled]="busy()">
       <section class="panel">
         <div class="line">
@@ -93,117 +99,131 @@ import { AutoClient, ClientError, errorText } from './client';
             Nueva tienda
           </button>
         </div>
-        <div class="fields">
-          <label>Nombre<input [(ngModel)]="shop.name" /></label>
-          <label
-            >Sitio de origen<input
-              type="url"
-              placeholder="https://www.tienda.cl"
-              [disabled]="!!shop.id"
-              [(ngModel)]="shop.origin"
-          /></label>
-        </div>
-        <div class="line">
-          <button class="button" (click)="save(shop.active)">
-            Guardar tienda
-          </button>
-          @if (shop.id) {
-            <button class="button secondary" (click)="save(!shop.active)">
-              {{ shop.active ? 'Pausar tienda' : 'Activar tienda' }}
-            </button>
-          }
-        </div>
-        <p class="muted">
-          Pausar una tienda oculta todas sus fichas del catálogo.
-        </p>
-      </section>
-      <section class="panel">
-        <div class="line">
-          <h2>Sincronización automática</h2>
-          <button class="button secondary" (click)="reload()">
-            Actualizar estado
-          </button>
-        </div>
-        @if (shop.id) {
-          <p>
-            <strong>{{
-              shop.sync_enabled
-                ? shop.active
-                  ? 'Activada'
-                  : 'En pausa por tienda inactiva'
-                : 'Desactivada'
-            }}</strong>
-            @if (shop.scanned_at) {
-              · Último mapa leído {{ shop.scanned_at | date: 'dd/MM HH:mm' }}
-            }
-            @if (shop.retry_after && waiting(shop.retry_after)) {
-              · Reintento a partir del
-              {{ shop.retry_after | date: 'dd/MM HH:mm' }}
-            }
-          </p>
-          <label
-            >Mapa de productos (opcional)<input
-              type="url"
-              [(ngModel)]="shop.sitemap"
-              [placeholder]="shop.origin + '/sitemap.xml'"
-          /></label>
-          <p class="muted">
-            Déjalo vacío para revisar solo las fichas existentes. Los productos
-            descubiertos quedan ocultos hasta que los revises y pulses Mostrar.
-          </p>
+        @if (!quick || !shop.id) {
+          <div class="fields">
+            <label>Nombre<input [(ngModel)]="shop.name" /></label>
+            <label
+              >Sitio de origen<input
+                type="url"
+                placeholder="https://www.tienda.cl"
+                [disabled]="!!shop.id"
+                [(ngModel)]="shop.origin"
+            /></label>
+          </div>
           <div class="line">
-            <button class="button" (click)="sync(true)">
-              {{
-                shop.sync_enabled
-                  ? 'Guardar configuración'
-                  : 'Activar sincronización'
-              }}
+            <button class="button" (click)="save(shop.active)">
+              Guardar tienda
             </button>
-            @if (shop.sync_enabled) {
-              <button class="button secondary" (click)="sync(false)">
-                Detener sincronización
+            @if (shop.id) {
+              <button class="button secondary" (click)="save(!shop.active)">
+                {{ shop.active ? 'Pausar tienda' : 'Activar tienda' }}
               </button>
             }
           </div>
+          <p class="muted">
+            Pausar una tienda oculta todas sus fichas del catálogo.
+          </p>
         }
-        <details>
-          <summary>Últimas ejecuciones de todas las tiendas</summary>
-          @for (r of runs; track r.id) {
-            <p class="row">
-              {{ r.started | date: 'dd/MM HH:mm' }} ·
-              @if (r.duration_ms === null) {
-                Sin cierre registrado
-              } @else {
-                {{ r.duration_ms / 1000 }} s · {{ r.report.maps }} mapas ·
-                {{ r.report.checked }} fichas revisadas ·
-                {{ r.report.changed }} precios actualizados ·
-                {{ r.report.pending }} nuevas · {{ r.report.review }} por
-                revisar · {{ r.report.errors }} errores
-              }
-            </p>
-          } @empty {
-            <p>Aún no hay ejecuciones.</p>
-          }
-        </details>
       </section>
-      @if (shop.id) {
+      @if (!quick) {
         <section class="panel">
           <div class="line">
-            <button
-              class="button"
-              [class.secondary]="bulk"
-              (click)="bulk = false"
-            >
-              Por URL
-            </button>
-            <button
-              class="button"
-              [class.secondary]="!bulk"
-              (click)="bulk = true"
-            >
-              Importación masiva
+            <h2>Sincronización automática</h2>
+            <button class="button secondary" (click)="reload()">
+              Actualizar estado
             </button>
           </div>
+          @if (shop.id) {
+            <p>
+              <strong>{{
+                shop.sync_enabled
+                  ? shop.active
+                    ? 'Activada'
+                    : 'En pausa por tienda inactiva'
+                  : 'Desactivada'
+              }}</strong>
+              @if (shop.scanned_at) {
+                · Último mapa leído {{ shop.scanned_at | date: 'dd/MM HH:mm' }}
+              }
+              @if (shop.retry_after && waiting(shop.retry_after)) {
+                · Reintento a partir del
+                {{ shop.retry_after | date: 'dd/MM HH:mm' }}
+              }
+            </p>
+            <label
+              >Mapa de productos (opcional)<input
+                type="url"
+                [(ngModel)]="shop.sitemap"
+                [placeholder]="shop.origin + '/sitemap.xml'"
+            /></label>
+            <p class="muted">
+              Déjalo vacío para revisar solo las fichas existentes. Los
+              productos descubiertos quedan ocultos hasta que los revises y
+              pulses Mostrar.
+            </p>
+            <div class="line">
+              <button class="button" (click)="sync(true)">
+                {{
+                  shop.sync_enabled
+                    ? 'Guardar configuración'
+                    : 'Activar sincronización'
+                }}
+              </button>
+              @if (shop.sync_enabled) {
+                <button class="button secondary" (click)="sync(false)">
+                  Detener sincronización
+                </button>
+              }
+            </div>
+          }
+          <details>
+            <summary>Últimas ejecuciones de todas las tiendas</summary>
+            @for (r of runs; track r.id) {
+              <p class="row">
+                {{ r.started | date: 'dd/MM HH:mm' }} ·
+                @if (r.duration_ms === null) {
+                  Sin cierre registrado
+                } @else {
+                  {{ r.duration_ms / 1000 }} s · {{ r.report.maps }} mapas ·
+                  {{ r.report.checked }} fichas revisadas ·
+                  {{ r.report.changed }} precios actualizados ·
+                  {{ r.report.pending }} nuevas · {{ r.report.review }} por
+                  revisar · {{ r.report.errors }} errores
+                }
+              </p>
+            } @empty {
+              <p>Aún no hay ejecuciones.</p>
+            }
+          </details>
+        </section>
+      }
+      @if (quick && shop.id && !shop.active) {
+        <p class="alert error">
+          La tienda está pausada. Selecciona una tienda activa.
+        </p>
+      }
+      @if (shop.id && (!quick || shop.active)) {
+        <section class="panel">
+          @if (quick) {
+            <h2>Ficha del producto</h2>
+          } @else {
+            <div class="line">
+              <button
+                class="button"
+                [class.secondary]="bulk"
+                (click)="bulk = false"
+              >
+                Por URL
+              </button>
+              <button
+                class="button"
+                [class.secondary]="!bulk"
+                (click)="bulk = true"
+              >
+                Importación masiva
+              </button>
+            </div>
+          }
           @if (!bulk) {
             <div class="line">
               <label
@@ -299,115 +319,196 @@ import { AutoClient, ClientError, errorText } from './client';
               </div>
             }
           }
-          <p class="muted">
-            Al guardar, Trovio buscará hasta seis fotos por ficha. Mantén esta
-            pestaña abierta hasta finalizar la carga.
-          </p>
-          <p class="muted">
-            Las URL existentes se actualizan con los datos enviados, incluidos
-            los campos vacíos. Las fichas nuevas se publican si la tienda está
-            activa.
-          </p>
+          @if (quick) {
+            <p class="muted">
+              Completa el nombre, el precio en pesos y al menos una foto HTTPS
+              del dominio de la tienda. Solo publica productos disponibles.
+            </p>
+            @if (draft.name) {
+              <div class="row">
+                <div class="line">
+                  @for (photo of photosForPreview(); track photo) {
+                    <img
+                      [src]="photo"
+                      width="88"
+                      height="88"
+                      style="object-fit:contain"
+                      referrerpolicy="no-referrer"
+                      (error)="fallback($event)"
+                      alt="Foto del repuesto"
+                    />
+                  }
+                </div>
+                <strong>{{ draft.name }}</strong> ·
+                {{ draft.price || 'Sin precio' }} CLP · {{ shop.name }}
+                @if (draft.stock) {
+                  <p>
+                    Disponibilidad en origen ·
+                    {{
+                      unavailable()
+                        ? 'Agotado. No se puede publicar.'
+                        : draft.stock === 'InStock'
+                          ? 'Disponible'
+                          : draft.stock
+                    }}
+                  </p>
+                }
+              </div>
+            }
+          } @else {
+            <p class="muted">
+              Al guardar, Trovio buscará hasta seis fotos por ficha. Mantén esta
+              pestaña abierta hasta finalizar la carga.
+            </p>
+            <p class="muted">
+              Las URL existentes se actualizan con los datos enviados, incluidos
+              los campos vacíos. Las fichas nuevas se publican si la tienda está
+              activa.
+            </p>
+          }
           <div>
             <button
               class="button"
-              [disabled]="bulk ? !rows.length : !draft.name || !draft.url"
+              [disabled]="
+                quick
+                  ? unavailable() ||
+                    !draft.name?.trim() ||
+                    !draft.url ||
+                    !(draft.price > 0) ||
+                    !draft.imageUrl?.trim()
+                  : bulk
+                    ? !rows.length
+                    : !draft.name || !draft.url
+              "
               (click)="publish()"
             >
               {{
                 bulk
                   ? 'Importar ' + rows.length + ' productos'
-                  : 'Guardar producto'
+                  : quick
+                    ? 'Publicar producto'
+                    : 'Guardar producto'
               }}
             </button>
           </div>
         </section>
-        <section class="panel">
-          <h2>Productos de {{ shop.name }}</h2>
-          @for (p of products.slice(0, 50); track p.id) {
-            <div class="line row">
-              @if (
-                p.active &&
-                shop.active &&
-                (p.details.imageUrls?.length || p.details.photos?.length)
-              ) {
-                <img
-                  width="68"
-                  height="68"
-                  loading="lazy"
-                  style="object-fit:contain"
-                  [src]="
-                    p.details.imageUrls?.[0] ||
-                    '/api/auto/external-photos/' +
-                      p.details.photos[0] +
-                      '/thumb'
-                  "
-                  referrerpolicy="no-referrer"
-                  (error)="fallback($event)"
-                  [alt]="p.name"
-                />
-              }
-              <div>
-                @if (p.review) {
-                  <p class="pill">{{ p.review }}</p>
+        @if (!quick) {
+          <section class="panel">
+            <h2>Productos de {{ shop.name }}</h2>
+            @for (p of products.slice(0, 50); track p.id) {
+              <div class="line row">
+                @if (
+                  p.active &&
+                  shop.active &&
+                  (p.details.imageUrls?.length || p.details.photos?.length)
+                ) {
+                  <img
+                    width="68"
+                    height="68"
+                    loading="lazy"
+                    style="object-fit:contain"
+                    [src]="
+                      p.details.imageUrls?.[0] ||
+                      '/api/auto/external-photos/' +
+                        p.details.photos[0] +
+                        '/thumb'
+                    "
+                    referrerpolicy="no-referrer"
+                    (error)="fallback($event)"
+                    [alt]="p.name"
+                  />
                 }
-                @if (p.sold_out) {
-                  <p>Agotado en origen</p>
+                <div>
+                  @if (p.review) {
+                    <p class="pill">{{ p.review }}</p>
+                  }
+                  @if (p.sold_out) {
+                    <p>Agotado en origen</p>
+                  }
+                  @if (p.checked_at) {
+                    <p class="muted">
+                      Comprobado el {{ p.checked_at | date: 'dd/MM HH:mm' }}
+                    </p>
+                  }
+                  <strong>{{ p.name }}</strong> · {{ p.price || 'Sin precio'
+                  }}<br />
+                  <a
+                    class="text-link"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [href]="p.url"
+                    >Ficha original ↗</a
+                  >
+                </div>
+                @if (p.details.photos?.length) {
+                  <button class="button secondary" (click)="convert(p.id)">
+                    Verificar y sustituir copias por URL
+                  </button>
                 }
-                @if (p.checked_at) {
-                  <p class="muted">
-                    Comprobado el {{ p.checked_at | date: 'dd/MM HH:mm' }}
-                  </p>
-                }
-                <strong>{{ p.name }}</strong> · {{ p.price || 'Sin precio'
-                }}<br />
-                <a
-                  class="text-link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  [href]="p.url"
-                  >Ficha original ↗</a
-                >
+                <button class="button secondary" (click)="photos(p)">
+                  {{
+                    p.details.imageUrls?.length || p.details.photos?.length
+                      ? 'Actualizar fotos (' +
+                        (p.details.imageUrls?.length ||
+                          p.details.photos.length) +
+                        ')'
+                      : 'Buscar fotos'
+                  }}
+                </button>
+                <button class="button secondary" (click)="edit(p)">
+                  Editar
+                </button>
+                <button class="button secondary" (click)="toggle(p)">
+                  {{ p.active ? 'Ocultar' : 'Mostrar' }}
+                </button>
               </div>
-              @if (p.details.photos?.length) {
-                <button class="button secondary" (click)="convert(p.id)">
-                  Verificar y sustituir copias por URL
+            } @empty {
+              <p class="muted">Todavía no hay productos en esta tienda.</p>
+            }
+            <div class="line">
+              @if (offset) {
+                <button class="button secondary" (click)="page(offset - 50)">
+                  Anterior
                 </button>
               }
-              <button class="button secondary" (click)="photos(p)">
-                {{
-                  p.details.imageUrls?.length || p.details.photos?.length
-                    ? 'Actualizar fotos (' +
-                      (p.details.imageUrls?.length || p.details.photos.length) +
-                      ')'
-                    : 'Buscar fotos'
-                }}
-              </button>
-              <button class="button secondary" (click)="edit(p)">Editar</button>
-              <button class="button secondary" (click)="toggle(p)">
-                {{ p.active ? 'Ocultar' : 'Mostrar' }}
-              </button>
+              @if (products.length > 50) {
+                <button class="button secondary" (click)="page(offset + 50)">
+                  Siguiente
+                </button>
+              }
             </div>
-          } @empty {
-            <p class="muted">Todavía no hay productos en esta tienda.</p>
-          }
-          <div class="line">
-            @if (offset) {
-              <button class="button secondary" (click)="page(offset - 50)">
-                Anterior
-              </button>
-            }
-            @if (products.length > 50) {
-              <button class="button secondary" (click)="page(offset + 50)">
-                Siguiente
-              </button>
-            }
-          </div>
-        </section>
+          </section>
+        }
       }
     </fieldset>`,
 })
 export class ExternalAdmin {
+  @Input() quick = false;
+  published = signal('');
+  unavailable() {
+    return /^(outofstock|soldout|discontinued)$/i.test(this.draft.stock || '');
+  }
+  photosForPreview(): string[] {
+    return [
+      ...new Set<string>(
+        (this.draft.imageUrl || '').split('|').map((v: string) => v.trim()),
+      ),
+    ]
+      .slice(0, 6)
+      .filter((v) => {
+        try {
+          const u = new URL(v);
+          return (
+            u.protocol === 'https:' &&
+            !u.username &&
+            !u.password &&
+            u.origin === this.shop.origin
+          );
+        } catch {
+          return false;
+        }
+      });
+  }
   client = inject(AutoClient);
   busy = signal(false);
   error = signal('');
@@ -454,6 +555,7 @@ export class ExternalAdmin {
   }
   async run(fn: () => Promise<void>) {
     if (this.busy()) return;
+    this.published.set('');
     this.error.set('');
     this.message.set('');
     this.busy.set(true);
@@ -461,6 +563,7 @@ export class ExternalAdmin {
       await fn();
     } catch (e) {
       this.error.set(errorText(e));
+      if (this.quick) window.scrollTo(0, 0);
     } finally {
       this.busy.set(false);
     }
@@ -468,7 +571,7 @@ export class ExternalAdmin {
   async refresh(id: string) {
     [this.stores, this.runs] = await Promise.all([
       this.api('list'),
-      this.api('runs'),
+      this.quick ? [] : this.api('runs'),
     ]);
     await this.select(id);
   }
@@ -478,9 +581,9 @@ export class ExternalAdmin {
     };
     this.products = [];
     this.rows = [];
-    this.resetUrl('');
+    this.draft = { url: '', condition: 'sin_informar' };
     this.offset = 0;
-    if (id) await this.inventory(0);
+    if (id && !this.quick) await this.inventory(0);
   }
   choose(id: string) {
     this.run(() => this.select(id));
@@ -503,7 +606,10 @@ export class ExternalAdmin {
     });
   }
   resetUrl(url: string) {
-    this.draft = { url, condition: 'sin_informar' };
+    this.draft =
+      this.quick && !this.draft.images
+        ? { ...this.draft, url }
+        : { url, condition: 'sin_informar' };
   }
   preview() {
     this.run(async () => {
@@ -511,6 +617,10 @@ export class ExternalAdmin {
         storeId: this.shop.id,
         url: this.draft.url,
       });
+      if (this.quick)
+        this.draft.imageUrl = this.draft.images
+          .filter((v: string) => new URL(v).origin === this.shop.origin)
+          .join('|');
       this.message.set(
         'Fotos detectadas: ' +
           this.draft.images.length +
@@ -652,6 +762,41 @@ export class ExternalAdmin {
   }
   publish() {
     this.run(async () => {
+      if (this.quick) {
+        const photos = this.photosForPreview();
+        if (
+          !photos.length ||
+          photos.length !== this.draft.imageUrl.split('|').length
+        )
+          throw new ClientError(
+            'Usa hasta seis fotos distintas del dominio de la tienda.',
+          );
+        try {
+          await Promise.all(
+            photos.map(async (src) => {
+              const image = new Image();
+              image.referrerPolicy = 'no-referrer';
+              image.src = src;
+              await image.decode();
+              if (image.naturalWidth < 100 || image.naturalHeight < 100)
+                throw Error();
+            }),
+          );
+        } catch {
+          throw new ClientError(
+            'Revisa las fotos. Deben cargar y medir al menos 100 × 100 píxeles.',
+          );
+        }
+        const result = await this.api('publish', {
+          storeId: this.shop.id,
+          rows: [{ ...this.draft, imageUrl: photos.join('|') }],
+        });
+        this.published.set(result.ids[0]);
+        this.draft = { url: '', condition: 'sin_informar' };
+        this.message.set('Producto publicado en el catálogo.');
+        window.scrollTo(0, 0);
+        return;
+      }
       const rows = this.bulk ? this.rows : [this.draft];
       let saved = 0,
         missing = 0;
@@ -708,3 +853,18 @@ export class ExternalAdmin {
     });
   }
 }
+
+@Component({
+  standalone: true,
+  imports: [RouterLink, ExternalAdmin],
+  template: `<section class="container section">
+    <a routerLink="/admin" class="text-link">← Administración</a>
+    <h1>Publicar producto externo</h1>
+    <p>
+      Selecciona una tienda o registra una nueva. Puedes leer la ficha original
+      o completar los datos manualmente.
+    </p>
+    <external-admin [quick]="true" />
+  </section>`,
+})
+export class AdminPublish {}
