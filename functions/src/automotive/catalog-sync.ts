@@ -189,23 +189,13 @@ export async function syncCatalog(
             stats.review++;
             continue;
           }
-          const saved = await service.tx(async (c) => {
-            const updated = await service.one(
-              `UPDATE findi.external_parts SET price=$2,checked_at=now(),review=null,
- sold_out=CASE WHEN $3 THEN true WHEN $4 THEN false ELSE sold_out END
- WHERE id=$1 AND date_trunc('milliseconds',updated_at)=$5 AND active RETURNING id`,
-              [p.id, item.price, out, item.stock === 'InStock', p.updated_at],
-              c,
-            );
-            if (updated && p.price !== item.price) {
-              await c.query(
-                'INSERT INTO findi.catalog_prices(part_id,old_price,new_price) VALUES($1,$2,$3)',
-                [p.id, p.price, item.price],
-              );
-              stats.changed++;
-            }
-            return updated;
-          });
+          const saved = await service.one(
+            `UPDATE findi.external_parts SET price=$2,checked_at=now(),review=null,
+             sold_out=CASE WHEN $3 THEN true WHEN $4 THEN false ELSE sold_out END
+             WHERE id=$1 AND date_trunc('milliseconds',updated_at)=$5 AND active RETURNING id`,
+            [p.id, item.price, out, item.stock === 'InStock', p.updated_at],
+          );
+          if (saved && p.price !== item.price) stats.changed++;
           if (saved && space.ok && item.images.length && !out)
             await syncPhotos(service, null, p.id, item.images);
         } else {

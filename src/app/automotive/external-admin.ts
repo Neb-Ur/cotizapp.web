@@ -364,16 +364,7 @@ import { AutoClient, ClientError, errorText } from './client';
                     rel="noopener noreferrer"
                     [href]="p.url"
                     >Ficha original ↗</a>
-                  <details (toggle)="hist.open && showHistory(p.id)" #hist>
-                    <summary>Historial de precios</summary>
-                    @if(history()[p.id]; as rows){
-                      @for (r of rows; track $index) {
-                        <p>{{r.changed_at | date:'dd/MM/yyyy HH:mm'}} · {{r.old_price ?? '—'}} → {{r.new_price ?? '—'}} CLP
-                          @if(r.source_url){ <a [href]="r.source_url" target="_blank" rel="noopener noreferrer">Fuente ↗</a> }
-                        </p>
-                      } @empty { <p>Sin registros previos.</p> }
-                    }
-                  </details>
+
                 </div>
                 @if (shop.photos_enabled) { @if (p.details.photos?.length) {
                   <button class="button secondary" (click)="convert(p.id)">
@@ -459,13 +450,6 @@ export class ExternalAdmin {
   busy = signal(false);
   error = signal('');
   message = signal('');
-  history=signal<Record<string,any[]>>({});
-  showHistory(id:string){
-    this.run(async()=>{
-      const data=await this.api('history',{id});
-      this.history.update(all=>({...all,[id]:data}));
-    });
-  }
   stores: any[] = [];
   products: any[] = [];
   rows: any[] = [];
@@ -511,7 +495,6 @@ export class ExternalAdmin {
       ...(this.stores.find((s) => s.id === id) ?? { id: '', active: false }),
     };
     this.locations=(this.shop.locations||[]).map((v:any)=>[v.commune,v.city].join(' | ')).join('\n');
-    this.history.set({});
     this.products = [];
     this.rows = [];
     this.draft = { url: '', condition: 'sin_informar' };
@@ -719,12 +702,12 @@ export class ExternalAdmin {
       }
       const rows = this.bulk ? this.rows : [this.draft];
       let saved = 0,
-        missing = 0;
+        unchanged = 0;
       while (saved < rows.length) {
-        let batch = rows.slice(saved, saved + 100);
+        let batch = rows.slice(saved, saved + 1000);
         while (
           batch.length > 1 &&
-          new Blob([JSON.stringify(batch)]).size > 220000
+          new Blob([JSON.stringify(batch)]).size > 950000
         )
           batch = batch.slice(0, Math.ceil(batch.length / 2));
         this.message.set(
@@ -741,35 +724,10 @@ export class ExternalAdmin {
           rows: batch,
         });
         saved += batch.length;
-        for (const [index, id] of result.ids.entries()) {
-          if (!this.shop.photos_enabled || batch[index].imageUrl || batch[index].imageUrls?.length) continue;
-          this.message.set(
-            'Guardados ' +
-              saved +
-              ' de ' +
-              rows.length +
-              '. Buscando imágenes de la fila ' +
-              (saved - batch.length + index + 1) +
-              '.',
-          );
-          try {
-            if (!(await this.api('photos', { id })).count) missing++;
-          } catch {
-            missing++;
-          }
-        }
+        unchanged += result.unchanged ?? 0;
       }
       await this.refresh(this.shop.id);
-      this.message.set(
-        'Productos guardados: ' +
-          saved +
-          '.' +
-          (missing
-            ? ' Sin fotos nuevas: ' +
-              missing +
-              '. Puedes reintentar desde la lista.'
-            : ''),
-      );
+      this.message.set(`Procesados: ${saved}. Guardados: ${saved-unchanged}. Sin cambios: ${unchanged}.`);
     });
   }
 }

@@ -96,6 +96,7 @@ export function createAutoApp(
     }),
   );
   app.use(['/api/auto/reports','/auto/reports'],express.json({limit:'4mb'}));
+  app.use(['/api/auto/admin/external','/auto/admin/external'],express.json({limit:'1mb'}));
   app.use(express.json({ limit: '256kb' }));
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');

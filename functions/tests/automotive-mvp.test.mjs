@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5542,7 +5542,7 @@ test("catalog sync is opt-in, limits work and rejects unrelated sitemap URLs",as
  assert.equal(report.maps,1);
  assert.equal(report.checked,2);
  assert.equal(report.changed,1);
- assert.equal((await service.one('SELECT * FROM findi.catalog_prices WHERE old_price IS NOT NULL')).old_price,1000);
+ assert.equal((await service.one('SELECT price FROM findi.external_parts WHERE url=$1',[origin+'/producto/a'])).price,1100);
  const runs=await call({action:'runs'});
  assert.equal(runs.length,2);
  await service.pool.query('UPDATE findi.catalog_runs SET duration_ms=1100000');
@@ -5570,7 +5570,19 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  assert.equal((await service.one('SELECT count(*)::int n FROM findi.external_photos')).n,0);
  await assert.rejects(save([{...row,sku:'k-240',url:origin+'/different'}]));
  assert.deepEqual((await save([{...row,imageUrl:'https://other.test/a.jpg'}])).ids,ids);
- for(let i=0;i<50;i++)await save(Array.from({length:100},(_,j)=>({...row,url:origin+'/p/'+(i*100+j),sku:'ref'+(i*100+j)})));
+ for(let i=0;i<5;i++) {
+  const rows=Array.from({length:1000},(_,j)=>({...row,url:origin+'/p/'+(i*1000+j),sku:'ref'+(i*1000+j)}));
+  const first=await save(rows);
+  assert.equal(first.written,1000);
+  if(!i){
+   await assert.rejects(save([...rows,rows[0]]));
+   rows[1].price=9000;
+   const next=await save(rows);
+   assert.equal(next.written,1);
+   assert.equal(next.unchanged,999);
+   assert.deepEqual(next.ids,first.ids);
+  }
+ }
  for(const sort of ['','price','price_desc']){
    const q={source:'external',pageSize:'48',sort};
    const first=await service.catalog(q);
@@ -5649,11 +5661,12 @@ test('index policy protects prices, reviews and restricted routes',async t=>{
  await assert.rejects(save('/private/1',100));
  const {ids:[id]}=await save('/public',100);
  await save('/public',200);
- const history=await call({action:'history',id});
- assert.equal(history.length,2);
- assert.equal(history[0].old_price,100);
- assert.equal(history[0].new_price,200);
- assert.equal(history[0].source_url,origin+'/public');
+ assert.equal((await service.one("SELECT to_regclass('findi.catalog_prices') AS rel")).rel,null);
+ assert.equal((await service.part(id)).price,200);
+ const retry=await save('/public',200);
+ assert.equal(retry.written,0);
+ assert.deepEqual(retry.ids,[id]);
+ await assert.rejects(call({action:'history',id}));
  const age=days=>service.pool.query("UPDATE findi.external_parts SET updated_at=now()-$1*interval '1 day' WHERE id=$2",[days,id]);
  assert.equal((await service.part(id)).name,'Radiador Toyota');
  await age(8);
@@ -5664,6 +5677,8 @@ test('index policy protects prices, reviews and restricted routes',async t=>{
  await age(31);
  await assert.rejects(service.part(id));
  assert.equal((await service.catalog({source:'external'})).total,0);
+ assert.equal((await save('/public',200)).written,1);
+ assert.equal((await service.part(id)).price,200);
  await save('/public',300);
  assert.equal((await service.part(id)).price,300);
 });

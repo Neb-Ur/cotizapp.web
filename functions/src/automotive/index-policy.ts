@@ -14,12 +14,18 @@ export const publicPrice = `(CASE WHEN ${observed} >= now()-interval '15 days' T
 export const ageFields = `,now()-${observed}>interval '7 days' AS aging,now()-${observed}>interval '15 days' AS expired`;
 
 export function checkRules(origin: string, rules: string, link: string) {
+  return storeRules(origin, rules)(link);
+}
+
+export function storeRules(origin: string, rules: string) {
   const parser = robotsParser(origin + '/robots.txt', rules);
-  requireFields(
-    parser.isAllowed(link, 'Trovio') === true,
-    'La ruta está restringida por robots.txt.',
-  );
-  return Math.max(5, Math.ceil(parser.getCrawlDelay('Trovio') || 0));
+  return (link: string) => {
+    requireFields(
+      parser.isAllowed(link, 'Trovio') === true,
+      'La ruta está restringida por robots.txt.',
+    );
+    return Math.max(5, Math.ceil(parser.getCrawlDelay('Trovio') || 0));
+  };
 }
 
 export function normalizePartName(value: string) {

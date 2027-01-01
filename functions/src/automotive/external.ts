@@ -1,5 +1,5 @@
 import {fillProduct} from './product-fields.js';
-import {checkRules,eligible,normalizePartName,referenceMedia} from './index-policy.js';
+import {storeRules,checkRules,eligible,normalizePartName,referenceMedia} from './index-policy.js';
 import {createHash} from 'node:crypto';
 import {catalogYears,yearLabel} from './catalog-fields.js';
 import { prepareProductImage } from '../services/image-storage.service.js';
@@ -302,8 +302,6 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
       return {storeId:shop.id,created,url:link,existing};
     });
   }
-  if(b.action==='history')return (await service.pool.query(
-    'SELECT changed_at,old_price,new_price,source_url,recorded_by FROM findi.catalog_prices WHERE part_id=$1 ORDER BY changed_at DESC LIMIT 100',[id(b.id)])).rows;
   if (b.action === 'runs')
     return (
       await service.pool.query(
@@ -521,8 +519,8 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
         (['publish','updateProduct','createProduct'].includes(b.action) && b.rows?.length === 1)) &&
         Array.isArray(b.rows) &&
         b.rows.length > 0 &&
-        b.rows.length <= 100,
-      'Importa entre 1 y 100 fichas.',
+        b.rows.length <= 1000,
+      'Importa entre 1 y 1.000 fichas.',
     );
     const s = await service.one(
       'SELECT * FROM findi.external_stores WHERE id=$1 FOR SHARE',
@@ -535,6 +533,7 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
     if (publishing) requireFields(s.active, 'La tienda está pausada.');
     const seen = new Set<string>();
     const batch = [];
+    const checkLink = storeRules(s.origin,s.robots_rules);
     const skus = new Set<string>();
     for (const [i, r] of b.rows.entries()) {
       const msg = 'Fila ' + (i + 1) + ': ';
@@ -547,7 +546,7 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
           msg + 'revisa el enlace a la ficha y el dominio.',
         );
       }
-      checkRules(s.origin,s.robots_rules,link);
+      checkLink(link);
       requireFields(!seen.has(link), msg + 'URL repetida.');
       seen.add(link);
       const name = normalizePartName(text(r.name, 160)),
@@ -612,32 +611,52 @@ export async function external(service: AutoService, a: Actor, b: any, rulesFor=
         },
       });
     }
-    await c.query("SELECT set_config('trovio.reviewer',$1,true)",[a.uid]);
     if(b.action==='updateProduct'){
       const existing=await service.one('SELECT id FROM findi.external_parts WHERE id=$1 AND store_id=$2 AND url=$3 FOR UPDATE',[id(b.id),s.id,batch[0].link],c);
       requireFields(existing,'La ficha cambió. Vuelve a seleccionarla.');
     }
     const params = [s.id, JSON.stringify(batch)];
     const input = `jsonb_to_recordset($2::jsonb) AS x(link text,name text,price int,condition text,sku text,part text,make text,model text,year int,details jsonb)`;
-    const conflict = await service.one(
-      `SELECT x.sku FROM ${input} JOIN findi.external_parts p ON p.store_id=$1 AND lower(p.seller_sku)=lower(x.sku) WHERE p.url<>x.link LIMIT 1`,
-      params,
-      c,
-    );
-    requireFields(!conflict, 'SKU asociado a otra ficha: ' + conflict?.sku);
+    if (skus.size) {
+      const conflict = await service.one(
+        `SELECT x.sku FROM ${input} JOIN findi.external_parts p ON p.store_id=$1 AND lower(p.seller_sku)=lower(x.sku) WHERE p.url<>x.link LIMIT 1`,
+        params, c,
+      );
+      requireFields(!conflict, 'SKU asociado a otra ficha: ' + conflict?.sku);
+    }
+    const createOnly = publishing || b.action==='createProduct';
+    // Keep the original identifiers on retries. Refresh unchanged listings at most once per Chilean day.
+    const update = `UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,
+      part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,
+      vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,
+      details=(CASE WHEN existing.vehicle_model=excluded.vehicle_model AND existing.vehicle_make=excluded.vehicle_make
+        THEN existing.details ELSE existing.details-'modelsByMake' END) || excluded.details,
+      seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null
+      WHERE existing.store_id=excluded.store_id AND (
+        (existing.name,existing.price,existing.condition,existing.part_number,existing.vehicle_make,existing.vehicle_model,existing.vehicle_year)
+          IS DISTINCT FROM
+        (excluded.name,excluded.price,excluded.condition,excluded.part_number,excluded.vehicle_make,excluded.vehicle_model,excluded.vehicle_year)
+        OR (excluded.seller_sku IS NOT NULL AND existing.seller_sku IS DISTINCT FROM excluded.seller_sku)
+        OR existing.details IS DISTINCT FROM (existing.details || excluded.details)
+        OR existing.review IS NOT NULL
+        OR (coalesce(existing.checked_at,existing.updated_at) AT TIME ZONE 'America/Santiago')::date
+            < (now() AT TIME ZONE 'America/Santiago')::date)`;
     const result = await c.query(
       `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details,seller_sku)
       SELECT $1,x.link,x.name,x.price,x.condition,x.part,x.make,x.model,x.year,x.details,x.sku FROM ${input}
-      ON CONFLICT(url) DO ${publishing || b.action==='createProduct' ? 'NOTHING' : 'UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=(CASE WHEN existing.vehicle_model=excluded.vehicle_model AND existing.vehicle_make=excluded.vehicle_make THEN existing.details ELSE existing.details-$$modelsByMake$$ END) || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null'} RETURNING id,url`,
+      ON CONFLICT(url) DO ${createOnly ? 'NOTHING' : update} RETURNING id,url`,
       params,
     );
-    requireFields(
-      result.rows.length === batch.length,
-      'Esta ficha ya existe. Puedes editarla en Tiendas indexadas.',
-    );
     const keys = new Map(result.rows.map((row) => [row.url, row.id]));
+    if (!createOnly && keys.size < batch.length) {
+      const unchanged = batch.filter(row=>!keys.has(row.link)).map(row=>row.link);
+      const prior = await c.query('SELECT url,id FROM findi.external_parts WHERE store_id=$1 AND url=ANY($2::text[])',[s.id,unchanged]);
+      for (const row of prior.rows) keys.set(row.url,row.id);
+    }
+    requireFields(keys.size===batch.length,'Esta ficha ya existe. Puedes editarla en Tiendas indexadas.');
     const ids = batch.map((row) => keys.get(row.link));
-    await service.audit(a, 'external_import', s.id, String(seen.size), c);
-    return { count: seen.size, ids };
+    const written = result.rows.length;
+    if (written) await service.audit(a,'external_import',s.id,String(written),c);
+    return { count: seen.size, written, unchanged: batch.length-written, ids };
   });
 }
