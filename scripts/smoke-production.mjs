@@ -187,7 +187,8 @@ for(const p of items){
     assert.equal(link.protocol,'https:');
     assert.ok(p.store.name && !p.sponsored && !p.donor);
     assert.equal(p.offers.length,0);
-    for(const photo of p.media) assert.match(photo.url,/^\/api\/auto\/external-photos\/[a-f0-9-]+$/);
+    for(const photo of p.media) if(photo.url.startsWith('https://'))assert.equal(new URL(photo.url).origin,link.origin);
+    else assert.match(photo.url,/^\/api\/auto\/external-photos\/[a-f0-9-]+$/);
     continue;
   }
   assert.equal(p.sourceType,'trovio');

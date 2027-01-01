@@ -562,7 +562,7 @@ export class AutoService {
         (b.active_limit IS NULL OR CASE WHEN b.feature_limit IS NULL OR b.feature_limit>0 THEN rank.loose_feature_order ELSE rank.recent_order END<=b.active_limit))`;
   }
   async catalog(q: any = {}, measure?: { exclude: string }) {
-    const page = Math.max(1, Math.min(1000, Number(q.page) || 1));
+    const page = Math.max(1, Math.min(11000, Number(q.page) || 1));
     requireFields(Number.isInteger(page), 'Revisa la página.');
     const modelAliases = q.model
       ? await this.vehicleModelAliases(q.make, q.model)
@@ -574,8 +574,10 @@ export class AutoService {
       params.push(val);
       filters.push(expr + '$' + params.length);
     };
-    const add = (condition: string, val: any) => {
+    let externalConditions = '';
+    const add = (condition: string, val: any, external = condition) => {
       params.push(val);
+      externalConditions += ' AND ' + external.replaceAll('?', `$${params.length}`);
       sql += ' AND ' + condition.replaceAll('?', `$${params.length}`);
     };
     if (q.storeId) add('p.store_id=?', text(q.storeId, 160));
@@ -601,8 +603,9 @@ export class AutoService {
       .slice(0, 12);
     for (const term of terms)
       add(
-        `(strpos(replace(${combined},'farol','foco'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=regexp_replace(?::text,'[^a-z0-9]','','g'))`,
+        `(strpos(replace(${combined},'farol','foco'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=nullif(regexp_replace(?::text,'[^a-z0-9]','','g'),'') )`,
         term,
+        `(p.search_text LIKE '%' || replace(replace(replace(?::text,'!','!!'),'%','!%'),'_','!_') || '%' ESCAPE '!' OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=nullif(regexp_replace(?::text,'[^a-z0-9]','','g'),'') )`,
       );
     if (q.make) add(`${normalizeSql('p.vehicle_make')}=?`, normalize(q.make));
     if (q.model)
@@ -644,7 +647,7 @@ export class AutoService {
         CROSS JOIN (SELECT NULL::text engine) d
         WHERE p.active AND s.active AND NOT p.sold_out ${externalConditions}
         AND (${filter.replaceAll('x.price','p.price')})` : '';
-    const externalConditions = sql;
+
     sql = this.partSelect(false, filter) + conditions;
     let selected: string[] = [];
     const offset = showcase ? 0 : (page - 1) * 24;

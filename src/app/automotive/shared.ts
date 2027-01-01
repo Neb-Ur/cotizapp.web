@@ -21,7 +21,7 @@ import { errorText, slug } from './client';
     >
       @if (part.media?.[0] || part.legacyPhoto || part.donorPhoto; as photo) {
         <img
-          [src]="photo.thumbnail_url || photo.url"
+          [src]="photo.thumbnail_url || photo.url" referrerpolicy="no-referrer" (error)="fallback($event)"
           [alt]="part.donorPhoto ? 'Auto de origen de ' + part.name : part.name"
           loading="lazy"
           width="480"
@@ -121,6 +121,10 @@ import { errorText, slug } from './client';
 export class PartCard {
   @Input({ required: true }) part: any;
   @Input() compact = false;
+  fallback(event:Event){
+    const img=event.target as HTMLImageElement;
+    if(!img.src.endsWith('/assets/externa-sin-foto.svg'))img.src='/assets/externa-sin-foto.svg';
+  }
   slug = slug;
   condition = conditionLabel;
   availability = availabilityLabel;

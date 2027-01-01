@@ -232,6 +232,13 @@ import { AutoClient, ClientError, errorText } from './client';
                   [(ngModel)]="draft.price"
               /></label>
               <label
+                >SKU de la tienda<input [(ngModel)]="draft.sku" maxlength="100"
+              /></label>
+              <label
+                >URL de fotos autorizadas (separa con |)<input
+                  [(ngModel)]="draft.imageUrl"
+              /></label>
+              <label
                 >Referencia o código OEM<input [(ngModel)]="draft.partNumber"
               /></label>
               <label
@@ -257,14 +264,17 @@ import { AutoClient, ClientError, errorText } from './client';
           } @else {
             <h2>Importar CSV o JSON</h2>
             <p>
-              Hasta 100 productos de la tienda seleccionada. Usa las columnas de
-              la plantilla o un arreglo JSON con las mismas claves. Incluye url
-              y name en cada fila. Precio en pesos enteros.
+              Hasta 5.000 productos de la tienda seleccionada. Usa las columnas
+              de la plantilla o un arreglo JSON con las mismas claves. Incluye
+              url y name en cada fila. Precio en pesos enteros. Usa sku para la
+              referencia de la tienda e imageUrl para hasta seis URL HTTPS de su
+              mismo dominio, separadas por |. Usa únicamente fotos con permiso
+              para mostrarlas. Cada lote se guarda por separado.
             </p>
             <a
               class="text-link"
               download="trovio-externos.csv"
-              href="data:text/csv;charset=utf-8,url,name,price,condition,partNumber,make,model,year,description%0A"
+              href="data:text/csv;charset=utf-8,url,name,price,condition,partNumber,make,model,year,description,sku,imageUrl%0A"
               >Descargar plantilla CSV</a
             >
             <label
@@ -274,8 +284,12 @@ import { AutoClient, ClientError, errorText } from './client';
                 (change)="file($event)"
             /></label>
             @if (rows.length) {
+              <p>
+                {{ rows.length }} filas · Vista previa de las primeras
+                {{ rows.slice(0, 20).length }}
+              </p>
               <div class="preview">
-                @for (row of rows; track $index) {
+                @for (row of rows.slice(0, 20); track $index) {
                   <div class="row">
                     <strong>{{ $index + 1 }}. {{ row.name }}</strong> ·
                     {{ row.price || 'Sin precio' }}
@@ -312,17 +326,24 @@ import { AutoClient, ClientError, errorText } from './client';
           <h2>Productos de {{ shop.name }}</h2>
           @for (p of products.slice(0, 50); track p.id) {
             <div class="line row">
-              @if (p.active && shop.active && p.details.photos?.length) {
+              @if (
+                p.active &&
+                shop.active &&
+                (p.details.imageUrls?.length || p.details.photos?.length)
+              ) {
                 <img
                   width="68"
                   height="68"
                   loading="lazy"
                   style="object-fit:contain"
                   [src]="
+                    p.details.imageUrls?.[0] ||
                     '/api/auto/external-photos/' +
-                    p.details.photos[0] +
-                    '/thumb'
+                      p.details.photos[0] +
+                      '/thumb'
                   "
+                  referrerpolicy="no-referrer"
+                  (error)="fallback($event)"
                   [alt]="p.name"
                 />
               }
@@ -348,10 +369,17 @@ import { AutoClient, ClientError, errorText } from './client';
                   >Ficha original ↗</a
                 >
               </div>
+              @if (p.details.photos?.length) {
+                <button class="button secondary" (click)="convert(p.id)">
+                  Verificar y sustituir copias por URL
+                </button>
+              }
               <button class="button secondary" (click)="photos(p)">
                 {{
-                  p.details.photos?.length
-                    ? 'Actualizar fotos (' + p.details.photos.length + ')'
+                  p.details.imageUrls?.length || p.details.photos?.length
+                    ? 'Actualizar fotos (' +
+                      (p.details.imageUrls?.length || p.details.photos.length) +
+                      ')'
                     : 'Buscar fotos'
                 }}
               </button>
@@ -501,6 +529,8 @@ export class ExternalAdmin {
       model: p.vehicle_model,
       year: p.vehicle_year,
       partNumber: p.part_number,
+      sku: p.seller_sku,
+      imageUrl: p.details.imageUrls?.join('|'),
       description: p.details.description,
     };
   }
@@ -517,8 +547,8 @@ export class ExternalAdmin {
     input.value = '';
     this.rows = [];
     this.run(async () => {
-      if (file.size > 240000)
-        throw new ClientError('El archivo supera los 240 KB.');
+      if (file.size > 12_000_000)
+        throw new ClientError('El archivo supera los 12 MB.');
       try {
         const body = (await file.text()).replace(/^\uFEFF/, '');
         const rows = file.name.toLowerCase().endsWith('.json')
@@ -532,7 +562,7 @@ export class ExternalAdmin {
         if (
           !Array.isArray(rows) ||
           !rows.length ||
-          rows.length > 100 ||
+          rows.length > 5000 ||
           rows.some(
             (r) =>
               typeof r?.name !== 'string' ||
@@ -542,12 +572,66 @@ export class ExternalAdmin {
           )
         )
           throw Error();
+        const seen = new Set<string>(),
+          skus = new Set<string>();
+        for (const [i, r] of rows.entries()) {
+          const link = new URL(r.url);
+          link.hash = '';
+          for (const key of Array.from(link.searchParams.keys()))
+            if (/^(utm_.*|fbclid|gclid)$/i.test(key))
+              link.searchParams.delete(key);
+          const sku = String(r.sku || '')
+            .trim()
+            .toLowerCase();
+          if (seen.has(link.href) || (sku && skus.has(sku)))
+            throw new ClientError(
+              'Fila ' + (i + 1) + '. URL o SKU repetido en el archivo.',
+            );
+          seen.add(link.href);
+          skus.add(sku);
+          const images = r.imageUrl
+            ? r.imageUrl.split('|')
+            : (r.imageUrls ?? []);
+          if (
+            !Array.isArray(images) ||
+            images.length > 6 ||
+            images.some((v) => new URL(v).origin !== this.shop.origin)
+          )
+            throw Error();
+        }
         this.rows = rows;
-      } catch {
+      } catch (e) {
+        if (e instanceof ClientError) throw e;
         throw new ClientError(
-          'Revisa el formato, el límite de 100 filas y los campos name y url del dominio seleccionado.',
+          'Revisa el formato, el límite de 5.000 filas y los campos name y url del dominio seleccionado.',
         );
       }
+    });
+  }
+  convert(id: string) {
+    this.run(async () => {
+      const { links } = await this.api('legacyLinks', { id });
+      try {
+        await Promise.all(
+          links.map(async (link: string) => {
+            const image = new Image();
+            image.referrerPolicy = 'no-referrer';
+            image.src = link;
+            await image.decode();
+            if (image.naturalWidth < 100 || image.naturalHeight < 100)
+              throw Error();
+          }),
+        );
+      } catch {
+        throw new ClientError(
+          'La tienda no permite cargar todas las fotos. Se mantienen las copias locales.',
+        );
+      }
+      const result = await this.api('convertLinks', { id, links });
+      await this.inventory(this.offset);
+      this.message.set(
+        'Copias sustituidas por enlaces verificados: ' + result.count,
+      );
     });
   }
   photos(product: { id: string }) {
@@ -561,41 +645,64 @@ export class ExternalAdmin {
       );
     });
   }
+  fallback(event: Event) {
+    const img = event.target as HTMLImageElement;
+    if (!img.src.endsWith('/assets/externa-sin-foto.svg'))
+      img.src = '/assets/externa-sin-foto.svg';
+  }
   publish() {
     this.run(async () => {
-      const result = await this.api('import', {
-        storeId: this.shop.id,
-        rows: this.bulk ? this.rows : [this.draft],
-      });
-      let photos = 0,
+      const rows = this.bulk ? this.rows : [this.draft];
+      let saved = 0,
         missing = 0;
-      for (const [index, id] of result.ids.entries()) {
+      while (saved < rows.length) {
+        let batch = rows.slice(saved, saved + 100);
+        while (
+          batch.length > 1 &&
+          new Blob([JSON.stringify(batch)]).size > 220000
+        )
+          batch = batch.slice(0, Math.ceil(batch.length / 2));
         this.message.set(
-          'Productos guardados. Buscando fotos de la ficha ' +
-            (index + 1) +
+          'Guardados ' +
+            saved +
             ' de ' +
-            result.count +
-            '…',
+            rows.length +
+            '. Procesando desde la fila ' +
+            (saved + 1) +
+            '.',
         );
-        try {
-          const response = await this.api('photos', { id });
-          photos += response.count;
-          if (!response.count) missing++;
-        } catch {
-          missing++;
+        const result = await this.api('import', {
+          storeId: this.shop.id,
+          rows: batch,
+        });
+        saved += batch.length;
+        for (const [index, id] of result.ids.entries()) {
+          if (batch[index].imageUrl || batch[index].imageUrls?.length) continue;
+          this.message.set(
+            'Guardados ' +
+              saved +
+              ' de ' +
+              rows.length +
+              '. Buscando imágenes de la fila ' +
+              (saved - batch.length + index + 1) +
+              '.',
+          );
+          try {
+            if (!(await this.api('photos', { id })).count) missing++;
+          } catch {
+            missing++;
+          }
         }
       }
       await this.refresh(this.shop.id);
       this.message.set(
         'Productos guardados: ' +
-          result.count +
-          '. Fotos importadas: ' +
-          photos +
+          saved +
           '.' +
           (missing
-            ? ' Fichas sin fotos nuevas: ' +
+            ? ' Sin fotos nuevas: ' +
               missing +
-              '. Puedes volver a buscarlas desde la lista.'
+              '. Puedes reintentar desde la lista.'
             : ''),
       );
     });

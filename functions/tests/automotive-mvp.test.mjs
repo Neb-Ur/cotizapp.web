@@ -1,3 +1,4 @@
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -22,7 +23,7 @@ import {
 } from "../scripts/lib/schema-migrations.mjs";
 
 async function fixture(t, simple = true, prune = true, profile = true) {
-  const db = new PGlite();
+  const db = new PGlite({extensions:{pg_trgm}});
   t.after(() => db.close());
   const query = async (sql, args) => {
     const result = await db.query(sql, args);
@@ -50,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql"]:[]),
           ]
         : []),
     ],
@@ -1763,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5524,4 +5525,23 @@ test("catalog sync is opt-in, limits work and rejects unrelated sitemap URLs",as
  assert.equal(runs.length,2);
  await service.pool.query('UPDATE findi.catalog_runs SET duration_ms=1100000');
  assert.equal(await syncCatalog(service),undefined);
+});
+
+test("URL-only batches, store SKU, normalized tracking and indexed search", async t=>{
+ const {external}=await import('../lib/automotive/external.js');
+ const {service,actors}=await fixture(t);
+ const call=b=>external(service,actors.admin,b);
+ const origin='https://example.test';
+ const store=await call({action:'store',name:'Local',origin,active:true});
+ const save=rows=>call({action:'import',storeId:store.id,rows});
+ const row={url:origin+'/part',name:'Óptico',sku:'K-240',imageUrl:origin+'/a.jpg',price:8900};
+ const {ids}=await save([row]);
+ assert.deepEqual((await save([{...row,url:row.url+'?utm_source=qa#abc'}])).ids,ids);
+ assert.equal((await service.part(ids[0])).media[0].url,row.imageUrl);
+ assert.equal((await service.one('SELECT count(*)::int n FROM findi.external_photos')).n,0);
+ await assert.rejects(save([{...row,sku:'k-240',url:origin+'/different'}]));
+ await assert.rejects(save([{...row,imageUrl:'https://other.test/a.jpg'}]));
+ for(let i=0;i<50;i++)await save(Array.from({length:100},(_,j)=>({...row,url:origin+'/p/'+(i*100+j),sku:'ref'+(i*100+j)})));
+ assert.equal((await service.catalog({q:'optico ref4999',source:'external'})).items.length,1);
+ assert.equal((await service.catalog({q:'%',source:'external'})).items.length,0);
 });

@@ -105,7 +105,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                 aria-label="Ampliar foto del producto"
               >
                 <img
-                  [src]="photos()[selectedPhoto()].url"
+                  [src]="photos()[selectedPhoto()].url" referrerpolicy="no-referrer" (error)="fallback($event)"
                   [alt]="value.name + ', foto ' + (selectedPhoto() + 1)"
                 />
                 <span class="photo-expand"
@@ -122,7 +122,7 @@ import { A11yModule } from '@angular/cdk/a11y';
                       [attr.aria-label]="'Ver foto ' + ($index + 1)"
                       (click)="selectedPhoto.set($index)"
                     >
-                      <img [src]="photo.thumb || photo.url" alt="" />
+                      <img [src]="photo.thumb || photo.url" referrerpolicy="no-referrer" (error)="fallback($event)" alt="" />
                     </button>
                   }
                 </div>
@@ -295,7 +295,7 @@ import { A11yModule } from '@angular/cdk/a11y';
               <img src="/assets/icons/x.svg" alt="" />
             </button>
             <img
-              [src]="photos()[selectedPhoto()].url"
+              [src]="photos()[selectedPhoto()].url" referrerpolicy="no-referrer" (error)="fallback($event)"
               [alt]="value.name"
               (click)="$event.stopPropagation()"
             />
@@ -486,6 +486,10 @@ export class DetailPage extends AsyncPage implements OnInit {
   }
   selectedPhoto = signal(0);
   expanded = signal(false);
+  fallback(event:Event){
+    const img=event.target as HTMLImageElement;
+    if(!img.src.endsWith('/assets/externa-sin-foto.svg'))img.src='/assets/externa-sin-foto.svg';
+  }
   photos() {
     const value = this.item();
     return value?.media?.length

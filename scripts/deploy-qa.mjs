@@ -203,7 +203,7 @@ try {
     "firebase",
     "deploy",
     "--only",
-    "functions,hosting",
+    process.env.QA_API_ONLY === "1" ? "functions:api,hosting" : "functions,hosting",
     "--project",
     project,
     "--non-interactive",

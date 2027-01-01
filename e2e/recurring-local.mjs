@@ -85,6 +85,7 @@ const { expect } = await import("@playwright/test");
 
 const express = (await import("../functions/node_modules/express/index.js"))
   .default;
+const {pg_trgm}=await import("../functions/node_modules/@electric-sql/pglite/dist/contrib/pg_trgm.js");
 const { PGlite } =
   await import("../functions/node_modules/@electric-sql/pglite/dist/index.js");
 const { AutoService } = await import("../functions/lib/automotive/service.js");
@@ -97,7 +98,7 @@ const { TERMS_VERSION } = await import("../functions/lib/automotive/domain.js");
 const { applySchemaMigrations, HISTORICAL_MIGRATIONS } =
   await import("../functions/scripts/lib/schema-migrations.mjs");
 async function fixture() {
-  const db = new PGlite();
+  const db = new PGlite({extensions:{pg_trgm}});
   const query = async (sql, args) => {
     const result = await db.query(sql, args);
     return { ...result, rowCount: result.affectedRows ?? result.rows.length };
@@ -123,7 +124,7 @@ async function fixture() {
       "035-curated-chile-models.sql",
       "036-piece-quantities.sql",
       "037-business-profile.sql",
-      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql",
+      "038-seller-benefits.sql", "039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql",
     ],
   });
   let next = Promise.resolve();

@@ -146,6 +146,7 @@ export function extractProduct(body: string, base?: URL) {
     ),
     price:
       currency === 'CLP' && Number.isInteger(price) && price > 0 ? price : null,
+    sku: text(String(product?.sku ?? ''), 100),
     partNumber: text(product?.mpn || product?.sku, 100),
     condition: String(offer?.itemCondition ?? product?.itemCondition).endsWith(
       '/NewCondition',
@@ -166,10 +167,22 @@ export function externalPart(p: any) {
     condition: p.condition,
     partNumber: p.part_number,
     details: { description: p.details.description },
-    media: (p.details.photos ?? []).map((id: string) => {
-      const url = '/api/auto/external-photos/' + id;
-      return { id, url, thumbnail_url: url + '/thumb', thumb: url + '/thumb' };
-    }),
+    media: p.details.imageUrls?.length
+      ? p.details.imageUrls.map((url: string, index: number) => ({
+          id: p.id + '-' + index,
+          url,
+          thumbnail_url: url,
+          thumb: url,
+        }))
+      : (p.details.photos ?? []).map((id: string) => {
+          const url = '/api/auto/external-photos/' + id;
+          return {
+            id,
+            url,
+            thumbnail_url: url + '/thumb',
+            thumb: url + '/thumb',
+          };
+        }),
     offers: [],
     donor: null,
     confirmedAt: p.checked_at ?? p.updated_at,
@@ -196,60 +209,50 @@ export async function syncPhotos(
   const u = url(p.url, p.origin);
   const images =
     sources ?? extractProduct((await readSource(u)).data.toString(), u).images;
-  if (sources) {
-    const prior = await service.pool.query(
-      'SELECT source_url FROM findi.external_photos WHERE part_id=$1',
-      [partId],
-    );
-    if (
-      prior.rows.length === images.length &&
-      prior.rows.every((r) => images.includes(r.source_url))
-    )
-      return { count: prior.rows.length };
-  }
-  const photos: { src: string; main: Buffer; thumbnail: Buffer }[] = [];
-  const deadline = Date.now() + 28000;
-  for (const src of images) {
-    if (Date.now() > deadline) break;
+  const links: string[] = [];
+  for (const src of images.slice(0, 6)) {
     try {
-      const { data, type } = await readSource(url(src), true);
+      const candidate = url(src, p.origin);
+      const { data, type } = await readSource(candidate, true);
       const image = await prepareProductImage(data, type);
-      if (image.width >= 100 && image.height >= 100)
-        photos.push({ src, ...image });
+      if (image.width >= 100 && image.height >= 100) links.push(candidate.href);
     } catch {
       continue;
     }
   }
-  // Keep the previous gallery if the shop is unavailable or serves an incomplete response.
-  if (!photos.length) return { count: 0 };
+  if (!links.length) return { count: 0 };
   return service.tx(async (c) => {
-    const current = await service.one(
+    const previous = await service.one(
       'SELECT details FROM findi.external_parts WHERE id=$1 FOR UPDATE',
       [partId],
       c,
     );
-    if (photos.length < images.length && current.details.photos?.length)
+    if (
+      links.length < images.length &&
+      (previous.details.photos?.length || previous.details.imageUrls?.length)
+    )
       return { count: 0 };
-    await c.query('DELETE FROM findi.external_photos WHERE part_id=$1', [
-      partId,
-    ]);
-    const ids: string[] = [];
-    for (const photo of photos) {
-      const row = await service.one(
-        'INSERT INTO findi.external_photos(part_id,source_url,content,thumbnail) VALUES($1,$2,$3,$4) RETURNING id',
-        [partId, photo.src, photo.main, photo.thumbnail],
-        c,
-      );
-      ids.push(row.id);
-    }
     await c.query(
       'UPDATE findi.external_parts SET details=details || $2::jsonb WHERE id=$1',
-      [partId, JSON.stringify({ photos: ids })],
+      [partId, JSON.stringify({ imageUrls: links })],
     );
     if (a)
-      await service.audit(a, 'external_photos', partId, String(ids.length), c);
-    return { count: ids.length };
+      await service.audit(
+        a,
+        'external_photos',
+        partId,
+        String(links.length),
+        c,
+      );
+    return { count: links.length };
   });
+}
+
+export function productLink(input: unknown, origin: string) {
+  const u = url(input, origin);
+  for (const key of [...u.searchParams.keys()])
+    if (/^(utm_.*|fbclid|gclid)$/i.test(key)) u.searchParams.delete(key);
+  return url(u.href, origin).href;
 }
 
 export async function external(service: AutoService, a: Actor, b: any) {
@@ -288,6 +291,48 @@ export async function external(service: AutoService, a: Actor, b: any) {
         [id(b.storeId), Math.max(0, parseInt(b.offset) || 0)],
       )
     ).rows;
+  if (b.action === 'legacyLinks' || b.action === 'convertLinks') {
+    return service.tx(async (c) => {
+      const product = await service.one(
+        `SELECT p.details,s.origin FROM findi.external_parts p JOIN findi.external_stores s ON s.id=p.store_id WHERE p.id=$1 FOR UPDATE OF p`,
+        [id(b.id)],
+        c,
+      );
+      requireFields(
+        product?.details.photos?.length,
+        'Esta ficha no tiene copias locales.',
+      );
+      const { rows } = await c.query(
+        'SELECT id,source_url FROM findi.external_photos WHERE part_id=$1',
+        [b.id],
+      );
+      const links = product.details.photos.map(
+        (key: string) =>
+          url(rows.find((r) => r.id === key)?.source_url, product.origin).href,
+      );
+      requireFields(
+        rows.length === links.length &&
+          (!product.details.imageUrls?.length ||
+            JSON.stringify(links) ===
+              JSON.stringify(product.details.imageUrls)),
+        'Las fotos cambiaron. Conservamos las copias anteriores.',
+      );
+      if (b.action === 'legacyLinks') return { links };
+      requireFields(
+        JSON.stringify(b.links) === JSON.stringify(links),
+        'Revisa las imágenes nuevamente.',
+      );
+      await c.query(
+        "UPDATE findi.external_parts SET details=(details-'photos') || $2::jsonb WHERE id=$1",
+        [b.id, JSON.stringify({ imageUrls: links })],
+      );
+      await c.query('DELETE FROM findi.external_photos WHERE part_id=$1', [
+        b.id,
+      ]);
+      await service.audit(a, 'external_links', b.id, String(links.length), c);
+      return { count: links.length };
+    });
+  }
   if (b.action === 'photos') {
     try {
       return await syncPhotos(service, a, b.id);
@@ -367,12 +412,13 @@ export async function external(service: AutoService, a: Actor, b: any) {
     );
     requireFields(s, 'Selecciona una tienda.');
     const seen = new Set<string>();
-    const ids: string[] = [];
+    const batch = [];
+    const skus = new Set<string>();
     for (const [i, r] of b.rows.entries()) {
       const msg = 'Fila ' + (i + 1) + ': ';
       let link: string;
       try {
-        link = url(r?.url, s.origin).href;
+        link = productLink(r?.url, s.origin);
       } catch {
         throw problem(
           'INVALID_URL',
@@ -398,26 +444,57 @@ export async function external(service: AutoService, a: Actor, b: any) {
           [...CONDITIONS, 'sin_informar'].includes(condition),
         msg + 'revisa nombre, precio CLP, año y condición.',
       );
-      const saved = await service.one(
-        `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
- ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,updated_at=now(),checked_at=null,review=null RETURNING id`,
-        [
-          s.id,
-          link,
-          name,
-          price || null,
-          condition,
-          text(r.partNumber, 100),
-          text(r.make, 80),
-          text(r.model, 100),
-          year || null,
-          { description: text(r.description, 1200) },
-        ],
-        c,
+      const sku = text(r.sku, 100) || null;
+      if (sku) {
+        requireFields(
+          !skus.has(sku.toLowerCase()),
+          msg + 'SKU repetido en esta tienda.',
+        );
+        skus.add(sku.toLowerCase());
+      }
+      const raw =
+        typeof r.imageUrl === 'string' && r.imageUrl
+          ? r.imageUrl.split('|')
+          : (r.imageUrls ?? []);
+      requireFields(
+        Array.isArray(raw) && raw.length <= 6,
+        msg + 'Usa hasta seis imágenes.',
       );
-      ids.push(saved.id);
+      const imageUrls = [
+        ...new Set(raw.map((v: unknown) => url(v, s.origin).href)),
+      ];
+      batch.push({
+        link,
+        name,
+        price: price || null,
+        condition,
+        sku,
+        part: text(r.partNumber, 100),
+        make: text(r.make, 80),
+        model: text(r.model, 100),
+        year: year || null,
+        details: {
+          description: text(r.description, 1200),
+          ...(imageUrls.length ? { imageUrls } : {}),
+        },
+      });
     }
+    const params = [s.id, JSON.stringify(batch)];
+    const input = `jsonb_to_recordset($2::jsonb) AS x(link text,name text,price int,condition text,sku text,part text,make text,model text,year int,details jsonb)`;
+    const conflict = await service.one(
+      `SELECT x.sku FROM ${input} JOIN findi.external_parts p ON p.store_id=$1 AND lower(p.seller_sku)=lower(x.sku) WHERE p.url<>x.link LIMIT 1`,
+      params,
+      c,
+    );
+    requireFields(!conflict, 'SKU asociado a otra ficha: ' + conflict?.sku);
+    const result = await c.query(
+      `INSERT INTO findi.external_parts AS existing(store_id,url,name,price,condition,part_number,vehicle_make,vehicle_model,vehicle_year,details,seller_sku)
+      SELECT $1,x.link,x.name,x.price,x.condition,x.part,x.make,x.model,x.year,x.details,x.sku FROM ${input}
+      ON CONFLICT(url) DO UPDATE SET name=excluded.name,price=excluded.price,condition=excluded.condition,part_number=excluded.part_number,vehicle_make=excluded.vehicle_make,vehicle_model=excluded.vehicle_model,vehicle_year=excluded.vehicle_year,details=existing.details || excluded.details,seller_sku=coalesce(excluded.seller_sku,existing.seller_sku),updated_at=now(),checked_at=null,review=null RETURNING id,url`,
+      params,
+    );
+    const keys = new Map(result.rows.map((row) => [row.url, row.id]));
+    const ids = batch.map((row) => keys.get(row.link));
     await service.audit(a, 'external_import', s.id, String(seen.size), c);
     return { count: seen.size, ids };
   });
