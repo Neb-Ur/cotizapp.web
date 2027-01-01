@@ -562,7 +562,8 @@ export class AutoService {
         (b.active_limit IS NULL OR CASE WHEN b.feature_limit IS NULL OR b.feature_limit>0 THEN rank.loose_feature_order ELSE rank.recent_order END<=b.active_limit))`;
   }
   async catalog(q: any = {}, measure?: { exclude: string }) {
-    const page = Math.max(1, Math.min(11000, Number(q.page) || 1));
+    const pageSize = [12,24,48,96].includes(Number(q.pageSize)) ? Number(q.pageSize) : 24;
+    const page = Math.max(1, Math.min(Math.ceil(264000 / pageSize), Number(q.page) || 1));
     requireFields(Number.isInteger(page), 'Revisa la página.');
     const modelAliases = q.model
       ? await this.vehicleModelAliases(q.make, q.model)
@@ -650,9 +651,9 @@ export class AutoService {
 
     sql = this.partSelect(false, filter) + conditions;
     let selected: string[] = [];
-    const offset = showcase ? 0 : (page - 1) * 24;
+    const offset = showcase ? 0 : (page - 1) * pageSize;
     let sponsored = new Set<string>();
-    let more = false;
+    let total = 0;
     const ranked =
       showcase || (q.sort !== 'price' && q.sort !== 'price_desc');
     const now = Date.now();
@@ -667,9 +668,9 @@ export class AutoService {
           : String(Math.floor(now / 3600000) * 3600000) + '-0';
     if (!ranked) {
       const prices = this.partSelect(false,filter,'p.id,loc.price') + conditions + externalQuery('p.id,p.price');
-      const ordered = await this.pool.query(`SELECT id FROM (${prices}) prices ORDER BY price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,id LIMIT 25 OFFSET ${offset}`,params);
-      more = ordered.rows.length>24;
-      selected = ordered.rows.slice(0,24).map(r=>r.id);
+      const ordered = await this.pool.query(`SELECT id,count(*) OVER() AS matches FROM (${prices}) prices ORDER BY price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,id LIMIT ${pageSize} OFFSET ${offset}`,params);
+      total = Number(ordered.rows[0]?.matches ?? 0);
+      selected = ordered.rows.map(r=>r.id);
     }
     else {
       const baseCount = params.length;
@@ -702,24 +703,24 @@ export class AutoService {
         ) + conditions + externalQuery(`p.id,p.store_id::text,'external' AS plan,
             CASE WHEN ${exact} THEN 3 WHEN ${direct} THEN 4 ELSE 5 END AS tier,false AS promoted`);
       const day = bind(new Date(Number(rotation.split('-')[0])));
-      const limit = offset + 25;
+      const limit = offset + pageSize;
       // Only transfer narrow candidates. Load offers and photos for the final page.
       const candidates = await this.pool.query(
         `WITH visible AS (${visible}), ordered AS (
-        SELECT *,row_number() OVER(PARTITION BY store_id,tier ORDER BY promoted DESC,md5(id::text||${seed}::text),id) AS n FROM visible
+        SELECT *,count(*) OVER() AS matches,row_number() OVER(PARTITION BY store_id,tier ORDER BY promoted DESC,md5(id::text||${seed}::text),id) AS n FROM visible
       ), exposure AS (
         SELECT store_id,sum(appearances)::int seen,sum(sponsored)::int ads FROM findi.auto_branch_daily
         WHERE appearances>0 AND day >= (${day}::timestamptz AT TIME ZONE 'America/Santiago')::date-7
         AND day < (${day}::timestamptz AT TIME ZONE 'America/Santiago')::date GROUP BY store_id
-      ) SELECT id,store_id,tier,plan,promoted,coalesce(seen,0) seen,coalesce(ads,0) ads
+      ) SELECT id,store_id,tier,plan,promoted,matches,coalesce(seen,0) seen,coalesce(ads,0) ads
         FROM ordered LEFT JOIN exposure USING(store_id) WHERE n<=${bind(limit)} ORDER BY store_id,tier,n`,
         params,
       );
       const result = rankSearch(candidates.rows, rotation, limit);
-      more = result.ids.length > offset + 24;
+      total = Number(candidates.rows[0]?.matches ?? 0);
       sponsored = result.sponsored;
       params.length = baseCount;
-      selected = result.ids.slice(offset,offset+24);
+      selected = result.ids.slice(offset,limit);
     }
     if (q.showcase === '1') {
       const rows = (await this.pool.query(sql + ' LIMIT 4', params)).rows;
@@ -754,9 +755,9 @@ export class AutoService {
     const parts = selected.map(key=>byId.get(key)).filter(Boolean);
     // Only attach cars from offers that survived every filter on this page.
     const linked = [...new Set<string>(parts.flatMap(p => p.donor ? [p.donor.id] : []))];
-    const { donors, moreCars } = q.donorId || externalOnly
-      ? { donors: [], moreCars: false }
-      : await this.donorPage(q, modelAliases, linked, offset);
+    const { donors, carTotal } = q.donorId || externalOnly
+      ? { donors: [], carTotal: 0 }
+      : await this.donorPage(q, modelAliases, linked, offset, pageSize);
     if (measure && parts.length) {
       const records = parts
         .map((p, i) => ({
@@ -779,7 +780,9 @@ export class AutoService {
     }
     return {
       items: parts,
-      hasMore: moreCars || more || rows.length > 24,
+      total, pageSize,
+      totalPages: Math.ceil(Math.max(total, carTotal) / pageSize),
+      hasMore: Math.max(total, carTotal) > offset + pageSize,
       page,
       donors,
       rotation,
@@ -789,10 +792,10 @@ export class AutoService {
     const aliases = q.model ? await this.vehicleModelAliases(q.make, q.model) : [];
     return (await this.donorPage(q, aliases, [], 0)).donors;
   }
-  private async donorPage(q: any, aliases: string[], linked: string[], offset: number) {
+  private async donorPage(q: any, aliases: string[], linked: string[], offset: number, pageSize = 24) {
     // A price or condition belongs to a part, never to the whole car.
     const onlyLinked = !!q.condition || [q.minPrice, q.maxPrice].some(v => v != null && v !== '');
-    if (onlyLinked && !linked.length) return { donors: [], moreCars: false };
+    if (onlyLinked && !linked.length) return { donors: [], carTotal: 0 };
     const params: unknown[] = [linked, offset];
     const conditions = [onlyLinked ? 'false' : 'true'];
     const add = (condition: string, value: unknown) => {
@@ -820,7 +823,7 @@ export class AutoService {
         WHERE ${this.publicDonorCondition()} AND ${this.eligible()}
           AND (d.id=ANY($1::uuid[]) OR (${matches}))
       ), direct_page AS (
-        SELECT id FROM cars WHERE direct ORDER BY verified DESC,updated_at DESC,id LIMIT 25 OFFSET $2
+        SELECT id FROM cars WHERE direct ORDER BY verified DESC,updated_at DESC,id LIMIT ${pageSize} OFFSET $2
       ), selected AS (
         SELECT * FROM cars WHERE linked OR id IN (SELECT id FROM direct_page)
       ), counts AS (
@@ -828,19 +831,15 @@ export class AutoService {
           AND loc.locations IS NOT NULL AND p.donor_id IN (SELECT id FROM selected)) visible GROUP BY donor_id
       )
       SELECT d.id,d.store_id,d.make,d.model,d.year,d.engine,d.business_name,d.region,d.city,d.commune,
-        d.verified,d.founder,d.demo,d.linked,d.id IN (SELECT id FROM direct_page) AS on_page,
+        d.verified,d.founder,d.demo,(SELECT count(*) FROM cars WHERE direct) AS car_total,
         (SELECT coalesce(m.thumbnail_url,m.url) FROM findi.auto_media m
          WHERE m.target_type='auto' AND m.target_id=d.id AND NOT m.private
          ORDER BY m.created_at,m.id LIMIT 1) AS thumbnail_url,
         coalesce(counts.total,0) AS part_count
       FROM selected d LEFT JOIN counts ON counts.donor_id=d.id
       ORDER BY d.verified DESC,d.updated_at DESC,d.id`, params);
-    let directCount = 0;
-    const donors = rows.filter(row => {
-      if (row.on_page) directCount++;
-      return row.linked || (row.on_page && directCount <= 24);
-    }).map(({ linked, on_page, ...car }) => car);
-    return { donors, moreCars: directCount > 24 };
+    const donors = rows.map(({ car_total, ...car }) => car);
+    return { donors, carTotal: Number(rows[0]?.car_total ?? 0) };
   }
   private async listedParts(donorId: string) {
     // Use the public visibility rules, without limiting the checklist to one catalog page.

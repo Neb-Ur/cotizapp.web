@@ -155,14 +155,24 @@ import { AsyncPage, PartCard } from './shared';
             }
           </div>
         }
-        <p role="status" class="muted result-summary">
-          @if (!busy() && !error() && resultsGrid().length) {
-            @if (items().length) { {{ items().length }} {{ items().length === 1 ? 'pieza' : 'piezas' }} }
-            @if (items().length && donors().length) { · }
-            @if (donors().length) { {{ donors().length }} {{ donors().length === 1 ? 'auto en desarme' : 'autos en desarme' }} }
-            en esta página
-          }
-        </p>
+        @if (!busy() && !error() && resultsGrid().length) {
+          <div class="catalog-tools">
+            <div role="status" class="muted result-summary">
+              @if (items().length) {
+                <strong>{{ (page - 1) * pageSize + 1 }}–{{ (page - 1) * pageSize + items().length }}</strong>
+                de {{ total() | number }} {{ total() === 1 ? 'producto' : 'productos' }}
+              }
+              @if (donors().length) {
+                <div>{{ donors().length }} {{ donors().length === 1 ? 'auto en desarme' : 'autos en desarme' }} en esta página</div>
+              }
+            </div>
+            <label>Por página
+              <select aria-label="Productos por página" [ngModel]="pageSize" (ngModelChange)="resize($event)">
+                @for (size of sizes; track size) { <option [ngValue]="size">{{ size }}</option> }
+              </select>
+            </label>
+          </div>
+        }
         @if (error()) {
           <div class="alert error" role="alert">
             {{ error() }} <button (click)="load()">Reintentar</button>
@@ -270,29 +280,24 @@ import { AsyncPage, PartCard } from './shared';
             }
           </div>
           @if (page > 1 || hasMore()) {
-          <nav class="pagination" aria-label="Páginas de repuestos">
-            @if (page > 1) {
-              <button class="button secondary" (click)="search(page - 1, true)">
-                Anterior
-              </button>
-            }
-            @for (number of pages(); track number) {
-              <button
-                class="page-number"
-                [class.current]="number === page"
-                [attr.aria-current]="number === page ? 'page' : null"
-                [attr.aria-label]="'Página ' + number"
-                [disabled]="busy()"
-                (click)="search(number, true)"
-              >
-                {{ number }}
-              </button>
-            }
-            @if (hasMore()) {
-              <button class="button secondary" (click)="search(page + 1, true)">
-                Siguiente →
-              </button>
-            }
+          <nav class="pagination catalog-pages" aria-label="Páginas de repuestos">
+            <div class="page-buttons">
+              <button class="page-number" aria-label="Primera página" [disabled]="page === 1" (click)="search(1, true)">«</button>
+              <button class="page-number" aria-label="Página anterior" [disabled]="page === 1" (click)="search(page - 1, true)">‹</button>
+              @for (n of pages(); track n) {
+                <button class="page-number" [class.current]="n === page"
+                  [attr.aria-current]="n === page ? 'page' : null" [attr.aria-label]="'Página ' + n"
+                  (click)="search(n, true)">{{ n }}</button>
+              }
+              <button class="page-number" aria-label="Página siguiente" [disabled]="!hasMore()" (click)="search(page + 1, true)">›</button>
+              <button class="page-number" aria-label="Última página" [disabled]="!hasMore()" (click)="search(totalPages(), true)">»</button>
+            </div>
+            <form ngNativeValidate class="page-jump" (ngSubmit)="goTo(target.valueAsNumber)">
+              <label>Página <input #target type="number" inputmode="numeric" aria-label="Ir a la página"
+                min="1" [max]="totalPages()" required [value]="page" /></label>
+              de {{ totalPages() }}
+              <button type="submit" class="button secondary">Ir</button>
+            </form>
           </nav>
           }
         }
@@ -333,6 +338,10 @@ export class CatalogPage extends AsyncPage implements OnInit {
     return grid;
   });
   hasMore = signal(false);
+  readonly sizes = [12, 24, 48, 96];
+  pageSize = 24;
+  total = signal(0);
+  totalPages = signal(1);
   page = 1;
   private rotation = '';
   private newRotation() {
@@ -430,11 +439,16 @@ export class CatalogPage extends AsyncPage implements OnInit {
   }
   private loadSequence = 0;
   pages() {
-    const last = this.page + (this.hasMore() ? 1 : 0);
-    return Array.from(
-      { length: Math.min(last, 5) },
-      (_, i) => Math.max(1, this.page - 3) + i,
-    ).filter((number) => number <= last);
+    const count = Math.min(3, this.totalPages());
+    const start = Math.max(1, Math.min(this.page - 1, this.totalPages() - count + 1));
+    return Array.from({ length: count }, (_, i) => start + i);
+  }
+  resize(size: number) {
+    this.pageSize = size;
+    this.search(1, true);
+  }
+  goTo(page: number) {
+    if (Number.isInteger(page) && page >= 1 && page <= this.totalPages()) this.search(page, true);
   }
   setMake(make: string) {
     if (make !== this.filters.make) this.filters.model = '';
@@ -499,7 +513,10 @@ export class CatalogPage extends AsyncPage implements OnInit {
       this.applied = Object.entries(labels).filter(([key]) => this.submitted[key])
         .map(([key, label]) => ({ key, label: key.endsWith('Id') ? label :
           label + ' ' + (key==='source' ? (this.submitted[key]==='external'?'Tienda externa':'Trovio') : String(this.submitted[key]).replaceAll('_', ' ')) }));
-      this.page = Number(params['page']) || 1;
+      const size = Number(params['pageSize']);
+      this.pageSize = this.sizes.includes(size) ? size : 24;
+      const page = Number(params['page']);
+      this.page = Number.isSafeInteger(page) && page > 0 ? page : 1;
       if (typeof window !== 'undefined') {
         this.rotation =
           params['rotation'] ||
@@ -520,6 +537,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
       for (const [key, value] of Object.entries({
         ...this.submitted,
         page: this.page,
+        pageSize: this.pageSize,
         rotation: this.rotation,
       }))
         if (value !== '' && value != null) query.set(key, String(value));
@@ -555,6 +573,9 @@ export class CatalogPage extends AsyncPage implements OnInit {
         ),
       );
       this.donors.set(query.has('donorId') ? [] : result.donors ?? []);
+      this.page = result.page ?? this.page;
+      this.total.set(result.total ?? result.items.length);
+      this.totalPages.set(result.totalPages ?? this.page + Number(!!result.hasMore));
       this.hasMore.set(result.hasMore);
       this.client.event('search');
     } catch (error) {
@@ -576,6 +597,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
         ...filters,
         q: String(filters.q || '').trim(),
         page,
+        pageSize: this.pageSize,
         rotation: paginating ? this.rotation : this.newRotation(),
       },
     });

@@ -5547,6 +5547,17 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  await assert.rejects(save([{...row,sku:'k-240',url:origin+'/different'}]));
  await assert.rejects(save([{...row,imageUrl:'https://other.test/a.jpg'}]));
  for(let i=0;i<50;i++)await save(Array.from({length:100},(_,j)=>({...row,url:origin+'/p/'+(i*100+j),sku:'ref'+(i*100+j)})));
+ for(const sort of ['','price','price_desc']){
+   const q={source:'external',pageSize:'48',sort};
+   const first=await service.catalog(q);
+   assert.equal(first.items.length,48);
+   assert.equal(first.total,5001);
+   assert.equal(first.totalPages,105);
+   const last=await service.catalog({...q,page:105,rotation:first.rotation});
+   assert.equal(last.items.length,9);
+   assert.equal(last.hasMore,false);
+   assert.equal(new Set([...first.items,...last.items].map(x=>x.id)).size,57);
+ }
  assert.equal((await service.catalog({q:'optico ref4999',source:'external'})).items.length,1);
  assert.equal((await service.catalog({q:'%',source:'external'})).items.length,0);
 });
