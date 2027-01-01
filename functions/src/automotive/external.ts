@@ -1,3 +1,4 @@
+import {catalogYears,yearLabel} from './catalog-fields.js';
 import { prepareProductImage } from '../services/image-storage.service.js';
 import { lookup } from 'node:dns/promises';
 import { get } from 'node:https';
@@ -148,9 +149,7 @@ export function extractProduct(body: string, base?: URL) {
       currency === 'CLP' && Number.isInteger(price) && price > 0 ? price : null,
     sku: text(String(product?.sku ?? ''), 100),
     partNumber: text(product?.mpn || product?.sku, 100),
-    condition: String(offer?.itemCondition ?? product?.itemCondition).endsWith(
-      '/NewCondition',
-    )
+    condition: /(?:^|\/)NewCondition$/i.test(String(offer?.itemCondition ?? product?.itemCondition))
       ? 'nuevo'
       : 'sin_informar',
   };
@@ -166,7 +165,7 @@ export function externalPart(p: any) {
     price: p.price,
     condition: p.condition,
     partNumber: p.part_number,
-    details: { description: p.details.description },
+    details: { description: p.details.description, partBrand:p.details.partBrand },
     media: p.details.imageUrls?.length
       ? p.details.imageUrls.map((url: string, index: number) => ({
           id: p.id + '-' + index,
@@ -189,9 +188,9 @@ export function externalPart(p: any) {
     vehicle: {
       make: p.vehicle_make,
       model: p.vehicle_model,
-      year: p.vehicle_year,
+      year: yearLabel(p.details.years) || p.vehicle_year,
     },
-    store: { id: p.store_id, name: p.shop },
+    store: { id: p.store_id, name: p.shop, locations:p.locations ?? [] },
     sponsored: false,
   };
 }
@@ -369,15 +368,25 @@ export async function external(service: AutoService, a: Actor, b: any) {
         name && typeof b.active === 'boolean',
         'Indica el nombre de la tienda.',
       );
+      const locations = [];
+      if (b.locations !== undefined) {
+        requireFields(Array.isArray(b.locations) && b.locations.length <= 50, 'Revisa las ubicaciones.');
+        for (const location of b.locations) {
+          const commune = text(location?.commune,80);
+          const city = text(location?.city,100);
+          const region = await service.validateTerritory(commune, undefined, c);
+          locations.push({region,commune,city});
+        }
+      }
       const store = b.id
         ? await service.one(
-            'UPDATE findi.external_stores SET name=$2,active=$3 WHERE id=$1 RETURNING *',
-            [id(b.id), name, b.active],
+            'UPDATE findi.external_stores SET name=$2,active=$3,locations=coalesce($4::jsonb,locations) WHERE id=$1 RETURNING *',
+            [id(b.id), name, b.active, b.locations === undefined ? null : JSON.stringify(locations)],
             c,
           )
         : await service.one(
-            'INSERT INTO findi.external_stores(name,origin,active) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING *',
-            [name, url(b.origin).origin, b.active],
+            'INSERT INTO findi.external_stores(name,origin,active,locations) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING RETURNING *',
+            [name, url(b.origin).origin, b.active,JSON.stringify(locations)],
             c,
           );
       requireFields(
@@ -486,6 +495,8 @@ export async function external(service: AutoService, a: Actor, b: any) {
         year: year || null,
         details: {
           description: text(r.description, 1200),
+          years: catalogYears(r.years,year,name),
+          partBrand: text(r.partBrand,80),
           ...(imageUrls.length ? { imageUrls } : {}),
         },
       });

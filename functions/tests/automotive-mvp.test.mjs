@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5560,4 +5560,20 @@ test("URL-only batches, store SKU, normalized tracking and indexed search", asyn
  }
  assert.equal((await service.catalog({q:'optico ref4999',source:'external'})).items.length,1);
  assert.equal((await service.catalog({q:'%',source:'external'})).items.length,0);
+});
+
+test('catalog filters combine multiple models, year ranges, store locations and price', async t=>{
+ const {external}=await import('../lib/automotive/external.js');
+ const {service,actors}=await fixture(t);
+ const call=b=>external(service,actors.admin,b);
+ const store=await call({action:'store',name:'Local',origin:'https://local.test',active:true,locations:[{commune:'Quinta Normal',city:'Santiago'},{commune:'Rancagua',city:'Rancagua'}]});
+ const row={name:'Filtro 2014–2022',url:'https://local.test/1',price:12000,make:'Toyota',model:'Corolla, Yaris'};
+ const save=r=>call({action:'import',storeId:store.id,rows:[r]});
+ await save(row);
+ await save({...row,url:'https://local.test/2',years:'2016,2020',condition:'nuevo'});
+ const q={make:'Toyota',model:'Yaris',year:'2018',minPrice:'12000',maxPrice:'12000',source:'external',condition:'sin_informar',region:'Metropolitana de Santiago',city:'Santiago',commune:'Quinta Normal'};
+ for(const sort of ['','price','recent'])assert.equal((await service.catalog({...q,sort})).total,1);
+ for(const exclude of [{year:2023},{model:'Yari'},{city:'Rancagua'},{condition:'nuevo'}])assert.equal((await service.catalog({...q,...exclude})).total,0);
+ assert.equal((await service.catalog({...q,year:2020,condition:''})).total,2);
+ await assert.rejects(save({...row,years:'2023-2014'}));
 });

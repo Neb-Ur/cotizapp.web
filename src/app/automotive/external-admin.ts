@@ -110,6 +110,9 @@ import { AutoClient, ClientError, errorText } from './client';
                 [(ngModel)]="shop.origin"
             /></label>
           </div>
+          <label>Ubicaciones verificadas, una por línea (comuna | ciudad)
+            <textarea [(ngModel)]="locations" placeholder="Quinta Normal | Santiago"></textarea>
+          </label>
           <div class="line">
             <button class="button" (click)="save(shop.active)">
               Guardar tienda
@@ -272,8 +275,9 @@ import { AutoClient, ClientError, errorText } from './client';
                 </select></label
               >
               <label>Marca del vehículo<input [(ngModel)]="draft.make" /></label
-              ><label>Modelo<input [(ngModel)]="draft.model" /></label>
-              <label>Año<input type="number" [(ngModel)]="draft.year" /></label>
+              ><label>Modelos separados por coma<input [(ngModel)]="draft.model" /></label>
+              <label>Años o rangos<input placeholder="2014-2018, 2020" [(ngModel)]="draft.years" /></label>
+              <label>Marca del repuesto<input [(ngModel)]="draft.partBrand" /></label>
             </div>
             <label
               >Descripción propia<textarea
@@ -294,7 +298,7 @@ import { AutoClient, ClientError, errorText } from './client';
             <a
               class="text-link"
               download="trovio-externos.csv"
-              href="data:text/csv;charset=utf-8,url,name,price,condition,partNumber,make,model,year,description,sku,imageUrl%0A"
+              href="data:text/csv;charset=utf-8,url,name,price,condition,partNumber,make,model,year,description,sku,imageUrl,years,partBrand%0A"
               >Descargar plantilla CSV</a
             >
             <label
@@ -575,10 +579,12 @@ export class ExternalAdmin {
     ]);
     await this.select(id);
   }
+  locations='';
   async select(id: string) {
     this.shop = {
       ...(this.stores.find((s) => s.id === id) ?? { id: '', active: true }),
     };
+    this.locations=(this.shop.locations||[]).map((v:any)=>[v.commune,v.city].join(' | ')).join('\n');
     this.products = [];
     this.rows = [];
     this.draft = { url: '', condition: 'sin_informar' };
@@ -600,7 +606,8 @@ export class ExternalAdmin {
   }
   save(active: boolean) {
     this.run(async () => {
-      const saved = await this.api('store', { ...this.shop, active });
+      const locations=this.locations.split('\n').filter(v=>v.trim()).map(v=>{const [commune,city]=v.split('|').map(t=>t.trim());return {commune,city}});
+      const saved = await this.api('store', { ...this.shop, active,locations });
       await this.refresh(saved.id);
       this.message.set('Tienda guardada.');
     });
@@ -637,7 +644,8 @@ export class ExternalAdmin {
       condition: p.condition,
       make: p.vehicle_make,
       model: p.vehicle_model,
-      year: p.vehicle_year,
+      years: p.details.years?.join(', ') || p.vehicle_year?.toString(),
+      partBrand:p.details.partBrand,
       partNumber: p.part_number,
       sku: p.seller_sku,
       imageUrl: p.details.imageUrls?.join('|'),

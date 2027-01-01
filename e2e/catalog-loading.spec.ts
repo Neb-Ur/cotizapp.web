@@ -100,10 +100,10 @@ test('rotates new searches and preserves sponsored results across pages with con
   });
   await page.goto('/buscar?q=foco');
   await expect(page.getByText('Patrocinado', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Página siguiente' }).click();
+  await page.getByRole('button', { name: 'Página siguiente', exact:true }).click();
   await expect(page.getByText('Foco derecho', { exact: true })).toBeVisible();
   await expect(page.getByText('Patrocinado', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Página anterior' }).click();
+  await page.getByRole('button', { name: 'Página anterior', exact:true }).click();
   await expect(page.getByText('Patrocinado', { exact: true })).toBeVisible();
   expect(requests[0]).toBeTruthy();
   expect(requests).toEqual([requests[0], requests[0], requests[0]]);

@@ -1,12 +1,12 @@
 import { UiIcon } from './ui-icon';
-import {CatalogPager,CatalogQuantity} from './catalog-pager';
+import {CatalogPager,catalogSizes} from './catalog-pager';
 import { InventorySelect } from './inventory-select';
 import { catalogHero } from '../../../functions/src/automotive/public-meta';
 import { StoreSeal } from './store-trust';
 import { analyticsVersion } from './traffic-pages';
 import { LEGAL_IDENTITY } from '../core/config/legal-identity.config';
 import { TerritoryFields } from './territory-fields';
-import { vehicleMakes, vehicleModels } from './piece-fields';
+import { vehicleMakes, vehicleModels, normalized } from './piece-fields';
 import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +16,7 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [UiIcon, CatalogPager,CatalogQuantity,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [UiIcon, CatalogPager,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: catalogHero + `
     <section class="container search-wrap">
       <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
@@ -54,7 +54,7 @@ import { AsyncPage, PartCard } from './shared';
           </label>
           <label class="sort-filter"
             >Ordenar<select name="sort" [(ngModel)]="filters.sort">
-              <option value="">Más recientes</option>
+              <option value="">Relevancia</option><option value="recent">Más recientes</option>
               <option value="price">Precio menor</option>
               <option value="price_desc">Precio mayor</option>
             </select></label
@@ -79,7 +79,7 @@ import { AsyncPage, PartCard } from './shared';
                   [(ngModel)]="filters.condition"
                 >
                   <option value="">Todas</option>
-                  <option value="nuevo">Nuevo</option>
+                  <option value="nuevo">Nuevo</option><option value="sin_informar">Sin informar</option>
                   <option value="buen_estado">Buen estado</option>
                   <option value="en_desarme">En desarme</option>
                   <option value="con_detalles">Con detalles</option>
@@ -110,7 +110,7 @@ import { AsyncPage, PartCard } from './shared';
               /></label>
             </div>
             <p class="muted">
-              El año corresponde al vehículo informado; no garantiza
+              La ubicación corresponde a la tienda. Confirma el stock antes de ir. El año informado no garantiza
               compatibilidad. El rango de precios excluye piezas «Consultar
               precio».
             </p>
@@ -158,18 +158,8 @@ import { AsyncPage, PartCard } from './shared';
           </div>
         }
         @if (!busy() && !error() && resultsGrid().length) {
-          <div class="catalog-tools">
-            <div role="status" class="muted result-summary">
-              @if (items().length) {
-                <strong>{{ (page - 1) * pageSize + 1 }}–{{ (page - 1) * pageSize + items().length }}</strong>
-                de {{ total() | number }} {{ total() === 1 ? 'producto' : 'productos' }}
-              }
-              @if (donors().length) {
-                <div>{{ donors().length }} {{ donors().length === 1 ? 'auto en desarme' : 'autos en desarme' }} en esta página</div>
-              }
-            </div>
-            <catalog-quantity [size]="pageSize" (changeSize)="resize($event)" />
-          </div>
+          <catalog-pager [top]="true" [page]="page" [last]="totalPages()" [size]="pageSize" [total]="total()" [count]="items().length" (move)="search($event,true)" (changeSize)="resize($event)" />
+          @if (donors().length) {<p class="muted">{{donors().length}} {{donors().length === 1 ? 'auto en desarme' : 'autos en desarme'}} en esta página</p>}
         }
         @if (error()) {
           <div class="alert error" role="alert">
@@ -245,7 +235,7 @@ import { AsyncPage, PartCard } from './shared';
             <p>
               Damos prioridad a los negocios verificados. Dentro de cada grupo
               consideramos el código, los datos de la pieza y la variedad de
-              negocios. Si ordenas por precio, prevalece ese orden.
+              negocios. También puedes ordenar por precio o por fecha de incorporación al catálogo.
               <a routerLink="/terminos-condiciones">Ver condiciones</a>
             </p>
           </details>
@@ -278,7 +268,7 @@ import { AsyncPage, PartCard } from './shared';
             }
           </div>
           @if (page > 1 || hasMore()) {
-            <catalog-pager [page]="page" [last]="totalPages()" (move)="search($event,true)" />
+            <catalog-pager [page]="page" [last]="totalPages()" [size]="pageSize" [total]="total()" [count]="items().length" (move)="search($event,true)" (changeSize)="resize($event)" />
           }
         }
       </section>
@@ -318,7 +308,7 @@ export class CatalogPage extends AsyncPage implements OnInit {
     return grid;
   });
   hasMore = signal(false);
-  readonly sizes = [12, 24, 48, 96];
+  readonly sizes = catalogSizes;
   pageSize = 24;
   total = signal(0);
   totalPages = signal(1);
@@ -426,11 +416,22 @@ export class CatalogPage extends AsyncPage implements OnInit {
     if (make !== this.filters.make) this.filters.model = '';
     this.filters.make = make;
   }
+  private mergeOptions(base:string[],extras:string[]){
+    const values=new Map<string,string>();
+    for(const value of [...base,...extras]){
+      const key=normalized(value);
+      if(key && !values.has(key))values.set(key,value.trim());
+    }
+    return Array.from(values.values()).sort((a,b)=>a.localeCompare(b,'es'));
+  }
   makes() {
-    return vehicleMakes(this.client.config());
+    const config=this.client.config();
+    return this.mergeOptions(vehicleMakes(config),(config?.filterVehicles||[]).flatMap((v:any)=>v.make.split(/[,;|]/)));
   }
   models() {
-    return vehicleModels(this.client.config(), this.filters.make);
+    const config=this.client.config();
+    const extras=(config?.filterVehicles||[]).filter((v:any)=>v.make.split(/[,;|]/).some((m:string)=>normalized(m)===normalized(this.filters.make))).flatMap((v:any)=>v.model.split(/[,;|]/));
+    return this.mergeOptions(vehicleModels(config,this.filters.make),extras);
   }
   advanced() {
     return [

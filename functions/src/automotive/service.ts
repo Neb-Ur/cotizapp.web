@@ -562,7 +562,7 @@ export class AutoService {
         (b.active_limit IS NULL OR CASE WHEN b.feature_limit IS NULL OR b.feature_limit>0 THEN rank.loose_feature_order ELSE rank.recent_order END<=b.active_limit))`;
   }
   async catalog(q: any = {}, measure?: { exclude: string }) {
-    const pageSize = [12,24,48,96].includes(Number(q.pageSize)) ? Number(q.pageSize) : 24;
+    const pageSize = [10,12,20,24,48,50,96,100].includes(Number(q.pageSize)) ? Number(q.pageSize) : 24;
     const page = Math.max(1, Math.min(Math.ceil(264000 / pageSize), Number(q.page) || 1));
     requireFields(Number.isInteger(page), 'Revisa la página.');
     const modelAliases = q.model
@@ -584,7 +584,7 @@ export class AutoService {
     if (q.storeId) add('p.store_id=?', text(q.storeId, 160));
     if (q.donorId) add('p.donor_id=?::uuid', id(q.donorId));
     if (q.condition) {
-      requireFields(CONDITIONS.includes(q.condition), 'Revisa la condición.');
+      requireFields(q.condition==='sin_informar' || CONDITIONS.includes(q.condition), 'Revisa la condición.');
       add('p.condition=?', q.condition);
     }
     if (q.region) local('x.region=', text(q.region, 100));
@@ -606,11 +606,12 @@ export class AutoService {
       add(
         `(strpos(replace(${combined},'farol','foco'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=nullif(regexp_replace(?::text,'[^a-z0-9]','','g'),'') )`,
         term,
-        `(p.search_text LIKE '%' || replace(replace(replace(?::text,'!','!!'),'%','!%'),'_','!_') || '%' ESCAPE '!' OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=nullif(regexp_replace(?::text,'[^a-z0-9]','','g'),'') )`,
+        `(p.search_text LIKE '%' || replace(replace(replace(?::text,'!','!!'),'%','!%'),'_','!_') || '%' ESCAPE '!' OR strpos(findi.auto_normalize(p.details->>'partBrand'),?)>0 OR lower(regexp_replace(p.part_number,'[^a-zA-Z0-9]','','g'))=nullif(regexp_replace(?::text,'[^a-z0-9]','','g'),'') )`,
       );
-    if (q.make) add(`${normalizeSql('p.vehicle_make')}=?`, normalize(q.make));
+    if (q.make) add(`${normalizeSql('p.vehicle_make')}=?`, normalize(q.make), 'findi.catalog_keys(p.vehicle_make) && findi.catalog_keys(?::text)');
     if (q.model)
-      add(`${normalizeSql('p.vehicle_model')}=ANY(?::text[])`, modelAliases);
+      add(`${normalizeSql('p.vehicle_model')}=ANY(?::text[])`, modelAliases,
+        "findi.catalog_keys(p.vehicle_model) && findi.catalog_keys(array_to_string(?::text[],','))");
     if (q.year) {
       const year = Number(q.year);
       requireFields(
@@ -619,7 +620,7 @@ export class AutoService {
           year <= new Date().getFullYear() + 1,
         'Revisa el año.',
       );
-      add('p.vehicle_year=?', year);
+      add('p.vehicle_year=?', year, "(p.vehicle_year=? OR (p.details->'years') @> jsonb_build_array(?::int))");
     }
     for (const key of ['minPrice', 'maxPrice'])
       if (q[key] !== undefined && q[key] !== '') {
@@ -638,16 +639,19 @@ export class AutoService {
     if (showcase)
       sql += " AND b.homepage AND p.featured_at IS NOT NULL AND (b.plan_id IN ('business','fundador') OR rank.feature_order<=b.feature_limit)";
     const externalOnly = q.source === 'external';
-    const includeExternal = !showcase && q.source !== 'trovio' && !q.donorId && !q.storeId && !q.region && !q.city && !q.commune;
+    const includeExternal = !showcase && q.source !== 'trovio' && !q.donorId && !q.storeId;
     const conditions = ' AND loc.locations IS NOT NULL' + sql + (externalOnly ? ' AND false' : '');
     const filter = filters.join(' AND ') || 'true';
     // Use the same search predicates for external products, without claiming branch stock.
+    const geographic = filters.filter(f=>!f.includes('x.price')).join(' AND ');
+    const priceFilter = filters.filter(f=>f.includes('x.price')).join(' AND ').replaceAll('x.price','p.price');
     const externalQuery = (projection:string) => includeExternal
       ? ` UNION ALL SELECT ${projection} FROM findi.external_parts p
         JOIN findi.external_stores s ON s.id=p.store_id
         CROSS JOIN (SELECT NULL::text engine) d
         WHERE p.active AND s.active AND NOT p.sold_out ${externalConditions}
-        AND (${filter.replaceAll('x.price','p.price')})` : '';
+        AND (${priceFilter || 'true'})
+        ${geographic ? `AND EXISTS(SELECT 1 FROM jsonb_to_recordset(s.locations) x(region text,city text,commune text) WHERE ${geographic})` : ''}` : '';
 
     sql = this.partSelect(false, filter) + conditions;
     let selected: string[] = [];
@@ -655,7 +659,7 @@ export class AutoService {
     let sponsored = new Set<string>();
     let total = 0;
     const ranked =
-      showcase || (q.sort !== 'price' && q.sort !== 'price_desc');
+      showcase || !['price','price_desc','recent'].includes(q.sort);
     const now = Date.now();
     const stamp = Number(String(q.rotation ?? '').split('-')[0]);
     const rotation =
@@ -667,8 +671,9 @@ export class AutoService {
           ? now + '-' + randomUUID()
           : String(Math.floor(now / 3600000) * 3600000) + '-0';
     if (!ranked) {
-      const prices = this.partSelect(false,filter,'p.id,loc.price') + conditions + externalQuery('p.id,p.price');
-      const ordered = await this.pool.query(`SELECT id,count(*) OVER() AS matches FROM (${prices}) prices ORDER BY price ${q.sort === 'price' ? 'ASC' : 'DESC'} NULLS LAST,id LIMIT ${pageSize} OFFSET ${offset}`,params);
+      const prices = this.partSelect(false,filter,'p.id,loc.price,p.listed_at AS listed') + conditions + externalQuery('p.id,p.price,p.listed_at');
+      const order = q.sort==='recent' ? 'listed DESC' : q.sort==='price' ? 'price ASC' : 'price DESC';
+      const ordered = await this.pool.query(`SELECT id,count(*) OVER() AS matches FROM (${prices}) prices ORDER BY ${order} NULLS LAST,id LIMIT ${pageSize} OFFSET ${offset}`,params);
       total = Number(ordered.rows[0]?.matches ?? 0);
       selected = ordered.rows.map(r=>r.id);
     }
@@ -749,7 +754,7 @@ export class AutoService {
         match:q.year||q.make||q.model?'referencia':null});
     }
     if(includeExternal && rows.length<selected.length){
-      const offers=await this.pool.query('SELECT p.*,s.name shop'+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
+      const offers=await this.pool.query('SELECT p.*,s.locations,s.name shop'+externalFrom+' AND p.id=ANY($1::uuid[])',[selected]);
       for(const p of offers.rows) byId.set(p.id,externalPart(p));
     }
     const parts = selected.map(key=>byId.get(key)).filter(Boolean);
@@ -850,7 +855,7 @@ export class AutoService {
   async part(partId: string) {
     const p = await this.one(this.partSelect() + ' AND p.id=$1', [id(partId)]);
     if (!p) {
-      const offer=await this.one('SELECT p.*,s.name shop'+externalFrom+' AND p.id=$1',[partId]);
+      const offer=await this.one('SELECT p.*,s.locations,s.name shop'+externalFrom+' AND p.id=$1',[partId]);
       if(offer)return externalPart(offer);
     }
     if (!p) problem('PART_NOT_FOUND', 'La pieza no está publicada.', 404);

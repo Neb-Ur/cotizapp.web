@@ -155,6 +155,8 @@ import { A11yModule } from '@angular/cdk/a11y';
             @if(value.externalUrl) {
               <div class="info-block external-offer">
                 <span class="pill"><tv-icon name="shop" /> Tienda externa</span>
+                @if(value.details.partBrand){<p>Marca del repuesto · {{value.details.partBrand}}</p>}
+                @for (place of value.store.locations; track $index){<p>{{place.commune}} · {{place.region}}</p>}
                 <p>Precio registrado el {{value.confirmedAt | date:'dd/MM/yyyy'}}. Confirma precio y disponibilidad en {{value.store.name}}.</p>
                 <a class="button" [href]="value.externalUrl" target="_blank" rel="noopener noreferrer nofollow">Ver en {{value.store.name}} <tv-icon name="external" /></a>
               </div>

@@ -47,7 +47,7 @@ test('home matches the compact discovery layout and preserves search, paging and
   const firstTitle = await cards.first().getByRole('heading').innerText();
   await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
   await expect(page).toHaveURL(/page=2/);
-  await expect(page.locator('catalog-pager .picker')).toContainText('2 de');
+  await expect(page.locator('catalog-pager .picker select').first()).toHaveValue('2');
   await expect(page.locator('.request-feedback')).toBeHidden();
   await page.getByRole('button', { name: 'Página anterior', exact: true }).click();
   await expect(page).toHaveURL(/page=1/);

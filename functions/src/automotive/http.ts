@@ -1,4 +1,4 @@
-import {external} from './external.js';
+import {external,externalFrom} from './external.js';
 import { changeRating, ratings, submitRating } from './customer-reviews.js';
 import { accountMail } from './account-mail.js';
 import { photo, reviews, requestReview, decide } from './verification.js';
@@ -263,6 +263,9 @@ export function createAutoApp(
     '/config',
     run(async () => {
       const vehicles = await service.vehicleOptions();
+      const filterVehicles = (await service.pool.query(
+        "SELECT DISTINCT p.vehicle_make AS make,p.vehicle_model AS model"+externalFrom+" AND p.vehicle_make<>''"
+      )).rows;
       const territories = (
         await service.pool.query(
           'SELECT region,commune,cities FROM findi.auto_territories ORDER BY code',
@@ -274,7 +277,7 @@ export function createAutoApp(
       return {
         version: 'automotive-mvp-v2',
         makes: [...new Set(vehicles.map((v: any) => v.make))],
-        vehicles,
+        vehicles,filterVehicles,
         termsVersion: TERMS_VERSION,
         sellerPlans: service.sellerPlans(),
         businessMonthlyClp: service.salesEnabled ? BUSINESS.monthlyClp : undefined,
