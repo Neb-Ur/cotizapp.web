@@ -83,7 +83,7 @@ const examples: {label:string;text:string;filters:Record<string,string>}[] = [
               maxlength="160"
               autocomplete="off"
               enterkeyhint="send"
-              (keydown)="$event.key === 'Enter' && !$event.isComposing && send(draft)"
+              (keydown)="handleKey($event)"
             />
             <button type="button" (click)="send(draft)" aria-label="Enviar mensaje" [disabled]="!draft.trim()">
               <tv-icon name="arrow" />
@@ -316,6 +316,16 @@ export class MarketChat {
       const log = this.log()?.nativeElement;
       if (log) log.scrollTop = log.scrollHeight;
     });
+  }
+  handleKey(event: KeyboardEvent) {
+    if (event.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.send(this.draft);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.minimize();
+    }
   }
   minimize() {
     this.market.chatting.set(false);

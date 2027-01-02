@@ -43,7 +43,10 @@ it('retains local messages and drafts after minimizing without querying the API'
   chat.detectChanges();
   expect(chat.componentInstance.turns().at(-1)?.user).toBe('alternador');
   chat.componentInstance.draft='otro';
-  chat.componentInstance.minimize();
+  const typing=new KeyboardEvent('keydown',{key:'a',cancelable:true});
+  input.dispatchEvent(typing);
+  expect(typing.defaultPrevented).toBe(false);
+  input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
   chat.detectChanges();
   root.querySelector('.resume').click();
   chat.detectChanges();
