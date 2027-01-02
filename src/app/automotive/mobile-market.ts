@@ -11,7 +11,8 @@ export class MobileMarket {
   readonly saved=signal<Favorite[]>([]);
   readonly warning=signal('');
   dialog?:HTMLDialogElement;
-  readonly mode=signal<'ai'|'saved'>('ai');
+  readonly chatting=signal(false);
+  readonly started=signal(false);
   constructor(){
     const destroy=inject(DestroyRef);
     if(typeof window==='undefined')return;
@@ -35,7 +36,7 @@ export class MobileMarket {
     catch{this.warning.set('Solo se guardarán durante esta sesión.');}
   }
   open(mode:'ai'|'saved'){
-    this.mode.set(mode);
+    if(mode==='ai'){this.started.set(true);this.chatting.set(true);return;}
     this.dialog?.showModal();
   }
 }
@@ -47,30 +48,22 @@ export class MobileMarket {
     <nav class="market-nav" aria-label="Navegación móvil">
       <a routerLink="/" routerLinkActive="chosen" [routerLinkActiveOptions]="{exact:true}" ariaCurrentWhenActive="page"><tv-icon name="home"/>Inicio</a>
       <a routerLink="/buscar" routerLinkActive="chosen" ariaCurrentWhenActive="page"><tv-icon name="search"/>Buscar</a>
-      <button (click)="market.open('ai')"><tv-icon name="spark"/>Asistente</button>
+      <button [class.chosen]="market.started()" (click)="market.open('ai')"><tv-icon name="spark"/>{{market.started()?'Mi chat':'Asistente'}}</button>
       <a routerLink="/negocios" routerLinkActive="chosen" ariaCurrentWhenActive="page"><tv-icon name="shop"/>Negocios</a>
       <a [routerLink]="client.user()?'/cuenta':'/login'" routerLinkActive="chosen" ariaCurrentWhenActive="page"><tv-icon name="account"/>Cuenta</a>
     </nav>
     <dialog #sheet class="market-sheet" aria-labelledby="market-title" (click)="$event.target===sheet ? sheet.close() : null">
       <div class="sheet-body">
         <div class="market-heading">
-          <h2 id="market-title">{{market.mode()==='ai'?'✧ Búsqueda IA':'Mis favoritos'}}</h2>
+          <h2 id="market-title">Mis favoritos</h2>
           <button aria-label="Cerrar" (click)="sheet.close()"><tv-icon name="close"/></button>
         </div>
-        @if(market.mode()==='ai'){
-          <strong class="demo-tag">Demostración · Próximamente</strong>
-          <p>Así podrás describir lo que buscas. Este ejemplo usa filtros predefinidos.</p>
-          <blockquote>Busco pastillas de freno para un Kia Rio 2018 por menos de $40.000.</blockquote>
-          <div class="demo-chips">@for(tag of ['Pastillas','Kia Rio','2018','Hasta $39.999'];track tag){<span>{{tag}}</span>}</div>
-          <a class="button" routerLink="/buscar" [queryParams]="{q:'pastillas',make:'Kia',model:'Rio',year:2018,maxPrice:39999}" (click)="sheet.close()">Probar ejemplo en el catálogo</a>
-        }@else{
           <p>{{market.warning()||'Guardados en este navegador.'}}</p>
           @for(p of market.saved();track p.id){
             <div class="saved-row"><a [routerLink]="['/piezas',p.id,slug(p.name)]" (click)="sheet.close()">{{p.name}}</a>
               <button [attr.aria-label]="'Quitar '+p.name" (click)="market.toggle(p)"><tv-icon name="close"/></button>
             </div>
           }@empty{<p>Presiona el corazón de un repuesto para guardarlo aquí.</p>}
-        }
       </div>
     </dialog>
   `

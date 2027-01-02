@@ -1,3 +1,4 @@
+import {MarketChat} from './market-chat';
 import {TestBed} from '@angular/core/testing';
 import {provideRouter,ActivatedRoute,Router} from '@angular/router';
 import {of} from 'rxjs';
@@ -16,19 +17,38 @@ it('bookmarks links locally without storing mutable prices or photos',()=>{
   expect(market.has(part.id)).toBe(false);
 });
 
-it('keeps the assistant a static example with a link to the normal search',()=>{
+it('retains local messages and drafts after minimizing without querying the API',()=>{
   const request=vi.fn();
-  TestBed.configureTestingModule({imports:[MarketNavigation],providers:[
+  TestBed.configureTestingModule({imports:[MarketNavigation,MarketChat],providers:[
     provideRouter([]),{provide:AutoClient,useValue:{request,user:()=>null}}
   ]});
   const fixture=TestBed.createComponent(MarketNavigation);
   fixture.detectChanges();
-  const root=fixture.nativeElement;
+  const chat=TestBed.createComponent(MarketChat);
+  const root=chat.nativeElement;
+  chat.detectChanges();
   root.querySelector('dialog').showModal=vi.fn();
-  root.querySelector('nav button').click();
-  fixture.detectChanges();
-  expect(root.querySelector('dialog').textContent).toContain('Demostración');
+  fixture.nativeElement.querySelector('nav button').click();
+  chat.detectChanges();
+  expect(root.querySelector('dialog').showModal).toHaveBeenCalled();
+  expect(root.textContent).toContain('Demostración');
+  root.querySelector('.chips button').click();
+  chat.detectChanges();
   expect(root.querySelector('dialog a').href).toContain('maxPrice=39999');
+  const input=root.querySelector('.composer input');
+  input.value='alternador';
+  input.dispatchEvent(new Event('input'));
+  chat.detectChanges();
+  root.querySelector('.composer button').click();
+  chat.detectChanges();
+  expect(chat.componentInstance.turns().at(-1)?.user).toBe('alternador');
+  chat.componentInstance.draft='otro';
+  chat.componentInstance.minimize();
+  chat.detectChanges();
+  root.querySelector('.resume').click();
+  chat.detectChanges();
+  expect(root.textContent).toContain('alternador');
+  expect(chat.componentInstance.draft).toBe('otro');
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -48,6 +68,11 @@ it('opens the mobile vehicle panel and submits its filters with the selected cat
   fixture.detectChanges();
   await fixture.whenStable();
   const root=fixture.nativeElement;
+  expect(root.querySelector('.search-modes').textContent).toContain('Búsqueda IA');
+  expect(fixture.componentInstance.availableCategories()).toEqual([]);
+  fixture.componentInstance.items.set([{name:'Foco delantero'},{name:'Pastillas de freno'}]);
+  expect(fixture.componentInstance.availableCategories().map(c=>c[0])).toEqual(['Iluminación','Frenos']);
+  fixture.componentInstance.items.set([]);
   const panel=root.querySelector('dialog');
   panel.showModal=vi.fn();
   panel.close=vi.fn();

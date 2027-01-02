@@ -1,3 +1,4 @@
+import {partCategories} from './part-categories.js';
 import {eligible,publicPrice,ageFields} from './index-policy.js';
 import {externalFrom,externalPart} from './external.js';
 import { prepareProductImage } from '../services/image-storage.service.js';
@@ -599,17 +600,7 @@ export class AutoService {
       "concat_ws(' ',p.name,p.part_number,p.details->>'description',p.vehicle_make,p.vehicle_model,p.vehicle_year,d.engine)",
     );
     if(q.category){
-      const categories=new Map([
-        ['Motor','motor|piston|culata|biela|cigueñal|ciguenal|valvula|filtro|bomba de agua|radiador'],
-        ['Iluminación','foco|farol|optico|luz|luces|ampolleta|neblinero|intermitente'],
-        ['Frenos','freno|pastilla|caliper|balata|servofreno'],
-        ['Suspensión','amortiguador|suspension|bandeja|rotula|espiral|bieleta|resorte'],
-        ['Carrocería','puerta|capo|parachoque|espejo|tapabarro|carroceria|portalon|maletero'],
-        ['Transmisión','embrague|transmision|caja de cambio|diferencial|homocinetica|semieje'],
-        ['Electricidad','alternador|bateria|bujia|arranque|motor de partida|fusible|bobina|sensor'],
-        ['Accesorios','accesorio|alfombra|portaequipaje|radio|parlante|limpiaparabrisa']
-      ]);
-      const pattern=categories.get(q.category);
+      const pattern=partCategories.get(q.category);
       requireFields(pattern,'Categoría inválida.');
       add('findi.auto_normalize(p.name) ~ ?',pattern);
     }

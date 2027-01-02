@@ -1,3 +1,4 @@
+import {MarketChat} from './automotive/market-chat';
 import { MobileMarket, MarketNavigation } from './automotive/mobile-market';
 import { UiIcon } from './automotive/ui-icon';
 import { branchManagementEnabled } from '../../functions/src/automotive/seller-plans';
@@ -22,7 +23,7 @@ import { RequestFeedback } from './automotive/request-feedback';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [MarketNavigation,UiIcon,
+  imports: [MarketChat,MarketNavigation,UiIcon,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -301,6 +302,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         </nav>
       </div>
     </footer>
+    @if(market.started()){<market-chat [attr.inert]="menu() ? '' : null"/>}
     @if(marketPage()){<market-navigation [attr.inert]="menu() ? '' : null"/>}
     @if (consent() && !opening()) {
       <aside

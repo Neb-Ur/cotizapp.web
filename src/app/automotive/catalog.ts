@@ -1,3 +1,4 @@
+import {partCategories} from '../../../functions/src/automotive/part-categories';
 import { Campaigns,adConsent } from './advertising';
 import { MobileMarket } from './mobile-market';
 import { UiIcon } from './ui-icon';
@@ -127,14 +128,12 @@ import { AsyncPage, PartCard } from './shared';
       </form>
     </section>
     }@else{
-      <section class="market-search" [class.market-home]="home()">
+      <section class="market-search market-home">
         @if(home()){<h1>Tu próximo repuesto, en un solo lugar.</h1>}
         <form role="search" (ngSubmit)="search(1)">
-          @if(home()){
             <div class="search-modes"><strong>Buscar repuestos</strong>
               <button type="button" (click)="market.open('ai')"><tv-icon name="spark"/>Búsqueda IA</button>
             </div>
-          }
           <app-inventory-select label="Buscar repuestos" inputName="q" placeholder="Repuesto o código OEM"
             [maxLength]="160" [options]="suggestions()" [(value)]="filters.q" [searchField]="true"/>
           <button type="submit" class="button" aria-label="Buscar repuestos"><tv-icon name="search"/></button>
@@ -215,13 +214,15 @@ import { AsyncPage, PartCard } from './shared';
     }
     @if(market.mobile() && home()){
       <section class="market-discover">
-        <div class="market-heading"><h2>Explora categorías</h2><button [attr.aria-expanded]="expanded" (click)="expanded=!expanded">{{expanded?'Ver menos':'Ver todas'}}</button></div>
+        <tv-campaigns/>
+        @if(availableCategories().length){
+        <div class="market-heading"><h2>Explora categorías</h2>@if(availableCategories().length>4){<button [attr.aria-expanded]="expanded" (click)="expanded=!expanded">{{expanded?'Ver menos':'Ver todas'}}</button>}</div>
         <div class="category-strip" [class.expanded]="expanded">
-          @for(c of categories;track c[0]){
+          @for(c of availableCategories();track c[0]){
             <a routerLink="/buscar" [queryParams]="{category:c[0]}">@if(c[0]==='Accesorios'){<span class="accessory"><tv-icon name="tools"/></span>}@else{<img [src]="'/assets/referencias/'+c[1]+'.webp'" alt=""/>}{{c[0]}}</a>
           }
         </div>
-        <tv-campaigns/>
+        }
         @if(showcase().length){
           <div class="market-heading"><h2>Repuestos destacados</h2><a routerLink="/buscar">Ver más</a></div>
           <div class="card-grid catalog-grid">
@@ -314,6 +315,21 @@ import { AsyncPage, PartCard } from './shared';
             </div>
           </div>
         } @else if (!resultsGrid().length && !showcase().length) {
+          @if(market.mobile()){
+            <section class="mobile-no-hits">
+              <strong>{{page>1?'Esta página ya no tiene resultados':applied.length?'Sin coincidencias':'Aún no hay repuestos publicados'}}</strong>
+              <p>{{applied.length?'Prueba otro nombre o quita un filtro.':'Puedes pedir ayuda para encontrar una pieza.'}}</p>
+              <div>
+                @if(page>1){<button (click)="search(1)">Primera página</button>}
+                @else if(applied.length){<button (click)="clear()">Limpiar filtros</button>}
+                <button (click)="market.open('ai')"><tv-icon name="spark"/> Abrir chat</button>
+              </div>
+              <details><summary>Consultar a Trovio por WhatsApp</summary>
+                <p>Al enviar el mensaje compartes tu número con Trovio. La consulta no reserva una pieza.</p>
+                <a [href]="partRequest()" target="_blank" rel="noopener noreferrer">Ir a WhatsApp ↗</a>
+              </details>
+            </section>
+          }@else{
           <div class="empty catalog-empty">
             <div role="status">
               @if (page > 1) {
@@ -358,6 +374,7 @@ import { AsyncPage, PartCard } from './shared';
               }
             </div>
           </div>
+          }
         } @else {
           <details class="muted" style="margin-bottom: 1rem">
             <summary style="cursor:pointer">
@@ -432,6 +449,15 @@ export class CatalogPage extends AsyncPage implements OnInit {
   backup:any={};
   categories=[['Motor','bomba'],['Iluminación','optico'],['Frenos','disco'],['Suspensión','amortiguador'],
     ['Carrocería','espejo'],['Transmisión','embrague'],['Electricidad','alternador'],['Accesorios','']];
+  readonly availableCategories=computed(()=>{
+    const names=[...this.items(),...this.showcase()].map(p=>String(p.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase());
+    return this.categories.filter(([label])=>{
+      const pattern=partCategories.get(label);
+      if(!pattern)return false;
+      const match=new RegExp(pattern);
+      return names.some(name=>match.test(name));
+    });
+  });
   orders=[['','Relevancia'],['recent','Más recientes'],['price','Precio menor'],['price_desc','Precio mayor']];
   openPanel(panel:HTMLDialogElement,section:string){
     this.backup={...this.filters};

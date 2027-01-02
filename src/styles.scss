@@ -3831,3 +3831,12 @@ business-account .merchant {min-height:auto;width:100%;padding:12px 0}
   .catalog-hero:has(+ .search-wrap .search-preview) :is(p,.hero-kicker),.search-preview .filters{display:none}
   .search-wrap:has(.search-preview){margin-top:0}
 }
+
+body:has(market-chat dialog[open]){overflow:hidden}
+body:has(.consent-banner) market-chat .resume{display:none}
+.mobile-no-hits{padding:18px;background:white;border:1px solid #dce5eb;border-radius:18px}
+.mobile-no-hits strong{font-size:19px}
+.mobile-no-hits p{margin:6px 0 12px;font-size:15px}
+.mobile-no-hits div{display:flex;gap:8px;flex-wrap:wrap}
+.mobile-no-hits button{border:none;display:flex;align-items:center;gap:5px;min-height:42px;background:#def8ef;color:#08634e;font-weight:700;border-radius:12px;padding:8px 12px}
+.mobile-no-hits summary{cursor:pointer;font-size:14px;color:#106658;margin-top:14px}
