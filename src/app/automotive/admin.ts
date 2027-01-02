@@ -1,3 +1,4 @@
+import { AdManager } from './ad-manager';
 import {ExternalAdmin} from './external-admin';
 import { CustomerRatings } from './customer-ratings';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +16,7 @@ type TrafficDay = { day: string; views: number; visitors: number };
 type Month = { key: string; label: string; amount: number; count: number };
 @Component({
   standalone: true,
-  imports: [ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
+  imports: [AdManager,ExternalAdmin, RouterLink, CommonModule, FormsModule, ReviewPanel, CustomerRatings],
   styleUrl: './admin.scss',
   template: `<section class="container section">
     <header class="admin-head">
@@ -23,8 +24,8 @@ type Month = { key: string; label: string; amount: number; count: number };
       <select aria-label="Sección de administración" [disabled]="busy()" [ngModel]="tab" (ngModelChange)="navigate($event)">
         @for(t of titles|keyvalue;track t.key){<option [value]="t.key">{{t.value}}</option>}
       </select>
-      @if(tab!=='external'){<a routerLink="/admin/publicar">+ Producto</a>}
-      @if(tab!=='verification' && tab!=='external'){
+      @if(tab!=='ads' && tab!=='external'){<a routerLink="/admin/publicar">+ Producto</a>}
+      @if(tab!=='ads' && tab!=='verification' && tab!=='external'){
         <button [disabled]="busy()" (click)="load()" aria-label="Actualizar">↻</button>
       }
     </header>
@@ -73,7 +74,9 @@ type Month = { key: string; label: string; amount: number; count: number };
           }
         </button>
         <button [class.active]="tab==='external'" (click)="tab='external'">Tiendas indexadas</button>
+        <button [class.active]="tab==='ads'" (click)="tab='ads'">Publicidad</button>
       </nav>
+      @if(tab==='ads'){<ad-manager/>}
       @if(tab==='external'){<external-admin />}
       @if (tab === 'verification') {
         <review-panel [search]="reviewCode" (updated)="load()" />
@@ -846,6 +849,7 @@ export class AdminPage extends AsyncPage implements OnInit, OnDestroy {
     if(tab==='reports'||tab==='stores')void this.load();
   }
   titles: Record<string, string> = {
+    ads:'Publicidad',
     external: 'Tiendas indexadas',
     dashboard: 'Resumen general',
     stores: 'Directorio de negocios',

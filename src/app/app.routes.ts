@@ -61,6 +61,7 @@ const businessRegistration = () =>
 const info = () => import('./automotive/info').then((m) => m.InfoPage);
 export const routes: Routes = [
   { path: '', pathMatch: 'full', loadComponent: catalog },
+  { path: 'publicidad', loadComponent:()=>import('./automotive/advertising').then(m=>m.AdvertisingPage) },
   { path: 'buscar', loadComponent: catalog },
   { path: 'repuestos', loadComponent: catalog },
   ...['piezas', 'autos', 'negocios'].flatMap((kind) => [

@@ -92,6 +92,7 @@ import { RequestFeedback } from './automotive/request-feedback';
         </svg>
         Negocios
       </a>
+      <a routerLink="/publicidad" routerLinkActive="nav-current"><tv-icon name="spark"/>Publicidad</a>
       <a routerLink="/contacto" routerLinkActive="nav-current" ariaCurrentWhenActive="page"><tv-icon name="support" /> Soporte</a>
       @if (client.user()) {
         @if (client.profile()?.store) {
@@ -288,6 +289,7 @@ import { RequestFeedback } from './automotive/request-feedback';
           </p>
         </div>
         <nav aria-label="Ayuda y condiciones">
+          <a routerLink="/publicidad">Anuncia en Trovio ↗</a>
           <a routerLink="/publicar-mi-negocio">Publica tu negocio</a
           ><a routerLink="/ayuda">Cómo funciona</a
           ><a routerLink="/contacto">Contacto y soporte</a
@@ -310,7 +312,7 @@ import { RequestFeedback } from './automotive/request-feedback';
           <strong>Tú eliges cómo mejorar Trovio</strong>
           <p>
             Usamos almacenamiento necesario para tu sesión. Puedes permitir
-            analítica de visitas, búsquedas y contactos. Usamos tu IP para
+            analítica de visitas, búsquedas, publicidad y contactos. Usamos tu IP para
             estimar visitantes únicos con identificadores temporales.
           </p>
           <a routerLink="/privacidad">Ver privacidad</a>
@@ -481,6 +483,7 @@ export class AppComponent {
   choose(yes: boolean) {
     try {
       const previous = localStorage.getItem('trovio.analytics');
+      if(!yes)sessionStorage.removeItem('trovio.adContext');
       localStorage.setItem('trovio.analytics', yes ? analyticsVersion : 'no');
       if (yes && previous !== analyticsVersion) this.client.pageView(this.router.url);
     } catch {}

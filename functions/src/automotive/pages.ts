@@ -210,6 +210,7 @@ export function publicPages(service: AutoService) {
         body = `<h1>${title}</h1><p>${escape(description)}</p><ul>${stores.filter((s) => !s.demo && !placeholderLabel(s.name)).map((s) => `<li><a href="/negocios/${escape(s.id)}/${slug(s.name)}">${escape(s.name)}</a> — ${escape(s.commune)}, ${escape(s.city)}, ${escape(s.region)}</li>`).join('')}</ul>`;
       } else if (
         [
+          '/publicidad',
           '/publicar-mi-negocio',
           '/contacto',
           '/ayuda',
@@ -222,6 +223,7 @@ export function publicPages(service: AutoService) {
         title =
           (
             {
+              '/publicidad':'Anuncia tu negocio en Trovio',
               '/publicar-mi-negocio':
                 'Publica tu desarmaduría o tienda de repuestos',
               '/contacto': 'Contacto y soporte',

@@ -129,7 +129,7 @@ export class AutoClient {
     secure = false,
   ): Promise<T> {
     // Optional analytics must not interrupt the visible product flow.
-    if (path === '/events' || path === '/traffic' || path.startsWith('/admin/support?'))
+    if (path.startsWith('/ads') || path === '/events' || path === '/traffic' || path.startsWith('/admin/support?'))
       return this.performRequest<T>(path, method, body, secure);
     const verb = method.toUpperCase();
     const reading = verb === 'GET' || verb === 'HEAD' || path.startsWith('/catalog?');
@@ -182,7 +182,7 @@ export class AutoClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
-        keepalive: path === '/events' || path === '/traffic',
+        keepalive: path === '/ads/metrics' || path === '/events' || path === '/traffic',
         ...(path === '/traffic'
           ? { referrerPolicy: 'no-referrer' as const }
           : {}),

@@ -1,3 +1,4 @@
+import {adFeed,adAdmin,bannerImage,countAds} from './ads.js';
 import {external,externalFrom} from './external.js';
 import { changeRating, ratings, submitRating } from './customer-reviews.js';
 import { accountMail } from './account-mail.js';
@@ -223,6 +224,11 @@ export function createAutoApp(
         .catch(next);
     };
   router.use(limited('general', 1200));
+  router.get('/ads',run((req,res)=>{res.set('Cache-Control','no-store');return adFeed(service,req.query);}));
+  router.post('/ads/metrics',limited('ad-count',120),run(req=>countAds(service,req.body??{})));
+  router.post('/admin/ads',auth(),admin,limited('manage-ads',180),run((req,res)=>adAdmin(service,actor(res),req.body??{})));
+  router.put('/media/banner/:kind/:id',auth(),admin,limited('ad-image',40),express.raw({type:IMAGE_CONTENT_TYPES,limit:5242880}),
+    run((req,res)=>bannerImage(actor(res),req.params.kind,req.body,req.get('Content-Type')||'')));
   router.get('/ratings',run(req=>ratings(service,'public',req.query)));
   router.get('/ratings/mine',auth(),run((req,res)=>ratings(service,'mine',req.query,actor(res))));
   router.get('/external-photos/:id/:size?',(_req,res)=>{res.sendStatus(404);});

@@ -139,6 +139,7 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
           <path d="M3 3v18h18M8 16v-5m5 5V5m5 11V9" /></svg
         ><span>Estadísticas</span></a
       >
+      <a routerLink="/publicidad" title="Publicidad" aria-label="Publicidad"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M3 9h7l10-5v16l-10-5H3zM6 15l2 6h4l-2-6"/></svg><span>Publicidad ↗</span></a>
       @if (canManageSubscription()) {
       <a
         routerLink="/mi-negocio"

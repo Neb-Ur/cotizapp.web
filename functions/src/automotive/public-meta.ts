@@ -1,6 +1,7 @@
 // Public copy shared by Express and Angular. Keep this module free of server imports.
 export const descriptions: Record<string, string> = {
   '/': 'Busca repuestos por marca, modelo o nombre de la pieza. Consulta autos donantes y contacta directamente a desarmadurías y tiendas de Chile.',
+  '/publicidad':'Promociona tu negocio automotriz en la portada de Trovio. Consulta disponibilidad por WhatsApp.',
   '/negocios': 'Encuentra desarmadurías y tiendas de repuestos por comuna y región. Revisa sus piezas publicadas y consulta disponibilidad directamente con el negocio.',
   '/publicar-mi-negocio': 'Registra tu tienda de repuestos o desarmaduría, confirma tu correo y completa el perfil del negocio para publicar piezas y autos donantes.',
   '/ayuda': 'Puedes buscar sin cuenta. Compara el modelo y año de tu auto y confirma la compatibilidad de la pieza con el negocio por teléfono o WhatsApp.',

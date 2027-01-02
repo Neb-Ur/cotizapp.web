@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql", "057-advertising.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql", "057-advertising.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5754,4 +5754,41 @@ test('admin indexed pages isolate stores and review only the saved URL without p
  await assert.rejects(call({action:'reviewProduct',id}),/precio/);
  assert.equal(Number((await service.one('SELECT price FROM findi.external_parts WHERE id=$1',[id])).price),12345);
  assert.equal((await call({action:'list'}))[0].active,false);
+});
+
+test('manual advertising requires confirmation, reserves house space and expires in Chile',async t=>{
+ const {adAdmin,adFeed,countAds}=await import('../lib/automotive/ads.js');
+ const {service,actors}=await fixture(t);
+ const previous=process.env.R2_PUBLIC_BASE_URL;
+ process.env.R2_PUBLIC_BASE_URL='https://media.test';
+ t.after(()=>{if(previous===undefined)delete process.env.R2_PUBLIC_BASE_URL;else process.env.R2_PUBLIC_BASE_URL=previous;});
+ const admin=b=>adAdmin(service,actors.admin,b);
+ const banner=k=>'https://media.test/ads/'+k+'/'+randomUUID()+'/detalle.webp';
+ const data={action:'save',name:'Promotion',company:'Shop',mobile:banner('mobile'),desktop:banner('desktop'),enabled:true,
+ start:'2025-01-01',finish:'2099-01-01',weight:1,payment:'transfer',amount:35000,target:'whatsapp',phone:'+56 9 1234 5678',contact:'private',notes:'not public'};
+ await assert.rejects(adAdmin(service,actors.vendor,data));
+ await assert.rejects(admin(data),/Confirma/);
+ await assert.rejects(admin({...data,payment:'pending'}));
+ await assert.rejects(admin({...data,confirm:true,target:'web',url:'javascript:alert(0)'}));
+ assert.equal((await adFeed(service,{})).slides.length,3);
+ const saved=await admin({...data,confirm:true});
+ const ad=(await adFeed(service,{})).slides.find(v=>v.id===saved.id);
+ assert.ok(ad.href.startsWith('https://wa.me/56912345678'));
+ assert.ok(!JSON.stringify(ad).includes('private'));
+ await countAds(service,{consent:'visits-v1',rows:[{id:ad.id,view:true,click:true},{id:'house-ads',view:true}]});
+ const list=await admin({action:'list'});
+ assert.equal(list.rows[0].whatsapp,1);
+ assert.equal(list.own[0].views,1);
+ assert.equal(Number(list.stats.revenue),35000);
+ await admin({...data,id:ad.id,version:1,enabled:false});
+ assert.equal((await adFeed(service,{})).slides.length,3);
+ await assert.rejects(admin({...data,id:ad.id,version:1}));
+ await admin({...data,payment:'courtesy',finish:'2025-01-02'});
+ assert.equal((await admin({action:'list'})).stats.live,0);
+ for(let i=0;i<6;i++)await admin({...data,payment:'courtesy'});
+ const feed=await adFeed(service,{});
+ assert.equal(feed.slides.length,5);
+ assert.equal(feed.slides.filter(v=>v.id.startsWith('house-')).length,1);
+ await admin({...list.settings,action:'settings',commercial:false});
+ assert.equal((await adFeed(service,{})).slides.length,3);
 });

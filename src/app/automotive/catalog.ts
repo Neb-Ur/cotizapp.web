@@ -1,3 +1,4 @@
+import { Campaigns,adConsent } from './advertising';
 import { MobileMarket } from './mobile-market';
 import { UiIcon } from './ui-icon';
 import {CatalogPager,catalogSizes} from './catalog-pager';
@@ -17,7 +18,7 @@ import { AsyncPage, PartCard } from './shared';
 
 @Component({
   standalone: true,
-  imports: [UiIcon, CatalogPager,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
+  imports: [Campaigns, UiIcon, CatalogPager,InventorySelect, StoreSeal, TerritoryFields, CommonModule, FormsModule, RouterLink, PartCard],
   template: `@if(!market.mobile()){`+catalogHero+`
     <section class="container search-wrap">
       <form class="search-panel catalog-search" role="search" ngNativeValidate (ngSubmit)="search(1)">
@@ -134,9 +135,9 @@ import { AsyncPage, PartCard } from './shared';
               <button type="button" (click)="market.open('ai')"><tv-icon name="spark"/>Búsqueda IA</button>
             </div>
           }
-          <app-inventory-select label="Buscar repuestos" inputName="q" placeholder="Repuesto, vehículo o código OEM"
+          <app-inventory-select label="Buscar repuestos" inputName="q" placeholder="Repuesto o código OEM"
             [maxLength]="160" [options]="suggestions()" [(value)]="filters.q" [searchField]="true"/>
-          <button type="submit" class="button" aria-label="Buscar repuestos"><tv-icon name="search"/>@if(home()){Buscar}</button>
+          <button type="submit" class="button" aria-label="Buscar repuestos"><tv-icon name="search"/></button>
         </form>
       </section>
       <div class="market-filters">
@@ -220,6 +221,7 @@ import { AsyncPage, PartCard } from './shared';
             <a routerLink="/buscar" [queryParams]="{category:c[0]}">@if(c[0]==='Accesorios'){<span class="accessory"><tv-icon name="tools"/></span>}@else{<img [src]="'/assets/referencias/'+c[1]+'.webp'" alt=""/>}{{c[0]}}</a>
           }
         </div>
+        <tv-campaigns/>
         @if(showcase().length){
           <div class="market-heading"><h2>Repuestos destacados</h2><a routerLink="/buscar">Ver más</a></div>
           <div class="card-grid catalog-grid">
@@ -250,6 +252,7 @@ import { AsyncPage, PartCard } from './shared';
         }
       </section>
     }@else{
+    @if(home()){<div class="container" style="margin-top:22px"><tv-campaigns/></div>}
     @if (showcase().length) {
       <section class="container section" aria-label="Destacados de portada">
         <div class="section-heading">
@@ -675,6 +678,13 @@ export class CatalogPage extends AsyncPage implements OnInit {
       if (query.has('minPrice') && query.has('maxPrice') && Number(query.get('minPrice')) > Number(query.get('maxPrice')))
         throw new ClientError('El precio mínimo debe ser menor o igual al máximo.');
       const home=this.home();
+      if(!home && adConsent()){
+        try{
+          const context=new URLSearchParams();
+          for(const key of ['make','region','category'])if(this.submitted[key])context.set(key,this.submitted[key].slice(0,100));
+          sessionStorage.setItem('trovio.adContext',context.toString());
+        }catch{}
+      }
       if(home && this.market.mobile()){
         query.set('sort','recent');
         query.set('pageSize','10');
