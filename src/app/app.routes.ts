@@ -39,11 +39,11 @@ const accepted: CanActivateFn = async (route, state) => {
       queryParams: { next: state.url },
     });
   if (route.data['seller'] && !client.profile()?.store)
-    return router.createUrlTree(['/publicar-mi-negocio']);
+    return router.createUrlTree(['/publicar-mi-negocio'],{queryParams:route.queryParams['tab']==='ads'?{from:'ads'}:{}});
   if (
     route.data['seller'] &&
     client.profile()?.showPlanWelcome &&
-    route.queryParams['tab'] !== 'subscription' &&
+    route.queryParams['tab'] !== 'subscription' && route.queryParams['tab'] !== 'ads' &&
     route.queryParams['billing'] !== 'return'
   )
     return router.createUrlTree(['/mi-negocio'], {

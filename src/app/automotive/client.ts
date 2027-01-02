@@ -73,6 +73,13 @@ export function safeNext(path: string | null) {
 }
 @Injectable({ providedIn: 'root' })
 export class AutoClient {
+  priceCache?:{until:number,value:any};
+  async adPrices(){
+    if(this.priceCache && this.priceCache.until>Date.now())return this.priceCache.value;
+    const value=await this.request('/ads/prices');
+    this.priceCache={value,until:Date.now()+60000};
+    return value;
+  }
   readonly activity = inject(RequestActivity);
   readonly user = signal<User | null>(null);
   readonly profile = signal<any>(null);

@@ -152,7 +152,7 @@ export async function uploadProductImage(
   const keys = [`${prefix}/detalle.webp`, `${prefix}/miniatura.webp`];
   try {
     const results = await Promise.allSettled(
-      keys.map((Key, index) =>
+      keys.slice(0, root.startsWith('ads/') ? 1 : 2).map((Key, index) =>
         client.send(
           new PutObjectCommand({
             Bucket: config.bucket,
@@ -179,8 +179,8 @@ export async function uploadProductImage(
     return {
       storageImageUrl: `${config.publicBaseUrl}/${keys[0]}`,
       storageImagePath: keys[0],
-      thumbnailImageUrl: `${config.publicBaseUrl}/${keys[1]}`,
-      thumbnailImagePath: keys[1],
+      thumbnailImageUrl: `${config.publicBaseUrl}/${root.startsWith('ads/') ? keys[0] : keys[1]}`,
+      thumbnailImagePath: root.startsWith('ads/') ? keys[0] : keys[1],
       width: images.width,
       height: images.height,
     };

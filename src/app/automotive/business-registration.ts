@@ -4,7 +4,7 @@ import { TerritoryFields } from './territory-fields';
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AutoClient, ClientError } from './client';
 import { AsyncPage } from './shared';
 import { BusinessLocationInput } from './business-location';
@@ -27,7 +27,7 @@ import { BusinessLocationInput } from './business-location';
       <p role="status">
         @if (!client.user()) {
           Crea tu cuenta y confirma tu correo para publicar. Si ya tienes cuenta,
-          <a routerLink="/login" [queryParams]="{ next: '/publicar-mi-negocio' }">ingresa antes de completar el formulario</a>.
+          <a routerLink="/login" [queryParams]="{ next: fromAds?next:'/publicar-mi-negocio' }">ingresa antes de completar el formulario</a>.
         } @else if (client.profile()?.verified) {
           Tu correo está verificado. Registra el negocio con tu cuenta actual.
         } @else {
@@ -44,11 +44,11 @@ import { BusinessLocationInput } from './business-location';
           <a
             class="button"
             routerLink="/verificar-correo"
-            [queryParams]="{ next: '/mi-negocio' }"
+            [queryParams]="{ next: next }"
             >Verificar mi correo</a
           >
         } @else {
-          <a class="button" routerLink="/mi-negocio">Ir a mi negocio</a>
+          <a class="button" [routerLink]="'/mi-negocio'" [queryParams]="fromAds?{tab:'ads'}:{}">Ir a mi negocio</a>
         }
       </div>
     } @else if (!checkingSession()) {
@@ -203,6 +203,8 @@ import { BusinessLocationInput } from './business-location';
 export class BusinessRegistrationPage extends AsyncPage implements OnInit {
   client = inject(AutoClient);
   router = inject(Router);
+  fromAds=inject(ActivatedRoute).snapshot.queryParamMap.get('from')==='ads';
+  next=this.fromAds?'/mi-negocio?tab=ads':'/mi-negocio';
   email = '';
   password = '';
   value: any = {
@@ -264,15 +266,15 @@ export class BusinessRegistrationPage extends AsyncPage implements OnInit {
       );
       await this.client.refreshProfile();
       if (this.client.profile()?.verified)
-        await this.router.navigateByUrl('/mi-negocio');
+        await this.router.navigateByUrl(this.next);
       else {
         try {
-          await this.client.sendVerification('/mi-negocio');
+          await this.client.sendVerification(this.next);
         } catch {
           /* The saved registration remains accessible; verification screen offers retry. */
         }
         await this.router.navigate(['/verificar-correo'], {
-          queryParams: { next: '/mi-negocio' },
+          queryParams: { next: this.next },
         });
       }
     });

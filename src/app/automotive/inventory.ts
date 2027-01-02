@@ -1,3 +1,4 @@
+import {SellerAds} from './seller-ads';
 import { PieceUsage } from './piece-usage';
 import { CustomerRatings } from './customer-ratings';
 import {StoreVerification} from './verification';
@@ -39,7 +40,7 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
   selector: 'business-account',
   standalone: true,
   imports: [
-    PieceUsage,
+    SellerAds, PieceUsage,
     CustomerRatings,
     CommonModule,
     FormsModule,
@@ -117,8 +118,9 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
           stroke-linejoin="round"
         >
           <path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z" /></svg
-        ><span>Catálogo</span></a
-      ><a
+        ><span>Catálogo</span></a>
+      <a routerLink="/mi-negocio" [queryParams]="{tab:'ads'}" [class.active]="tab==='ads'" [attr.aria-current]="tab==='ads'?'page':null"><span>Mis anuncios</span></a>
+      <a
         routerLink="/mi-negocio"
         [queryParams]="{ tab: 'statistics' }"
         [class.active]="tab === 'statistics'"
@@ -186,7 +188,7 @@ import { branchManagementEnabled, subscriptionSalesEnabled } from '../../../func
         Actualizando…
       </p>
     }
-    @if (data(); as d) {
+    @if(tab==='ads') {<seller-ads />} @else if (data(); as d) {
       <details><summary>Reseñas y apelaciones</summary><customer-ratings scope="seller" /></details>
       @if (d.store.status === 'pendiente_activacion') {
         <p class="alert">
@@ -1750,6 +1752,7 @@ export class InventoryPage extends AsyncPage implements OnInit {
   }
   ngOnInit() {
     if (typeof window === 'undefined') return;
+    let first=true;
     this.route.queryParams.subscribe((params) => {
       if (this.account) { this.tab = 'profile'; return; }
       this.billingReturn = params['billing'] === 'return';
@@ -1758,15 +1761,17 @@ export class InventoryPage extends AsyncPage implements OnInit {
         this.tab = 'inventory';
         return;
       }
-      this.tab = ['profile', 'catalog', 'subscription', 'statistics', 'team', 'branches'].includes(
+      this.tab = ['ads', 'profile', 'catalog', 'subscription', 'statistics', 'team', 'branches'].includes(
         next,
       )
         ? next
         : 'inventory';
       this.notice.set('');
       this.error.set('');
+      if(!first && this.tab!=='ads'&&!this.data()&&!this.busy())void this.load();
+      first=false;
     });
-    void this.load();
+    if(this.tab!=='ads')void this.load();
   }
   readonly reloadBusiness = () => this.refresh();
   async refresh() {

@@ -1,4 +1,4 @@
-import {adFeed,adAdmin,bannerImage,countAds} from './ads.js';
+import {sellerAds,adPrices,adFeed,adAdmin,bannerImage,countAds} from './ads.js';
 import {external,externalFrom} from './external.js';
 import { changeRating, ratings, submitRating } from './customer-reviews.js';
 import { accountMail } from './account-mail.js';
@@ -98,6 +98,7 @@ export function createAutoApp(
   );
   app.use(['/api/auto/reports','/auto/reports'],express.json({limit:'4mb'}));
   app.use(['/api/auto/admin/external','/auto/admin/external'],express.json({limit:'1mb'}));
+  app.use(['/api/auto/business/ads','/auto/business/ads'],express.json({limit:'3mb'}));
   app.use(express.json({ limit: '256kb' }));
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
@@ -224,6 +225,8 @@ export function createAutoApp(
         .catch(next);
     };
   router.use(limited('general', 1200));
+  router.get('/ads/prices',run((req,res)=>{res.set('Cache-Control','public,max-age=60');return adPrices(service);}));
+  router.post('/business/ads',auth(),limited('seller-ads',60),run((req,res)=>sellerAds(service,actor(res),req.body??{})));
   router.get('/ads',run((req,res)=>{res.set('Cache-Control','no-store');return adFeed(service,req.query);}));
   router.post('/ads/metrics',limited('ad-count',120),run(req=>countAds(service,req.body??{})));
   router.post('/admin/ads',auth(),admin,limited('manage-ads',180),run((req,res)=>adAdmin(service,actor(res),req.body??{})));

@@ -51,7 +51,7 @@ async function fixture(t, simple = true, prune = true, profile = true) {
             "035-curated-chile-models.sql",
             "036-piece-quantities.sql",
             ...(profile ? ["037-business-profile.sql"] : []),
-            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql", "057-advertising.sql", "058-advertising-access.sql"]:[]),
+            "038-seller-benefits.sql", ...(prune?["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql", "057-advertising.sql", "058-advertising-access.sql", "059-seller-ads.sql"]:[]),
           ]
         : []),
     ],
@@ -1764,7 +1764,7 @@ test("retired-table cleanup rolls back unexpected dependencies, preserves MVP re
     ).applied,
     [],
   );
-  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql", "057-advertising.sql", "058-advertising-access.sql"]});
+  await applySchemaMigrations(client,{migrations:["039-business.sql", "040-chilean-territories.sql", "041-admin-traffic.sql", "042-business-verification.sql", "043-search-exposure.sql", "044-customer-reviews.sql", "045-independent-donor-quota.sql", "046-review-author.sql", "047-pending-privacy.sql", "048-external-catalog.sql", "049-external-photos.sql", "050-catalog-sync.sql", "051-external-search.sql", "052-catalog-filters.sql", "053-store-rights.sql", "054-indexed-stores.sql", "055-index-review.sql", "056-current-price.sql", "057-advertising.sql", "058-advertising-access.sql", "059-seller-ads.sql"]});
   delete service.approved;
   await seedApprovals(query);
   await query("SET ROLE findi_backend");
@@ -5791,4 +5791,63 @@ test('manual advertising requires confirmation, reserves house space and expires
  assert.equal(feed.slides.filter(v=>v.id.startsWith('house-')).length,1);
  await admin({...list.settings,action:'settings',commercial:false});
  assert.equal((await adFeed(service,{})).slides.length,3);
+});
+
+test('seller advertising isolates private previews and payment, renews with permanent benefit',async t=>{
+ const {sellerAds,adAdmin,adFeed}=await import('../lib/automotive/ads.js');
+ const {service,actors}=await fixture(t);
+ const seller=b=>sellerAds(service,actors.vendor,b);
+ const admin=b=>adAdmin(service,actors.admin,b);
+ const {default:sharp}=await import('sharp');
+ const image=async ratio=>(await sharp({create:{width:ratio*100,height:100,channels:3,background:'white'}}).webp().toBuffer()).toString('base64');
+ const initial=await seller({action:'list'});
+ assert.equal(initial.rows.length,0);
+ assert.equal(initial.tariff.amount,19990);
+ const data={name:'Taller',target:'profile',action:'submit',payment:'transfer',enabled:true,amount:1,store_id:'store2',mobileFile:await image(3),desktopFile:await image(6)};
+ const {id}=await seller(data);
+ const list=await seller({action:'list'});
+ assert.equal(list.rows[0].data.payment,'pending');
+ assert.equal(list.rows[0].data.amount,19990);
+ assert.equal(list.rows[0].status,'Pendiente de transferencia');
+ assert.equal(list.rows[0].preview,true);
+ assert.equal(list.rows[0].data.notes,undefined);
+ assert.ok((await seller({id,action:'images'})).mobile.startsWith('data:image/webp'));
+ for(const action of ['images','discard','draft'])await assert.rejects(sellerAds(service,actors.other,{action,id,version:1}));
+ assert.equal((await adFeed(service,{})).slides.length,3);
+ const r=(await admin({action:'list',status:'Pendiente de transferencia'})).rows[0];
+ const confirm={...r.data,id,action:'save',version:1,payment:'transfer',confirm:true,start:r.start,finish:r.finish,enabled:false};
+ await admin(confirm);
+ assert.equal((await seller({action:'list'})).rows[0].status,'En revisión');
+ await assert.rejects(seller({action:'discard',id,version:2}));
+ await assert.rejects(admin(confirm));
+ await admin({...confirm,version:2,reason:'Corregir logo'});
+ assert.equal((await seller({action:'list'})).rows[0].reason,'Corregir logo');
+ await seller({...data,id,version:3});
+ assert.equal((await adFeed(service,{})).slides.length,3);
+ const cfg=(await admin({action:'list'})).settings;
+ await admin({...cfg,action:'settings',price:59980});
+ assert.equal((await seller({action:'list'})).rows[0].data.amount,19990);
+ const renewal=await seller({action:'submit',renew:id,version:4,target:'profile',name:'Renovar'});
+ assert.equal(renewal.amount,29990);
+ await seller({name:'A',action:'draft'});
+ await seller({name:'B',action:'draft'});
+ await assert.rejects(seller({name:'C',action:'draft'}),/tres anuncios/);
+ await seller({action:'discard',id:renewal.id,version:1});
+ assert.equal((await seller({action:'list'})).pending,2);
+ const {S3Client}=await import('@aws-sdk/client-s3');
+ const writes=t.mock.method(S3Client.prototype,'send',async()=>({}));
+ for(const [key,value] of Object.entries({IMAGE_STORAGE_PROVIDER:'r2',R2_ACCOUNT_ID:'a'.repeat(32),R2_BUCKET:'bucket',R2_PUBLIC_BASE_URL:'https://media.test',FINDI_R2_ACCESS_KEY_ID:'fixture',FINDI_R2_SECRET_ACCESS_KEY:'fixture'})){
+   const prev=process.env[key];process.env[key]=value;
+   t.after(()=>{if(prev===undefined)delete process.env[key];else process.env[key]=prev;});
+ }
+ await admin({...confirm,version:4,enabled:true});
+ assert.equal(writes.mock.callCount(),2);
+ const sql=t.mock.method(service.pool,'query');
+ const published=await adFeed(service,{});
+ assert.equal(sql.mock.callCount(),1);
+ assert.ok(published.slides.some(x=>x.id===id&&x.mobile.startsWith('https://media.test/ads/mobile/')));
+ assert.equal((await seller({action:'list'})).rows[0].preview,false);
+ await seller({id,version:5,action:'submit',name:'Edición',target:'profile'});
+ assert.ok(!(await adFeed(service,{})).slides.some(x=>x.id===id));
+ assert.equal(writes.mock.callCount(),2);
 });

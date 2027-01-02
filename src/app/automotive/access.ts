@@ -112,7 +112,7 @@ import { AsyncPage } from './shared';
             >Olvidé mi contraseña</a
           >
           <p>
-            <a routerLink="/registro">Registra tu negocio</a>
+            <a routerLink="/registro" [queryParams]="next==='/mi-negocio?tab=ads'?{from:'ads'}:{}">Registra tu negocio</a>
           </p>
         } @else {
           <a routerLink="/login" [queryParams]="{ next: next }"
@@ -149,7 +149,7 @@ export class AccessPage extends AsyncPage implements OnInit {
       await this.client.login(this.email, this.password, this.remember);
       if (this.client.profile()?.store && !this.client.profile()?.verified) {
         await this.router.navigate(['/verificar-correo'], {
-          queryParams: { next: '/mi-negocio' },
+          queryParams: { next: this.next==='/mi-negocio?tab=ads'?this.next:'/mi-negocio' },
         });
         return;
       }
@@ -158,7 +158,7 @@ export class AccessPage extends AsyncPage implements OnInit {
         (this.client.profile()?.store &&
           !this.route.snapshot.queryParamMap.has('next'))
       )
-        this.next = '/mi-negocio';
+        if(this.next!=='/mi-negocio?tab=ads')this.next = '/mi-negocio';
       await this.router.navigateByUrl(
         this.client.profile()?.accepted
           ? this.next
@@ -183,7 +183,7 @@ export class AccessPage extends AsyncPage implements OnInit {
     await this.task(async () => {
       if (await this.client.checkVerification())
         await this.router.navigateByUrl(
-          (this.client.profile()?.showFounderWelcome || this.client.profile()?.showPlanWelcome) ? '/mi-negocio' : this.next,
+          (this.client.profile()?.showFounderWelcome || this.client.profile()?.showPlanWelcome) && this.next!=='/mi-negocio?tab=ads' ? '/mi-negocio' : this.next,
         );
       else
         this.notice.set(
