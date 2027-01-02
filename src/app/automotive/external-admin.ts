@@ -1,3 +1,6 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { CatalogPager } from './catalog-pager';
 import { NgTemplateOutlet, DatePipe } from '@angular/common';
 import { Component, inject, signal, Input } from '@angular/core';
@@ -80,17 +83,18 @@ import { AutoClient, ClientError, errorText } from './client';
       table{width:100%;table-layout:fixed;background:white;border-collapse:collapse;font-size:.85rem}
       th,td{text-align:left;padding:.45rem;border-bottom:1px solid #e6eef1;overflow-wrap:anywhere}
       th{background:#e8eff3;font-size:.75rem}
-      th:nth-child(2),th:nth-child(3){width:18%}
+      th:nth-child(2),th.review-date{width:18%}
       th:last-child{width:140px}
       td a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:650;color:#123649}
       td small{display:block;color:#506375}
       td button{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;min-height:36px}
       td button.check{background:#dcf8ef;color:#065946;margin-right:3px}
       button:disabled{opacity:.55;cursor:default}
-      td .mobile{display:none}
+      .row-options{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;padding:2px 4px}
+      td:has(>.row-options){background:#f5fafb}
+      td button[aria-expanded=true]{background:#102f42;color:white}
       @media(max-width:620px){
         .tools select{flex-basis:100%}
-        .wide{display:none}td .mobile{display:block}
         th,td{padding:.35rem .2rem;font-size:.76rem}
         th:nth-child(2){width:23%}th:last-child{width:100px}
         td button{padding:.55rem .29rem;font-size:.73rem}
@@ -363,7 +367,7 @@ import { AutoClient, ClientError, errorText } from './client';
       <ng-container *ngTemplateOutlet="pager; context: {$implicit:true}"/>
       <div class="sheet">
       <table aria-label="Productos indexados">
-        <thead><tr><th>Producto ↗</th><th>Precio</th><th class="wide">Revisión</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>Producto ↗</th><th>Precio</th>@if(!compact()){<th class="review-date">Revisión</th>}<th>Acciones</th></tr></thead>
         <tbody>
         @for(p of products;track p.id){
           <tr>
@@ -373,29 +377,34 @@ import { AutoClient, ClientError, errorText } from './client';
             </td>
             <td>{{p.price?'$'+(+p.price).toLocaleString('es-CL'):'—'}}
               @if(p.sold_out){<small>Agotado</small>}
-              <small class="mobile">{{p.checked_at | date:'dd/MM HH:mm'}}</small>
+              @if(compact()){<small>{{p.checked_at | date:'dd/MM HH:mm'}}</small>}
             </td>
-            <td class="wide">{{(p.checked_at | date:'dd/MM HH:mm') || 'Pendiente'}}</td>
+            @if(!compact()){<td>{{(p.checked_at | date:'dd/MM HH:mm') || 'Pendiente'}}</td>}
             <td><button class="check" [disabled]="!editable(p)" (click)="review(p)">{{checking===p.id?'Leyendo…':'Revisar'}}</button>
               <button [attr.aria-label]="'Opciones de '+p.name" [attr.aria-expanded]="expanded===p.id" (click)="expanded=expanded===p.id?'':p.id">•••</button>
             </td>
           </tr>
-          @if(expanded===p.id){<tr><td colspan="4">
+          @if(expanded===p.id){<tr><td [attr.colspan]="compact()?3:4"><div class="row-options">
             <button [disabled]="!editable(p)" (click)="openProduct(p)">Editar</button>
             <button [disabled]="!editable(p)" (click)="toggle(p)">{{p.active?'Retirar':'Restaurar'}}</button>
             @if(shop.photos_enabled){
               <button (click)="photos(p)">Actualizar fotos</button>
               @if(p.details.photos?.length){<button (click)="convert(p.id)">Sustituir copias por URL</button>}
             }
-          </td></tr>}
-          @if(resultId===p.id){<tr><td colspan="4" role="status">{{result}}</td></tr>}
-        } @empty {<tr><td colspan="4">Sin productos para esta búsqueda.</td></tr>}
+          </div></td></tr>}
+          @if(resultId===p.id){<tr><td [attr.colspan]="compact()?3:4" role="status">{{result}}</td></tr>}
+        } @empty {<tr><td [attr.colspan]="compact()?3:4">Sin productos para esta búsqueda.</td></tr>}
         </tbody>
       </table></div>
       @if(last>1){<ng-container *ngTemplateOutlet="pager; context: {$implicit:false}"/>}
     </fieldset>`,
 })
 export class ExternalAdmin {
+  // Keep header, product and full-width rows on the same column grid when rotating.
+  readonly compact = toSignal(
+    inject(BreakpointObserver).observe('(max-width: 620px)').pipe(map(state => state.matches)),
+    { initialValue: false },
+  );
   @Input() quick = false;
   editor=false;
   settings=false;
