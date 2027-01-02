@@ -56,7 +56,7 @@ export async function checkPublicSeo(base = origin) {
     const url = new URL(value);
     assert.equal(url.origin, origin);
     assert.equal(url.search + url.hash, "");
-    assert.match(url.pathname, /^\/(?:$|negocios(?:\/[^/]+\/[^/]+)?$|(?:piezas|autos)\/[^/]+\/[^/]+$|(?:publicar-mi-negocio|ayuda|contacto|privacidad|terminos-condiciones|propiedad-intelectual)$)/);
+    assert.match(url.pathname, /^\/(?:$|negocios(?:\/[^/]+\/[^/]+)?$|(?:piezas|autos)\/[^/]+\/[^/]+$|(?:publicar-mi-negocio|publicidad|ayuda|contacto|privacidad|terminos-condiciones|propiedad-intelectual)$)/);
   }
   console.log(`Anonymous GET checks passed for home, ${assets.size} assets and XML with ${urls.length} unique URLs.`);
   return { splash: !!html.querySelector(".startup-loading") };
